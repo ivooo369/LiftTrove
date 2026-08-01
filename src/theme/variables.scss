@@ -1,0 +1,95 @@
+// LiftTrove Brand Theme
+// Colors extracted from LiftTrove-banner.svg:
+//   Navy: #1E1E2E → #2B2D42
+//   Gold: #E5B13A → #EAB839
+
+// Light mode (default)
+:root {
+  --ion-color-primary: #1E1E2E;
+  --ion-color-primary-rgb: 30, 30, 46;
+  --ion-color-primary-contrast: #E5B13A;
+  --ion-color-primary-contrast-rgb: 229, 177, 58;
+  --ion-color-primary-shade: #1a1a28;
+  --ion-color-primary-tint: #32324a;
+
+  --ion-color-secondary: #2B2D42;
+  --ion-color-secondary-rgb: 43, 45, 66;
+  --ion-color-secondary-contrast: #ffffff;
+  --ion-color-secondary-contrast-rgb: 255, 255, 255;
+  --ion-color-secondary-shade: #26283b;
+  --ion-color-secondary-tint: #40425a;
+
+  --ion-color-tertiary: #E5B13A;
+  --ion-color-tertiary-rgb: 229, 177, 58;
+  --ion-color-tertiary-contrast: #1E1E2E;
+  --ion-color-tertiary-contrast-rgb: 30, 30, 46;
+  --ion-color-tertiary-shade: #ca9c33;
+  --ion-color-tertiary-tint: #e8b94e;
+
+  --ion-color-success: #2dd55b;
+  --ion-color-success-rgb: 45, 213, 91;
+  --ion-color-success-contrast: #000000;
+  --ion-color-success-contrast-rgb: 0, 0, 0;
+  --ion-color-success-shade: #28bb50;
+  --ion-color-success-tint: #42d96d;
+
+  --ion-color-warning: #ffc409;
+  --ion-color-warning-rgb: 255, 196, 9;
+  --ion-color-warning-contrast: #000000;
+  --ion-color-warning-contrast-rgb: 0, 0, 0;
+  --ion-color-warning-shade: #e0ac08;
+  --ion-color-warning-tint: #ffca22;
+
+  --ion-color-danger: #c5000f;
+  --ion-color-danger-rgb: 197, 0, 15;
+  --ion-color-danger-contrast: #ffffff;
+  --ion-color-danger-contrast-rgb: 255, 255, 255;
+  --ion-color-danger-shade: #ad000d;
+  --ion-color-danger-tint: #cb1a27;
+
+  --ion-color-light: #f6f8fc;
+  --ion-color-light-rgb: 246, 248, 252;
+  --ion-color-light-contrast: #1E1E2E;
+  --ion-color-light-contrast-rgb: 30, 30, 46;
+  --ion-color-light-shade: #d8dade;
+  --ion-color-light-tint: #f7f9fd;
+
+  --ion-color-medium: #5f5f7e;
+  --ion-color-medium-rgb: 95, 95, 126;
+  --ion-color-medium-contrast: #ffffff;
+  --ion-color-medium-contrast-rgb: 255, 255, 255;
+  --ion-color-medium-shade: #54546f;
+  --ion-color-medium-tint: #6f6f8b;
+
+  --ion-color-dark: #2B2D42;
+  --ion-color-dark-rgb: 43, 45, 66;
+  --ion-color-dark-contrast: #E5B13A;
+  --ion-color-dark-contrast-rgb: 229, 177, 58;
+  --ion-color-dark-shade: #26283b;
+  --ion-color-dark-tint: #40425a;
+}
+
+// Dark mode — overrides when system prefers dark
+html[data-theme="dark"] {
+  --ion-color-primary: #2B2D42;
+  --ion-color-primary-rgb: 43, 45, 66;
+  --ion-color-primary-contrast: #E5B13A;
+  --ion-color-primary-contrast-rgb: 229, 177, 58;
+  --ion-color-primary-shade: #26283b;
+  --ion-color-primary-tint: #40425a;
+
+  --ion-background-color: #1E1E2E;
+  --ion-background-color-rgb: 30, 30, 46;
+  --ion-text-color: #f0f0f5;
+  --ion-text-color-rgb: 240, 240, 245;
+
+  --ion-tab-bar-background: #16161f;
+  --ion-tab-bar-color: #5f5f7e;
+  --ion-tab-bar-color-selected: #E5B13A;
+
+  --ion-toolbar-background: #16161f;
+  --ion-toolbar-color: #f0f0f5;
+
+  --ion-item-background: #2B2D42;
+  --ion-card-background: #2B2D42;
+}

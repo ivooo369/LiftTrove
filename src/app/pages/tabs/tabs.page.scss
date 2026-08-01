@@ -1,0 +1,32 @@
+.brand-link {
+  text-decoration: none;
+}
+
+/* Desktop nav — visible on wider screens */
+.desktop-nav {
+  display: none;
+}
+
+/* Mobile hamburger — visible on narrow screens */
+.mobile-hamburger {
+  display: flex;
+}
+
+/* Show desktop nav on screens wider than 768px, hide hamburger */
+@media (min-width: 768px) {
+  .desktop-nav {
+    display: flex;
+    /* Match the left padding Ionic applies to ion-title */
+    margin-right: 8px;
+  }
+
+  .mobile-hamburger {
+    display: none;
+  }
+}
+
+/* Active state for popover items */
+ion-item.active {
+  --color: #E5B13A;
+  font-weight: 600;
+}

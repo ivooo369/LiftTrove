@@ -1,0 +1,94 @@
+<ion-header>
+  <ion-toolbar>
+    <ion-title>
+      <a (click)="goHome()" class="brand-link">
+        <span class="brand-lift">LIFT</span><span class="brand-trove">TROVE</span>
+      </a>
+    </ion-title>
+
+    <!-- Desktop nav (centered) -->
+    <ion-buttons slot="secondary" class="desktop-nav">
+      <ion-button routerLink="/tabs/discovery" routerDirection="root"
+        [color]="activeTab === 'discovery' ? 'tertiary' : ''">
+        Discovery
+      </ion-button>
+      <ion-button routerLink="/tabs/exercises" routerDirection="root"
+        [color]="activeTab === 'exercises' ? 'tertiary' : ''">
+        Exercises
+      </ion-button>
+      <ion-button routerLink="/tabs/my-programs" routerDirection="root"
+        [color]="activeTab === 'my-programs' ? 'tertiary' : ''">
+        My Programs
+      </ion-button>
+    </ion-buttons>
+
+    <!-- Desktop auth (end) -->
+    <ion-buttons slot="end" class="desktop-auth">
+      <ng-container *ngIf="isLoggedIn; else loggedOut">
+        <a routerLink="/tabs/profile" routerDirection="root" class="user-chip">
+          <img *ngIf="avatarUrl" [src]="avatarUrl" class="user-avatar" alt="Profile" />
+          <ion-icon *ngIf="!avatarUrl" name="person-circle-outline" class="user-avatar-fallback"></ion-icon>
+          <span class="user-name">{{ username }}</span>
+        </a>
+        <ion-button (click)="logout()" class="sign-out-btn">
+          Sign Out
+        </ion-button>
+      </ng-container>
+      <ng-template #loggedOut>
+        <ion-button routerLink="/auth/sign-in" routerDirection="root" color="tertiary">
+          Sign In
+        </ion-button>
+        <span class="nav-sep">/</span>
+        <ion-button routerLink="/auth/sign-up" routerDirection="root" color="tertiary">
+          Sign Up
+        </ion-button>
+      </ng-template>
+    </ion-buttons>
+
+    <!-- Mobile hamburger -->
+    <ion-buttons slot="end" class="mobile-hamburger">
+      <ion-button id="nav-popover-trigger">
+        <ion-icon slot="icon-only" name="menu-outline"></ion-icon>
+      </ion-button>
+    </ion-buttons>
+
+    <ion-popover trigger="nav-popover-trigger" showBackdrop="false" side="bottom" alignment="end">
+      <ng-template>
+        <ion-list>
+          <ion-item *ngIf="isLoggedIn" button lines="none" routerLink="/tabs/profile" routerDirection="root"
+            [class.active]="activeTab === 'profile'" class="user-chip-mobile">
+            <img *ngIf="avatarUrl" [src]="avatarUrl" class="user-avatar" alt="Profile" />
+            <ion-icon *ngIf="!avatarUrl" name="person-circle-outline" class="user-avatar-fallback"></ion-icon>
+            <span class="user-name">{{ username }}</span>
+          </ion-item>
+          <ion-item button routerLink="/tabs/discovery" routerDirection="root"
+            [class.active]="activeTab === 'discovery'">
+            Discovery
+          </ion-item>
+          <ion-item button routerLink="/tabs/exercises" routerDirection="root"
+            [class.active]="activeTab === 'exercises'">
+            Exercises
+          </ion-item>
+          <ion-item button routerLink="/tabs/my-programs" routerDirection="root"
+            [class.active]="activeTab === 'my-programs'">
+            My Programs
+          </ion-item>
+          <ion-item button *ngIf="isLoggedIn; else loggedOutMobile" (click)="logout()" class="sign-out-item">
+            Sign Out
+          </ion-item>
+          <ng-template #loggedOutMobile>
+            <ion-item button routerLink="/auth/sign-in" routerDirection="root" color="tertiary">
+              Sign In
+            </ion-item>
+            <ion-item lines="none" class="nav-sep-item">
+              /
+            </ion-item>
+            <ion-item button routerLink="/auth/sign-up" routerDirection="root" color="tertiary">
+              Sign Up
+            </ion-item>
+          </ng-template>
+        </ion-list>
+      </ng-template>
+    </ion-popover>
+  </ion-toolbar>
+</ion-header>

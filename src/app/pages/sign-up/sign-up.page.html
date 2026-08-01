@@ -1,0 +1,69 @@
+<app-header></app-header>
+
+<ion-content>
+  <div class="auth-center">
+    <div class="auth-card">
+      <div class="logo-mark">
+        <div class="logo-navy">LIFT</div>
+        <div class="logo-gold">TROVE</div>
+      </div>
+
+      <h1>Create your account</h1>
+      <p class="subtitle">Join the community and share your programs</p>
+
+      <div class="field-label">Username</div>
+      <div class="field">
+        <ion-icon name="person-outline"></ion-icon>
+        <ion-input
+          autocomplete="username"
+          [(ngModel)]="username"
+          placeholder="Choose a username"
+        ></ion-input>
+      </div>
+
+      <div class="field-label">Email</div>
+      <div class="field">
+        <ion-icon name="mail-outline"></ion-icon>
+        <ion-input
+          type="email"
+          autocomplete="email"
+          [(ngModel)]="email"
+          placeholder="you@example.com"
+        ></ion-input>
+      </div>
+
+      <div class="field-label">Password</div>
+      <div class="field">
+        <ion-icon name="lock-closed-outline"></ion-icon>
+        <ion-input
+          type="password"
+          autocomplete="new-password"
+          clearOnEdit="false"
+          [(ngModel)]="password"
+          placeholder="At least 8 characters"
+        ></ion-input>
+      </div>
+
+      <div class="field-label">Confirm Password</div>
+      <div class="field">
+        <ion-icon name="shield-checkmark-outline"></ion-icon>
+        <ion-input
+          type="password"
+          autocomplete="new-password"
+          clearOnEdit="false"
+          [(ngModel)]="confirmPassword"
+          placeholder="Repeat your password"
+        ></ion-input>
+      </div>
+
+      <ion-button expand="block" class="submit-btn" (click)="signUp()">
+        Sign Up
+      </ion-button>
+
+      <p class="footer-link">
+        Already have an account?
+        <a routerLink="/auth/sign-in">Sign In</a>
+      </p>
+    </div>
+  </div>
+</ion-content>

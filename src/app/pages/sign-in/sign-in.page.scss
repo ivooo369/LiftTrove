@@ -1,0 +1,138 @@
+/* Full-height centered layout with brand gradient background */
+.auth-center {
+  min-height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(circle at 15% 15%, rgba(229, 177, 58, 0.1), transparent 45%),
+    radial-gradient(circle at 85% 85%, rgba(229, 177, 58, 0.07), transparent 45%),
+    linear-gradient(160deg, #1E1E2E 0%, #2B2D42 100%);
+}
+
+/* Frosted-glass card */
+.auth-card {
+  width: 100%;
+  max-width: 420px;
+  margin: 32px 16px;
+  padding: 40px 32px;
+  border-radius: 24px;
+  background: rgba(43, 45, 66, 0.65);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(229, 177, 58, 0.18);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+
+/* Brand mark — navy + gold split like the banner */
+.logo-mark {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 28px;
+}
+
+.logo-navy {
+  background: #1E1E2E;
+  color: #E5B13A;
+  padding: 10px 22px;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 4px;
+  line-height: 1;
+  border-radius: 10px 0 0 10px;
+}
+
+.logo-gold {
+  background: #E5B13A;
+  color: #1E1E2E;
+  padding: 10px 22px;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 4px;
+  line-height: 1;
+  border-radius: 0 10px 10px 0;
+}
+
+h1 {
+  font-size: 26px;
+  font-weight: 800;
+  margin: 0 0 4px;
+  color: #f0f0f5;
+  text-align: center;
+}
+
+.subtitle {
+  color: #8a8aa3;
+  margin: 0 0 28px;
+  font-size: 1rem;
+  text-align: center;
+}
+
+.field-label {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: #8a8aa3;
+  margin: 0 0 8px 4px;
+}
+
+/* Custom input with leading icon */
+.field {
+  position: relative;
+  margin-bottom: 18px;
+
+  ion-icon {
+    position: absolute;
+    left: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #E5B13A;
+    font-size: 18px;
+    z-index: 2;
+    pointer-events: none;
+  }
+
+  ion-input {
+    --background: rgba(30, 30, 46, 0.6);
+    --padding-start: 46px;
+    --padding-end: 16px;
+    --padding-top: 14px;
+    --padding-bottom: 14px;
+    --border-radius: 12px;
+    --color: #f0f0f5;
+    --placeholder-color: #6f6f8b;
+    --placeholder-opacity: 1;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    transition: border-color 0.2s ease;
+
+    &:focus-within {
+      border-color: rgba(229, 177, 58, 0.5);
+    }
+  }
+}
+
+/* Gold gradient submit button */
+.submit-btn {
+  --background: linear-gradient(135deg, #E5B13A, #EAB839);
+  --background-activated: linear-gradient(135deg, #d3a131, #d3a131);
+  --color: #1E1E2E;
+  --border-radius: 12px;
+  font-weight: 800;
+  height: 48px;
+  margin: 6px 0 0;
+  box-shadow: 0 8px 24px rgba(229, 177, 58, 0.25);
+}
+
+.footer-link {
+  text-align: center;
+  color: #8a8aa3;
+  font-size: 1rem;
+  margin: 24px 0 0;
+
+  a {
+    color: #E5B13A;
+    font-weight: 600;
+    text-decoration: none;
+  }
+}

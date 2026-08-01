@@ -1,0 +1,200 @@
+.brand-link {
+  text-decoration: none;
+  cursor: pointer;
+  display: inline-block;
+  padding-top: 1px;
+  padding-bottom: 0;
+}
+
+ion-toolbar {
+  --min-height: 46px;
+  --padding-top: 2px;
+  --padding-bottom: 2px;
+}
+
+/* Desktop nav — hidden on narrow screens, centered on wide ones */
+.desktop-nav {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .desktop-nav {
+    display: flex;
+    align-items: center;
+    order: 4;
+
+    ion-button {
+      --color: #f0f0f5;
+      --background-hover: rgba(255, 255, 255, 0.1) !important;
+      --background-hover-opacity: 1;
+      --border-radius: 8px;
+
+      &::part(native)::after {
+        background: rgba(255, 255, 255, 0.1) !important;
+      }
+      --padding-start: 10px;
+      --padding-end: 10px;
+      --padding-top: 6px;
+      --padding-bottom: 5px;
+      height: auto;
+      font-size: 14px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+  }
+
+  .desktop-auth {
+    flex: 1 1 0%;
+    justify-content: flex-end;
+
+    ion-button {
+      --background-hover: rgba(255, 255, 255, 0.1) !important;
+      --background-hover-opacity: 1;
+      --border-radius: 8px;
+
+      &::part(native)::after {
+        background: rgba(255, 255, 255, 0.1) !important;
+      }
+      --padding-start: 10px;
+      --padding-end: 10px;
+      --padding-top: 6px;
+      --padding-bottom: 5px;
+      height: auto;
+      font-size: 14px;
+      font-weight: 600;
+    }
+  }
+}
+
+/* Desktop auth block — visible on wider screens */
+.desktop-auth {
+  display: none;
+}
+
+/* Mobile hamburger — visible on narrow screens */
+.mobile-hamburger {
+  display: flex;
+}
+
+/* Show desktop nav + auth on screens wider than 768px, hide hamburger */
+@media (min-width: 768px) {
+  .desktop-nav {
+    display: flex;
+    align-items: center;
+  }
+
+  .desktop-auth {
+    display: flex;
+    align-items: center;
+    margin-right: 8px;
+  }
+
+  .mobile-hamburger {
+    display: none;
+  }
+}
+
+/* Sign Out — soft red, readable on the dark toolbar */
+.sign-out-btn {
+  --color: #FF8A8A;
+}
+
+.sign-out-item {
+  --color: #FF8A8A;
+  font-weight: 600;
+}
+
+/* Popover items — same style as the user chip */
+ion-item {
+  --color: #f0f0f5;
+  font-weight: 600;
+}
+
+/* Active state for popover items */
+ion-item.active {
+  --color: #E5B13A;
+  font-weight: 600;
+}
+
+/* Slash separator between Sign Up / Sign In */
+.nav-sep {
+  color: rgba(255, 255, 255, 0.35);
+  font-size: 15px;
+  align-self: center;
+  margin: 0 2px;
+}
+
+.nav-sep-item {
+  --min-height: 24px;
+  --color: rgba(255, 255, 255, 0.35);
+  --background: transparent;
+  font-size: 13px;
+  justify-content: center;
+  pointer-events: none;
+}
+
+/* Logged-in user chip: avatar/icon + name (links to profile) */
+.user-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.1);
+  }
+
+  .user-avatar,
+  .user-avatar-fallback {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+
+  .user-avatar-fallback {
+    font-size: 30px;
+    color: #E5B13A;
+  }
+
+  .user-name {
+    color: #f0f0f5;
+    font-weight: 600;
+    font-size: 14px;
+    max-width: 140px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+/* User chip inside the mobile popover */
+.user-chip-mobile {
+  --background: transparent;
+
+  .user-avatar,
+  .user-avatar-fallback {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    object-fit: cover;
+    margin-right: 10px;
+  }
+
+  .user-avatar-fallback {
+    font-size: 28px;
+    color: #E5B13A;
+  }
+
+  .user-name {
+    color: #f0f0f5;
+    font-weight: 600;
+    font-size: 14px;
+  }
+}

@@ -1,0 +1,53 @@
+<ion-content class="ion-padding">
+  <ng-container *ngIf="isLoggedIn; else notLoggedIn">
+    <div class="ion-text-center">
+      <ion-avatar class="ion-margin-bottom">
+        <img
+          alt="Avatar"
+          src="https://ionicframework.com/docs/img/demos/avatar.svg"
+        />
+      </ion-avatar>
+
+      <h2>{{ user?.user_metadata?.['username'] || 'User' }}</h2>
+      <p class="ion-text-medium">{{ user?.email }}</p>
+
+      <ion-button
+        expand="block"
+        fill="outline"
+        color="danger"
+        class="ion-margin-top"
+        (click)="logout()"
+      >
+        Sign Out
+      </ion-button>
+    </div>
+  </ng-container>
+
+  <ng-template #notLoggedIn>
+    <div class="ion-text-center ion-padding">
+      <ion-icon
+        name="person-circle-outline"
+        size="large"
+        color="medium"
+      ></ion-icon>
+      <h2>Welcome</h2>
+      <p class="ion-text-medium">
+        Sign in to create and save workout programs
+      </p>
+      <ion-button
+        expand="block"
+        class="ion-margin-top"
+        routerLink="/auth/sign-in"
+      >
+        Sign In
+      </ion-button>
+      <ion-button
+        expand="block"
+        fill="outline"
+        routerLink="/auth/sign-up"
+      >
+        Sign Up
+      </ion-button>
+    </div>
+  </ng-template>
+</ion-content>
