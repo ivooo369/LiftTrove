@@ -12,12 +12,12 @@
   display: flex;
 }
 
-/* Show desktop nav on screens wider than 768px, hide hamburger */
-@media (min-width: 768px) {
+/* Show desktop nav on screens wider than 48rem (768px), hide hamburger */
+@media (min-width: 48rem) {
   .desktop-nav {
     display: flex;
     /* Match the left padding Ionic applies to ion-title */
-    margin-right: 8px;
+    margin-right: 0.5rem;
   }
 
   .mobile-hamburger {

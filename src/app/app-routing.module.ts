@@ -13,6 +13,13 @@ const routes: Routes = [
       import('./pages/sign-up/sign-up.module').then((m) => m.SignUpPageModule),
   },
   {
+    path: 'exercises/:id',
+    loadChildren: () =>
+      import('./pages/exercise-detail/exercise-detail.module').then(
+        (m) => m.ExerciseDetailPageModule
+      ),
+  },
+  {
     path: 'tabs',
     loadChildren: () =>
       import('./pages/tabs/tabs.module').then((m) => m.TabsPageModule),

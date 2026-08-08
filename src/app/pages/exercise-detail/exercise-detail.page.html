@@ -1,0 +1,135 @@
+<app-header></app-header>
+
+<ion-content>
+  <div class="detail">
+
+    <!-- Loading -->
+    <div *ngIf="loading()" class="state-block">
+      <ion-spinner name="crescent"></ion-spinner>
+      <p class="ion-text-medium">Loading exercise...</p>
+    </div>
+
+    <!-- Error -->
+    <div *ngIf="!loading() && error()" class="state-block">
+      <ion-icon name="cloud-offline-outline" size="large" color="danger"></ion-icon>
+      <p class="ion-text-medium">{{ error() }}</p>
+      <ion-button fill="outline" color="tertiary" (click)="back()">Back to library</ion-button>
+    </div>
+
+    <ng-container *ngIf="!loading() && !error() && exercise() as ex">
+      <div class="detail-grid">
+        <!-- Media -->
+        <div class="media-card" [appHoverAnim]="ex.images" [autoplay]="true" [autoplayInterval]="1000">
+          <div class="exercise-media">
+            <span *ngIf="ex.level" class="level-badge level-{{ ex.level }}">{{ ex.level }}</span>
+            <img
+              class="frame frame-0"
+              [src]="ex.images[0] || ex.gif_url || ''"
+              loading="lazy"
+              decoding="async"
+              alt="{{ ex.name }}"
+            />
+            <img
+              *ngIf="ex.images[1]"
+              class="frame frame-1"
+              [src]="ex.images[1]"
+              loading="lazy"
+              decoding="async"
+              alt=""
+              aria-hidden="true"
+            />
+          </div>
+        </div>
+
+        <!-- Info -->
+        <div class="info">
+          <h1 class="name">{{ ex.name }}</h1>
+
+          <div class="meta-row">
+            <span class="meta" *ngIf="ex.force">
+              <ion-icon [name]="forceIcon(ex.force)"></ion-icon>{{ capitalize(ex.force) }}
+            </span>
+            <span class="meta" *ngIf="ex.mechanic">
+              <ion-icon name="settings-outline"></ion-icon>{{ capitalize(ex.mechanic) }}
+            </span>
+            <span class="meta" *ngIf="ex.category">
+              <ion-icon name="fitness-outline"></ion-icon>{{ capitalize(ex.category) }}
+            </span>
+          </div>
+
+          <div class="section" *ngIf="ex.equipments.length > 0">
+            <h2>Equipment</h2>
+            <div class="chips">
+              <span class="chip equip" *ngFor="let eq of ex.equipments">
+                <ion-icon [name]="equipmentIcon(eq)"></ion-icon>{{ eq }}
+              </span>
+            </div>
+          </div>
+
+          <div class="section" *ngIf="ex.target_muscles.length > 0">
+            <h2>Target muscles</h2>
+            <div class="chips">
+              <span class="chip tag-primary" *ngFor="let m of ex.target_muscles">{{ m }}</span>
+            </div>
+          </div>
+
+          <div class="section" *ngIf="ex.secondary_muscles.length > 0">
+            <h2>Secondary muscles</h2>
+            <div class="chips">
+              <span class="chip tag-secondary" *ngFor="let s of ex.secondary_muscles">{{ s }}</span>
+            </div>
+          </div>
+
+          <div class="section" *ngIf="ex.body_parts.length > 0">
+            <h2>Body parts</h2>
+            <div class="chips">
+              <span class="chip tag-dim" *ngFor="let b of ex.body_parts">{{ b }}</span>
+            </div>
+          </div>
+
+          <div class="section" *ngIf="ex.instructions.length > 0">
+            <h2>Instructions</h2>
+            <ol class="instructions">
+              <li *ngFor="let step of ex.instructions">{{ step }}</li>
+            </ol>
+          </div>
+        </div>
+
+        <!-- Muscle heatmap -->
+        <div class="detail-heatmap" *ngIf="ex.target_muscles.length > 0 || ex.secondary_muscles.length > 0">
+          <h2>Muscle map</h2>
+          <div class="legend">
+            <span class="legend-item">
+              <span class="swatch swatch-primary"></span>
+              Primary
+            </span>
+            <span class="legend-item">
+              <span class="swatch swatch-secondary"></span>
+              Secondary
+            </span>
+          </div>
+          <p class="hint">Click a region to filter the library.</p>
+          <app-muscle-heatmap
+            [target]="ex.target_muscles"
+            [secondary]="ex.secondary_muscles"
+            (muscleClick)="onMuscleClick($event)"
+          ></app-muscle-heatmap>
+        </div>
+      <!-- Similar exercises -->
+        <div class="similar-section" *ngIf="similar().length > 0">
+          <h2>Similar exercises</h2>
+          <div class="similar-grid">
+            <app-exercise-card
+              class="similar-card"
+              *ngFor="let sim of similar(); trackBy: trackById; index as i"
+              [exercise]="sim"
+              [style.--card-index]="i"
+              (opened)="openSimilar($event)"
+            ></app-exercise-card>
+          </div>
+        </div>
+      </div>
+    </ng-container>
+  </div>
+  <app-footer *ngIf="!loading()"></app-footer>
+</ion-content>

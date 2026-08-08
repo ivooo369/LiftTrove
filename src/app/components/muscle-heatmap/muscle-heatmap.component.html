@@ -1,0 +1,17 @@
+<div class="heatmap">
+  <div class="heatmap-view">
+    <span class="heatmap-label">Front</span>
+    <div #frontEl class="body-chart"></div>
+  </div>
+  <div class="heatmap-view">
+    <span class="heatmap-label">Back</span>
+    <div #backEl class="body-chart"></div>
+  </div>
+</div>
+<div class="heatmap-readout" [class.active]="hovered()">
+  @if (hovered(); as h) {
+  <span>{{ h.name }}</span>
+  } @else {
+  <span class="heatmap-readout-hint">Hover a muscle to see its name</span>
+  }
+</div>

@@ -12,12 +12,27 @@ export interface DbExercise {
   id: string;
   name: string;
   gif_url: string | null;
+  images: string[];
   target_muscles: string[];
   secondary_muscles: string[];
   body_parts: string[];
   equipments: string[];
   equipment_tags: string[];
   instructions: string[];
+  level: string | null;
+  mechanic: string | null;
+  force: string | null;
+  category: string | null;
+}
+
+export interface ExerciseFilterOptions {
+  muscles: string[];
+  secondaryMuscles: string[];
+  equipment: string[];
+  force: string[];
+  level: string[];
+  mechanic: string[];
+  category: string[];
 }
 
 export interface DbWorkoutProgram {

@@ -1,0 +1,43 @@
+:host {
+  display: block;
+}
+
+.footer-inner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.875rem;
+  padding: 0 1rem;
+  background: var(--ion-toolbar-background, #16161f);
+  color: var(--ion-toolbar-color, #f0f0f5);
+}
+
+.footer-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+  font-weight: 700;
+  font-size: 0.875rem;
+  letter-spacing: 0.06em;
+}
+
+.brand-logo {
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.footer-brand .brand-lift {
+  color: #fff;
+}
+
+.footer-brand .brand-trove {
+  color: #E5B13A;
+}
+
+.footer-copy {
+  font-size: 0.75rem;
+  color: rgba(255, 255, 255, 0.6);
+}

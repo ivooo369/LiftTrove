@@ -1,15 +1,24 @@
 .brand-link {
   text-decoration: none;
   cursor: pointer;
-  display: inline-block;
-  padding-top: 1px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+  padding-top: 0.125rem;
   padding-bottom: 0;
 }
 
+.brand-logo {
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
 ion-toolbar {
-  --min-height: 46px;
-  --padding-top: 2px;
-  --padding-bottom: 2px;
+  --min-height: 2.875rem;
+  --padding-top: 0.125rem;
+  --padding-bottom: 0.125rem;
 }
 
 /* Desktop nav — hidden on narrow screens, centered on wide ones */
@@ -17,7 +26,7 @@ ion-toolbar {
   display: none;
 }
 
-@media (min-width: 768px) {
+@media (min-width: 48rem) {
   .desktop-nav {
     display: flex;
     align-items: center;
@@ -27,17 +36,17 @@ ion-toolbar {
       --color: #f0f0f5;
       --background-hover: rgba(255, 255, 255, 0.1) !important;
       --background-hover-opacity: 1;
-      --border-radius: 8px;
+      --border-radius: 0.5rem;
 
       &::part(native)::after {
         background: rgba(255, 255, 255, 0.1) !important;
       }
-      --padding-start: 10px;
-      --padding-end: 10px;
-      --padding-top: 6px;
-      --padding-bottom: 5px;
+      --padding-start: 0.625rem;
+      --padding-end: 0.625rem;
+      --padding-top: 0.375rem;
+      --padding-bottom: 0.3125rem;
       height: auto;
-      font-size: 14px;
+      font-size: 0.875rem;
       font-weight: 600;
       text-transform: uppercase;
       letter-spacing: 0.04em;
@@ -51,17 +60,17 @@ ion-toolbar {
     ion-button {
       --background-hover: rgba(255, 255, 255, 0.1) !important;
       --background-hover-opacity: 1;
-      --border-radius: 8px;
+      --border-radius: 0.5rem;
 
       &::part(native)::after {
         background: rgba(255, 255, 255, 0.1) !important;
       }
-      --padding-start: 10px;
-      --padding-end: 10px;
-      --padding-top: 6px;
-      --padding-bottom: 5px;
+      --padding-start: 0.625rem;
+      --padding-end: 0.625rem;
+      --padding-top: 0.375rem;
+      --padding-bottom: 0.3125rem;
       height: auto;
-      font-size: 14px;
+      font-size: 0.875rem;
       font-weight: 600;
     }
   }
@@ -77,8 +86,8 @@ ion-toolbar {
   display: flex;
 }
 
-/* Show desktop nav + auth on screens wider than 768px, hide hamburger */
-@media (min-width: 768px) {
+/* Show desktop nav + auth on screens wider than 48rem (768px), hide hamburger */
+@media (min-width: 48rem) {
   .desktop-nav {
     display: flex;
     align-items: center;
@@ -87,7 +96,7 @@ ion-toolbar {
   .desktop-auth {
     display: flex;
     align-items: center;
-    margin-right: 8px;
+    margin-right: 0.5rem;
   }
 
   .mobile-hamburger {
@@ -120,16 +129,16 @@ ion-item.active {
 /* Slash separator between Sign Up / Sign In */
 .nav-sep {
   color: rgba(255, 255, 255, 0.35);
-  font-size: 15px;
+  font-size: 0.875rem;
   align-self: center;
-  margin: 0 2px;
+  margin: 0 0.125rem;
 }
 
 .nav-sep-item {
-  --min-height: 24px;
+  --min-height: 1.5rem;
   --color: rgba(255, 255, 255, 0.35);
   --background: transparent;
-  font-size: 13px;
+  font-size: 0.8125rem;
   justify-content: center;
   pointer-events: none;
 }
@@ -138,10 +147,10 @@ ion-item.active {
 .user-chip {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-right: 6px;
-  padding: 6px 10px;
-  border-radius: 8px;
+  gap: 0.5rem;
+  margin-right: 0.375rem;
+  padding: 0.375rem 0.625rem;
+  border-radius: 0.5rem;
   text-decoration: none;
   cursor: pointer;
   transition: background-color 0.15s ease;
@@ -152,22 +161,22 @@ ion-item.active {
 
   .user-avatar,
   .user-avatar-fallback {
-    width: 30px;
-    height: 30px;
+    width: 1.875rem;
+    height: 1.875rem;
     border-radius: 50%;
     object-fit: cover;
   }
 
   .user-avatar-fallback {
-    font-size: 30px;
+    font-size: 1.875rem;
     color: #E5B13A;
   }
 
   .user-name {
     color: #f0f0f5;
     font-weight: 600;
-    font-size: 14px;
-    max-width: 140px;
+    font-size: 0.875rem;
+    max-width: 8.75rem;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -180,21 +189,21 @@ ion-item.active {
 
   .user-avatar,
   .user-avatar-fallback {
-    width: 28px;
-    height: 28px;
+    width: 1.75rem;
+    height: 1.75rem;
     border-radius: 50%;
     object-fit: cover;
-    margin-right: 10px;
+    margin-right: 0.625rem;
   }
 
   .user-avatar-fallback {
-    font-size: 28px;
+    font-size: 1.75rem;
     color: #E5B13A;
   }
 
   .user-name {
     color: #f0f0f5;
     font-weight: 600;
-    font-size: 14px;
+    font-size: 0.875rem;
   }
 }

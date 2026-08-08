@@ -1,0 +1,182 @@
+import { Injectable } from '@angular/core';
+import { SupabaseService } from './supabase.service';
+import { DbExercise, ExerciseFilterOptions } from '../models/database.types';
+
+export interface ExerciseQuery {
+  page: number;
+  pageSize: number;
+  search: string;
+  muscle: string[];
+  secondaryMuscle: string[];
+  equipment: string[];
+  force: string[];
+  level: string[];
+  mechanic: string[];
+  category: string[];
+}
+
+export interface ExercisePage {
+  exercises: DbExercise[];
+  total: number;
+}
+
+@Injectable({
+  providedIn: 'root',
+})
+export class ExerciseService {
+  constructor(private supabaseService: SupabaseService) {}
+
+  async getExercises(query: ExerciseQuery): Promise<ExercisePage> {
+    const supabase = this.supabaseService.supabase;
+    const from = (query.page - 1) * query.pageSize;
+    const to = from + query.pageSize - 1;
+
+    let builder = supabase
+      .from('exercises')
+      .select('*', { count: 'exact' })
+      .order('name')
+      .range(from, to);
+
+    const search = query.search.trim();
+    if (search) {
+      builder = builder.ilike('name', `%${search}%`);
+    }
+    if (query.muscle.length > 0) {
+      builder = builder.overlaps('target_muscles', query.muscle);
+    }
+    if (query.secondaryMuscle.length > 0) {
+      builder = builder.overlaps('secondary_muscles', query.secondaryMuscle);
+    }
+    if (query.equipment.length > 0) {
+      builder = builder.overlaps('equipments', query.equipment);
+    }
+    if (query.force.length > 0) {
+      builder = builder.in('force', query.force);
+    }
+    if (query.level.length > 0) {
+      builder = builder.in('level', query.level);
+    }
+    if (query.mechanic.length > 0) {
+      builder = builder.in('mechanic', query.mechanic);
+    }
+    if (query.category.length > 0) {
+      builder = builder.in('category', query.category);
+    }
+
+    const { data, count, error } = await builder;
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    return {
+      exercises: (data as DbExercise[]) ?? [],
+      total: count ?? 0,
+    };
+  }
+
+  async getExerciseById(id: string): Promise<DbExercise> {
+    const { data, error } = await this.supabaseService.supabase
+      .from('exercises')
+      .select('*')
+      .eq('id', id)
+      .single();
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    return data as DbExercise;
+  }
+
+  async getSimilarExercises(
+    muscle: string,
+    excludeId: string,
+    limit = 4
+  ): Promise<DbExercise[]> {
+    const supabase = this.supabaseService.supabase;
+
+    const picked: DbExercise[] = [];
+    const pickedIds = new Set<string>();
+
+    const { data: primary, error: primaryError } = await supabase
+      .from('exercises')
+      .select('*')
+      .contains('target_muscles', [muscle])
+      .neq('id', excludeId)
+      .limit(60);
+
+    if (primaryError) {
+      throw new Error(primaryError.message);
+    }
+
+    for (const ex of shuffle(primary ?? [])) {
+      if (picked.length >= limit) {
+        break;
+      }
+      picked.push(ex);
+      pickedIds.add(ex.id);
+    }
+
+    if (picked.length < limit) {
+      const { data: secondary, error: secondaryError } = await supabase
+        .from('exercises')
+        .select('*')
+        .contains('secondary_muscles', [muscle])
+        .neq('id', excludeId)
+        .limit(60);
+
+      if (secondaryError) {
+        throw new Error(secondaryError.message);
+      }
+
+      for (const ex of shuffle(secondary ?? [])) {
+        if (picked.length >= limit) {
+          break;
+        }
+        if (!pickedIds.has(ex.id)) {
+          picked.push(ex);
+          pickedIds.add(ex.id);
+        }
+      }
+    }
+
+    return picked;
+  }
+
+  private filterOptionsCache?: ExerciseFilterOptions;
+
+  async getFilterOptions(): Promise<ExerciseFilterOptions> {
+    if (this.filterOptionsCache) {
+      return this.filterOptionsCache;
+    }
+
+    const { data, error } = await this.supabaseService.supabase.rpc(
+      'get_exercise_filters'
+    );
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    this.filterOptionsCache = {
+      muscles: data?.muscles ?? [],
+      secondaryMuscles: data?.secondaryMuscles ?? [],
+      equipment: data?.equipment ?? [],
+      force: data?.force ?? [],
+      level: data?.level ?? [],
+      mechanic: data?.mechanic ?? [],
+      category: data?.category ?? [],
+    };
+    return this.filterOptionsCache;
+  }
+}
+
+function shuffle<T>(items: T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
