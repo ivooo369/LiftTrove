@@ -73,3 +73,9 @@ testem.log
 # System files
 .DS_Store
 Thumbs.db
+
+# Graphify knowledge graph (regenerated locally, machine-specific)
+.graphify/
+
+# Supabase CLI temp files
+supabase/.temp/

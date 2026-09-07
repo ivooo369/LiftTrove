@@ -1,4 +1,4 @@
-// LiftTrove — seed the exercises table from free-exercise-db JSON via Supabase REST API.
+// LiftTrove - seed the exercises table from free-exercise-db JSON via Supabase REST API.
 // Usage (from repo root):
 //   node supabase/seed-exercises.mjs [path-to-exercises.json]
 // Reads URL + anon key from src/environments/environment.ts.
@@ -15,7 +15,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const jsonPath = process.argv[2] ?? 'C:/Users/ivoiv/Downloads/exercises.json';
 
 if (!existsSync(jsonPath)) {
-  console.error(`exercises.json not found at ${jsonPath} — pass the path as the first argument`);
+  console.error(`exercises.json not found at ${jsonPath} - pass the path as the first argument`);
   process.exit(1);
 }
 
@@ -40,7 +40,6 @@ const rows = data.map((e) => {
     images,
     target_muscles: e.primaryMuscles ?? [],
     secondary_muscles: e.secondaryMuscles ?? [],
-    body_parts: [],
     equipments: equip,
     equipment_tags: equip,
     instructions: e.instructions ?? [],

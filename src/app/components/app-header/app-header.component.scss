@@ -21,7 +21,7 @@ ion-toolbar {
   --padding-bottom: 0.125rem;
 }
 
-/* Desktop nav — hidden on narrow screens, centered on wide ones */
+/* Desktop nav - hidden on narrow screens, centered on wide ones */
 .desktop-nav {
   display: none;
 }
@@ -76,12 +76,12 @@ ion-toolbar {
   }
 }
 
-/* Desktop auth block — visible on wider screens */
+/* Desktop auth block - visible on wider screens */
 .desktop-auth {
   display: none;
 }
 
-/* Mobile hamburger — visible on narrow screens */
+/* Mobile hamburger - visible on narrow screens */
 .mobile-hamburger {
   display: flex;
 }
@@ -104,7 +104,7 @@ ion-toolbar {
   }
 }
 
-/* Sign Out — soft red, readable on the dark toolbar */
+/* Sign Out - soft red, readable on the dark toolbar */
 .sign-out-btn {
   --color: #FF8A8A;
 }
@@ -114,7 +114,7 @@ ion-toolbar {
   font-weight: 600;
 }
 
-/* Popover items — same style as the user chip */
+/* Popover items - same style as the user chip */
 ion-item {
   --color: #f0f0f5;
   font-weight: 600;

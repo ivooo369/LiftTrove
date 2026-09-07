@@ -1,4 +1,4 @@
-// LiftTrove — equipment taxonomy mapping (from workoutshare-requirements.txt).
+// LiftTrove - equipment taxonomy mapping (from workoutshare-requirements.txt).
 // Maps each free-exercise-db exercise to the detailed ~40-type taxonomy:
 //   - known equipment values (barbell, dumbbell, ...) map 1:1
 //   - "machine" and "other" exercises are mapped by name (explicit dicts)
@@ -72,7 +72,7 @@ const BASE_EQUIPMENT = {
   'body only': ['bodyweight'],
 };
 
-// [regex, tag] — applied to the exercise name, in order
+// [regex, tag] - applied to the exercise name, in order
 const NAME_RULES = [
   [/\bsmith\b/i, 'smith-machine'],
   [/\baxle\b|trap bar/i, 'barbell'],

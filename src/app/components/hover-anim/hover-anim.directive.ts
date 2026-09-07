@@ -58,7 +58,7 @@ export class HoverAnimDirective implements OnInit, OnDestroy {
     }
 
     this.timer = setInterval(() => {
-      // Only crossfade once the second frame is actually loaded — no blank flash.
+      // Only crossfade once the second frame is actually loaded - no blank flash.
       const frame = this.el.nativeElement.querySelector<HTMLImageElement>('.frame-1');
       if (!frame || !frame.complete) {
         return;

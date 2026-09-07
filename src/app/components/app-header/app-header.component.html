@@ -29,7 +29,7 @@
         <a routerLink="/tabs/profile" routerDirection="root" class="user-chip">
           <img *ngIf="avatarUrl" [src]="avatarUrl" class="user-avatar" alt="Profile" />
           <ion-icon *ngIf="!avatarUrl" name="person-circle-outline" class="user-avatar-fallback"></ion-icon>
-          <span class="user-name">{{ username }}</span>
+          <span class="user-name">{{ displayName }}</span>
         </a>
         <ion-button (click)="logout()" class="sign-out-btn">
           Sign Out
@@ -60,7 +60,7 @@
             [class.active]="activeTab === 'profile'" class="user-chip-mobile">
             <img *ngIf="avatarUrl" [src]="avatarUrl" class="user-avatar" alt="Profile" />
             <ion-icon *ngIf="!avatarUrl" name="person-circle-outline" class="user-avatar-fallback"></ion-icon>
-            <span class="user-name">{{ username }}</span>
+            <span class="user-name">{{ displayName }}</span>
           </ion-item>
           <ion-item button routerLink="/tabs/discovery" routerDirection="root"
             [class.active]="activeTab === 'discovery'">

@@ -1,8 +1,8 @@
-// LiftTrove — generate SQL that rewrites equipment columns with the detailed taxonomy tags.
+// LiftTrove - generate SQL that rewrites equipment columns with the detailed taxonomy tags.
 // Usage (from repo root):
 //   node supabase/tag-equipment.mjs [path-to-exercises.json] [--out out.sql]
 // Writes a migration file (default supabase/0004_equipment_taxonomy.sql) with one
-// UPDATE per exercise — run it in the Supabase SQL editor.
+// UPDATE per exercise - run it in the Supabase SQL editor.
 // RLS note: the anon key cannot write, so this intentionally generates SQL instead
 // of calling the REST API.
 
@@ -20,7 +20,7 @@ const jsonPath = process.argv.find((a) => !a.startsWith('-') && a.endsWith('.jso
   ?? 'C:/Users/ivoiv/Downloads/exercises.json';
 
 if (!existsSync(jsonPath)) {
-  console.error(`exercises.json not found at ${jsonPath} — pass the path as the first argument`);
+  console.error(`exercises.json not found at ${jsonPath} - pass the path as the first argument`);
   process.exit(1);
 }
 
@@ -72,4 +72,4 @@ ${lines.join('\n\n')}
 commit;
 `;
 writeFileSync(outPath, sql, 'utf8');
-console.log(`\nSQL written to ${outPath} — run it in the Supabase SQL editor.`);
+console.log(`\nSQL written to ${outPath} - run it in the Supabase SQL editor.`);

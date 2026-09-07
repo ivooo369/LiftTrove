@@ -10,13 +10,46 @@
     animated
   ></ion-searchbar>
 
-  <div class="filter-bar">
-    <ion-button size="small" fill="outline" color="tertiary" [class.filters-active]="hasActiveFilters()"
-      (click)="toggleFilters()">
-      <ion-icon slot="start" [name]="filtersOpen() ? 'funnel-outline' : 'funnel-outline'"></ion-icon>
-      Filters
+  <div class="filter-bar" [class.sort-visible]="sortOpen()">
+    <ion-button
+      size="small"
+      fill="outline"
+      color="tertiary"
+      [class.filters-active]="hasActiveFilters()"
+      (click)="toggleFilters()"
+    >
+      <ion-icon slot="start" name="funnel-outline"></ion-icon>
+      {{ filtersOpen() ? 'Hide Filters' : 'Filters' }}
       <span class="filter-count" *ngIf="selectedChips().length > 0">{{ selectedChips().length }}</span>
     </ion-button>
+
+    <div class="filter-dd sort-dd">
+      <ion-button
+        class="filter-dd-btn"
+        size="small"
+        fill="outline"
+        color="tertiary"
+        [class.filters-active]="sort() !== 'name_asc'"
+        [attr.aria-expanded]="sortOpen()"
+        (click)="toggleSort()"
+      >
+        <ion-icon slot="start" name="swap-vertical-outline"></ion-icon>
+        {{ selectedSortLabel() }}
+        <ion-icon slot="end" name="chevron-down"></ion-icon>
+      </ion-button>
+
+      <div class="filter-dd-menu sort-dd-menu" *ngIf="sortOpen()">
+        <div
+          class="filter-dd-option"
+          *ngFor="let o of sortOptions"
+          (click)="selectSort(o.value)"
+          [class.checked]="sort() === o.value"
+        >
+          <ion-checkbox [checked]="sort() === o.value"></ion-checkbox>
+          <span class="filter-dd-option-label">{{ o.label }}</span>
+        </div>
+      </div>
+    </div>
 
     <ion-button *ngIf="hasActiveFilters()" fill="outline" color="danger" size="small" (click)="clearFilters()">
       <ion-icon slot="start" name="close-circle-outline"></ion-icon>
@@ -25,8 +58,43 @@
   </div>
   </div>
 
+  <!-- Per-filter dropdown buttons, shown on their own row when Filters is open -->
+  <div class="filter-row" *ngIf="filtersOpen()">
+    <div class="filter-dd" *ngFor="let f of filterDefinitions">
+      <ion-button
+        class="filter-dd-btn"
+        size="small"
+        fill="outline"
+        color="tertiary"
+        [class.filters-active]="f.values().length > 0"
+        [attr.aria-expanded]="openFilter() === f.key"
+        (click)="toggleFilter(f.key)"
+      >
+        <ion-icon slot="start" [name]="f.icon"></ion-icon>
+        {{ f.label }}
+        <span class="filter-count" *ngIf="f.values().length > 0">{{ f.values().length }}</span>
+      </ion-button>
+
+      <div class="filter-dd-menu" *ngIf="openFilter() === f.key">
+        <div class="filter-dd-title">{{ f.label }}</div>
+        <div
+          class="filter-dd-option"
+          *ngFor="let opt of f.options()"
+          (click)="toggleOption(f.key, opt)"
+          [class.checked]="f.values().includes(opt)"
+        >
+          <ion-checkbox [checked]="f.values().includes(opt)"></ion-checkbox>
+          <span class="filter-dd-option-label">{{ f.format(opt) }}</span>
+        </div>
+        <button class="filter-dd-clear" *ngIf="f.values().length > 0" (click)="clearFilter(f.key)">
+          Clear {{ f.label }}
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Chips for selected filters -->
-  <div class="filter-chips" *ngIf="selectedChips().length > 0 && !filtersOpen()">
+  <div class="filter-chips" *ngIf="selectedChips().length > 0">
     <span class="filter-chip" *ngFor="let chip of selectedChips()">
       <span class="filter-chip-label">{{ chip.label }}</span>
       {{ chip.value }}
@@ -34,65 +102,6 @@
         <ion-icon name="close"></ion-icon>
       </button>
     </span>
-  </div>
-
-  <!-- Expandable filter panel -->
-  <div class="filter-panel" *ngIf="filtersOpen()">
-    <ion-item lines="none" class="filter-select">
-      <ion-icon slot="start" name="accessibility-outline"></ion-icon>
-      <ion-select color="tertiary" label="Muscle" label-placement="fixed" multiple="true" interface="popover"
-        [value]="muscle()" (ionChange)="setMuscle($event)">
-        <ion-select-option *ngFor="let m of filterOptions().muscles" [value]="m">{{ m }}</ion-select-option>
-      </ion-select>
-    </ion-item>
-
-    <ion-item lines="none" class="filter-select">
-      <ion-icon slot="start" name="person-outline"></ion-icon>
-      <ion-select color="tertiary" label="Secondary" label-placement="fixed" multiple="true" interface="popover"
-        [value]="secondaryMuscle()" (ionChange)="setSecondary($event)">
-        <ion-select-option *ngFor="let s of filterOptions().secondaryMuscles" [value]="s">{{ s }}</ion-select-option>
-      </ion-select>
-    </ion-item>
-
-    <ion-item lines="none" class="filter-select">
-      <ion-icon slot="start" name="barbell-outline"></ion-icon>
-      <ion-select color="tertiary" label="Equipment" label-placement="fixed" multiple="true" interface="popover"
-        [value]="equipment()" (ionChange)="setEquipment($event)">
-        <ion-select-option *ngFor="let e of filterOptions().equipment" [value]="e">{{ e }}</ion-select-option>
-      </ion-select>
-    </ion-item>
-
-    <ion-item lines="none" class="filter-select">
-      <ion-icon slot="start" name="flash-outline"></ion-icon>
-      <ion-select color="tertiary" label="Force" label-placement="fixed" multiple="true" interface="popover"
-        [value]="force()" (ionChange)="setForce($event)">
-        <ion-select-option *ngFor="let f of filterOptions().force" [value]="f">{{ capitalize(f) }}</ion-select-option>
-      </ion-select>
-    </ion-item>
-
-    <ion-item lines="none" class="filter-select">
-      <ion-icon slot="start" name="speedometer-outline"></ion-icon>
-      <ion-select color="tertiary" label="Level" label-placement="fixed" multiple="true" interface="popover"
-        [value]="level()" (ionChange)="setLevel($event)">
-        <ion-select-option *ngFor="let l of filterOptions().level" [value]="l">{{ capitalize(l) }}</ion-select-option>
-      </ion-select>
-    </ion-item>
-
-    <ion-item lines="none" class="filter-select">
-      <ion-icon slot="start" name="settings-outline"></ion-icon>
-      <ion-select color="tertiary" label="Mechanic" label-placement="fixed" multiple="true" interface="popover"
-        [value]="mechanic()" (ionChange)="setMechanic($event)">
-        <ion-select-option *ngFor="let m of filterOptions().mechanic" [value]="m">{{ capitalize(m) }}</ion-select-option>
-      </ion-select>
-    </ion-item>
-
-    <ion-item lines="none" class="filter-select">
-      <ion-icon slot="start" name="flag-outline"></ion-icon>
-      <ion-select color="tertiary" label="Category" label-placement="fixed" multiple="true" interface="popover"
-        [value]="category()" (ionChange)="setCategory($event)">
-        <ion-select-option *ngFor="let c of filterOptions().category" [value]="c">{{ capitalize(c) }}</ion-select-option>
-      </ion-select>
-    </ion-item>
   </div>
 
   <!-- Loading -->

@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { NavController } from '@ionic/angular';
 import { AuthService } from '../../services/auth.service';
 import { ToastService } from '../../services/toast.service';
@@ -9,11 +9,41 @@ import { ToastService } from '../../services/toast.service';
   styleUrls: ['./sign-up.page.scss'],
   standalone: false,
 })
-export class SignUpPage {
+export class SignUpPage implements OnInit, OnDestroy {
   email = '';
   password = '';
   confirmPassword = '';
-  username = '';
+  firstName = '';
+  lastName = '';
+  units = 'kg';
+  gender = '';
+  verifyNotice = '';
+  accountExists = false;
+  showPassword = false;
+  showConfirmPassword = false;
+busy: 'signup' | 'google' | null = null;
+  activeDropdown: 'units' | 'gender' | null = null;
+  avatarPreview = '';
+  private avatarImage?: { dataUrl: string; blob: Blob };
+
+  readonly unitOptions = [
+    { value: 'kg', label: 'kg' },
+    { value: 'lbs', label: 'lbs' },
+  ];
+
+  readonly genderOptions = [
+    { value: 'male', label: 'Male' },
+    { value: 'female', label: 'Female' },
+    { value: 'other', label: 'Other' },
+  ];
+
+  private onDocClick = (event: Event) => {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('.field-dropdown')) {
+      return;
+    }
+    this.activeDropdown = null;
+  };
 
   constructor(
     private authService: AuthService,
@@ -21,22 +51,81 @@ export class SignUpPage {
     private toastService: ToastService
   ) {}
 
+  ngOnInit() {
+    document.addEventListener('click', this.onDocClick);
+  }
+
+  ngOnDestroy() {
+    document.removeEventListener('click', this.onDocClick);
+  }
+
+  toggleDropdown(name: 'units' | 'gender') {
+    this.activeDropdown = this.activeDropdown === name ? null : name;
+  }
+
+  selectUnits(value: string) {
+    this.units = value;
+    this.activeDropdown = null;
+  }
+
+  selectGender(value: string) {
+    this.gender = value;
+    this.activeDropdown = null;
+  }
+
+  get genderLabel(): string {
+    return (
+      this.genderOptions.find((o) => o.value === this.gender)?.label ??
+      'Prefer not to say'
+    );
+  }
+
+  async onFileSelected(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) {
+      return;
+    }
+    if (!file.type.startsWith('image/')) {
+      await this.toastService.error('Please choose an image file.');
+      return;
+    }
+    const processed = await this.processImage(file);
+    if (!processed) {
+      await this.toastService.error('This image could not be read.');
+      return;
+    }
+    this.avatarImage = processed;
+    this.avatarPreview = processed.dataUrl;
+  }
+
+  clearAvatar() {
+    this.avatarImage = undefined;
+    this.avatarPreview = '';
+  }
+
   async signUp() {
-    const username = this.username.trim();
-    if (username.length < 3) {
-      await this.toastService.error('Username must be at least 3 characters.');
+    if (this.busy) {
       return;
     }
-    if (!/\p{L}/u.test(username)) {
-      await this.toastService.error('Username must contain at least one letter.');
+    const first = this.firstName.trim();
+    const last = this.lastName.trim();
+
+    if (first.length < 2) {
+      await this.toastService.error('First name must be at least 2 characters.');
       return;
     }
-    if (!/^\p{L}/u.test(username)) {
-      await this.toastService.error('Username must start with a letter.');
+    if (!/\p{L}/u.test(first)) {
+      await this.toastService.error('First name must contain a letter.');
       return;
     }
-    if (!/^[\p{L}\p{N}_]+$/u.test(username)) {
-      await this.toastService.error('Username can only contain letters, numbers and "_".');
+    if (last.length < 2) {
+      await this.toastService.error('Last name must be at least 2 characters.');
+      return;
+    }
+    if (!/\p{L}/u.test(last)) {
+      await this.toastService.error('Last name must contain a letter.');
       return;
     }
 
@@ -50,16 +139,137 @@ export class SignUpPage {
       return;
     }
 
-    const { error } = await this.authService.signUp(
-      this.email,
-      this.password,
-      username
-    );
-    if (error) {
-      await this.toastService.error(error.message);
+    const fullName = `${first} ${last}`;
+
+    this.busy = 'signup';
+    try {
+      const { data, error, accountExists } =
+        await this.authService.signUp(
+          this.email,
+          this.password,
+          fullName,
+          this.units,
+          this.gender
+        );
+
+      // The email already owns an account (registered before or signed in via
+      // Google). We cannot tell which from the client, so show a neutral
+      // panel with Go to Sign In / Continue with Google.
+      if (accountExists) {
+        this.accountExists = true;
+        return;
+      }
+
+      if (error) {
+        await this.toastService.error(error.message);
+        return;
+      }
+
+      // If email confirmation is enabled, the session is null until the
+      // email is verified, so do not auto-login - keep the avatar for later.
+      if (!data?.session) {
+        if (this.avatarImage) {
+          this.authService.savePendingAvatar(this.avatarImage.dataUrl);
+        }
+        this.verifyNotice = this.email;
+        return;
+      }
+
+      await this.uploadSelectedAvatar();
+      await this.toastService.success('Account created! Welcome to LiftTrove.');
+      this.navCtrl.navigateRoot('/tabs/discovery');
+    } finally {
+      this.busy = null;
+    }
+  }
+
+  private async uploadSelectedAvatar() {
+    if (!this.avatarImage) {
       return;
     }
-    await this.toastService.success('Account created! Welcome to LiftTrove.');
-    this.navCtrl.navigateRoot('/tabs/discovery');
+    const file = new File([this.avatarImage.blob], 'avatar.jpg', {
+      type: this.avatarImage.blob.type,
+    });
+    const { url, error } = await this.authService.uploadAvatar(file);
+    if (!error && url) {
+      await this.authService.setAvatarUrl(url);
+    }
+  }
+
+  // Downscales the chosen image so the pending avatar and upload stay small.
+  private async processImage(file: File): Promise<{ dataUrl: string; blob: Blob } | null> {
+    try {
+      const source = await this.readAsDataUrl(file);
+      const img = await this.loadImage(source);
+      const scale = Math.min(1, 512 / Math.max(img.width, img.height));
+      if (scale === 1 && file.type === 'image/jpeg') {
+        const blob = await this.blobFromFile(file);
+        return { dataUrl: source, blob };
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        return null;
+      }
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+      const blob = this.blobFromDataUrl(dataUrl);
+      return { dataUrl, blob };
+    } catch {
+      return null;
+    }
+  }
+
+  private readAsDataUrl(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    });
+  }
+
+  private loadImage(src: string): Promise<HTMLImageElement> {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('Could not load image'));
+      img.src = src;
+    });
+  }
+
+  private async blobFromFile(file: File): Promise<Blob> {
+    return new Blob([await file.arrayBuffer()], { type: file.type });
+  }
+
+  private blobFromDataUrl(dataUrl: string): Blob {
+    const match = /^data:([^;,]+);base64,(.+)$/i.exec(dataUrl);
+    const binary = atob(match?.[2] ?? '');
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new Blob([bytes], { type: match?.[1] ?? 'image/jpeg' });
+  }
+
+  async signInWithGoogle() {
+    if (this.busy) {
+      return;
+    }
+    this.busy = 'google';
+    try {
+      const { error } = await this.authService.signInWithGoogle();
+      if (error) {
+        await this.toastService.error(error.message);
+      }
+    } finally {
+      this.busy = null;
+    }
+  }
+
+  backToForm() {
+    this.accountExists = false;
   }
 }

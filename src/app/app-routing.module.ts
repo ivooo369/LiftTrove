@@ -13,6 +13,27 @@ const routes: Routes = [
       import('./pages/sign-up/sign-up.module').then((m) => m.SignUpPageModule),
   },
   {
+    path: 'auth/forgot-password',
+    loadChildren: () =>
+      import('./pages/forgot-password/forgot-password.module').then(
+        (m) => m.ForgotPasswordPageModule
+      ),
+  },
+  {
+    path: 'auth/email-confirmed',
+    loadChildren: () =>
+      import('./pages/email-confirmed/email-confirmed.module').then(
+        (m) => m.EmailConfirmedPageModule
+      ),
+  },
+  {
+    path: 'auth/reset-password',
+    loadChildren: () =>
+      import('./pages/reset-password/reset-password.module').then(
+        (m) => m.ResetPasswordPageModule
+      ),
+  },
+  {
     path: 'exercises/:id',
     loadChildren: () =>
       import('./pages/exercise-detail/exercise-detail.module').then(

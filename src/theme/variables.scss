@@ -70,7 +70,7 @@
   --ion-color-dark-tint: #40425a;
 }
 
-// Dark mode — overrides when system prefers dark
+// Dark mode - overrides when system prefers dark
 html[data-theme="dark"] {
   --ion-color-primary: #2B2D42;
   --ion-color-primary-rgb: 43, 45, 66;
@@ -95,7 +95,7 @@ html[data-theme="dark"] {
   --ion-card-background: #2B2D42;
 }
 
-// Dark mode — automatic for users with a dark system preference
+// Dark mode - automatic for users with a dark system preference
 @media (prefers-color-scheme: dark) {
   :root {
     --ion-color-primary: #2B2D42;

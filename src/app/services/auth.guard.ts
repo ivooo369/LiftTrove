@@ -11,7 +11,11 @@ export class AuthGuard implements CanActivate {
     private router: Router
   ) {}
 
-  canActivate(): boolean {
+  async canActivate(): Promise<boolean> {
+    if (this.authService.session) {
+      return true;
+    }
+    await this.authService.refreshSession();
     if (this.authService.session) {
       return true;
     }

@@ -49,7 +49,7 @@ export class ExerciseDetailPage implements OnInit {
             await this.exerciseService.getSimilarExercises(primaryMuscle, id, 4)
           );
         } catch {
-          // Similar exercises are optional — the page still renders without them
+          // Similar exercises are optional - the page still renders without them
         }
       }
     } catch (err) {

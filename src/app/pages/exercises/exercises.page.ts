@@ -3,6 +3,7 @@ import {
   Component,
   OnDestroy,
   OnInit,
+  WritableSignal,
   computed,
   signal,
 } from '@angular/core';
@@ -35,7 +36,19 @@ export class ExercisesPage implements OnInit, OnDestroy {
   readonly level = signal<string[]>([]);
   readonly mechanic = signal<string[]>([]);
   readonly category = signal<string[]>([]);
+  readonly sort = signal('name_asc');
+  readonly sortOpen = signal(false);
+  readonly sortOptions = [
+    { value: 'name_asc', label: 'Name (A–Z)' },
+    { value: 'name_desc', label: 'Name (Z–A)' },
+    { value: 'level_asc', label: 'Level: Beginner first' },
+    { value: 'level_desc', label: 'Level: Expert first' },
+  ];
+  readonly selectedSortLabel = computed(
+    () => this.sortOptions.find((o) => o.value === this.sort())?.label ?? 'Sort'
+  );
   readonly filtersOpen = signal(false);
+  readonly openFilter = signal<string | null>(null);
   readonly selectedChips = computed(() => {
     const chips: { group: string; label: string; value: string }[] = [];
     const push = (group: string, label: string, values: string[]) => {
@@ -62,6 +75,65 @@ export class ExercisesPage implements OnInit, OnDestroy {
     category: [],
   });
 
+  readonly filterDefinitions = [
+    {
+      key: 'muscle',
+      label: 'Muscle',
+      icon: 'accessibility-outline',
+      values: this.muscle,
+      options: () => this.filterOptions().muscles,
+      format: (v: string) => v,
+    },
+    {
+      key: 'secondaryMuscle',
+      label: 'Secondary',
+      icon: 'person-outline',
+      values: this.secondaryMuscle,
+      options: () => this.filterOptions().secondaryMuscles,
+      format: (v: string) => v,
+    },
+    {
+      key: 'equipment',
+      label: 'Equipment',
+      icon: 'barbell-outline',
+      values: this.equipment,
+      options: () => this.filterOptions().equipment,
+      format: (v: string) => v,
+    },
+    {
+      key: 'force',
+      label: 'Force',
+      icon: 'flash-outline',
+      values: this.force,
+      options: () => this.filterOptions().force,
+      format: (v: string) => this.capitalize(v),
+    },
+    {
+      key: 'level',
+      label: 'Level',
+      icon: 'speedometer-outline',
+      values: this.level,
+      options: () => this.filterOptions().level,
+      format: (v: string) => this.capitalize(v),
+    },
+    {
+      key: 'mechanic',
+      label: 'Mechanic',
+      icon: 'settings-outline',
+      values: this.mechanic,
+      options: () => this.filterOptions().mechanic,
+      format: (v: string) => this.capitalize(v),
+    },
+    {
+      key: 'category',
+      label: 'Category',
+      icon: 'flag-outline',
+      values: this.category,
+      options: () => this.filterOptions().category,
+      format: (v: string) => this.capitalize(v),
+    },
+  ] as const;
+
   readonly page = signal(1);
   readonly totalPages = computed(() =>
     Math.max(1, Math.ceil(this.total() / this.pageSize))
@@ -79,6 +151,25 @@ export class ExercisesPage implements OnInit, OnDestroy {
   private readonly search$ = new Subject<string>();
   private searchSub?: Subscription;
   private querySub?: Subscription;
+  private loadRequestId = 0;
+  private readonly sortLookup: Record<string, { sortBy: string; sortAsc: boolean }> = {
+    name_asc: { sortBy: 'name', sortAsc: true },
+    name_desc: { sortBy: 'name', sortAsc: false },
+    level_asc: { sortBy: 'level', sortAsc: true },
+    level_desc: { sortBy: 'level', sortAsc: false },
+  };
+  private onDocClick = (event: Event) => {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('.filter-dd') || target?.closest('.sort-dd')) {
+      return;
+    }
+    if (this.openFilter()) {
+      this.closeFilter();
+    }
+    if (this.sortOpen()) {
+      this.sortOpen.set(false);
+    }
+  };
 
   constructor(
     private exerciseService: ExerciseService,
@@ -106,9 +197,11 @@ export class ExercisesPage implements OnInit, OnDestroy {
       });
     void this.loadFilterOptions();
     void this.load();
+    document.addEventListener('click', this.onDocClick);
   }
 
   ngOnDestroy() {
+    document.removeEventListener('click', this.onDocClick);
     this.searchSub?.unsubscribe();
     this.querySub?.unsubscribe();
   }
@@ -122,64 +215,63 @@ export class ExercisesPage implements OnInit, OnDestroy {
     this.load();
   }
 
-  setMuscle(value: Event) {
-    this.muscle.set((value as CustomEvent).detail.value);
-    this.onFilterChange();
+  toggleFilter(key: string) {
+    if (this.sortOpen()) {
+      this.sortOpen.set(false);
+    }
+    this.openFilter.update((current) => (current === key ? null : key));
   }
 
-  setSecondary(value: Event) {
-    this.secondaryMuscle.set((value as CustomEvent).detail.value);
-    this.onFilterChange();
+  toggleSort() {
+    if (this.openFilter()) {
+      this.closeFilter();
+    }
+    this.sortOpen.update((v) => !v);
   }
 
-  setEquipment(value: Event) {
-    this.equipment.set((value as CustomEvent).detail.value);
-    this.onFilterChange();
-  }
-
-  setForce(value: Event) {
-    this.force.set((value as CustomEvent).detail.value);
-    this.onFilterChange();
-  }
-
-  setLevel(value: Event) {
-    this.level.set((value as CustomEvent).detail.value);
-    this.onFilterChange();
-  }
-
-  setMechanic(value: Event) {
-    this.mechanic.set((value as CustomEvent).detail.value);
-    this.onFilterChange();
-  }
-
-  setCategory(value: Event) {
-    this.category.set((value as CustomEvent).detail.value);
-    this.onFilterChange();
+  selectSort(value: string) {
+    this.sort.set(value);
+    this.sortOpen.set(false);
+    this.page.set(1);
+    this.load();
   }
 
   toggleFilters() {
     this.filtersOpen.update((v) => !v);
+    if (!this.filtersOpen()) {
+      this.openFilter.set(null);
+      this.sortOpen.set(false);
+    }
+  }
+
+  closeFilter() {
+    this.openFilter.set(null);
+  }
+
+  toggleOption(key: string, value: string) {
+    const def = this.filterDefinitions.find((f) => f.key === key);
+    if (!def) {
+      return;
+    }
+    const has = def.values().includes(value);
+    def.values.set(
+      has
+        ? def.values().filter((v) => v !== value)
+        : [...def.values(), value]
+    );
+    this.onFilterChange();
+  }
+
+  clearFilter(key: string) {
+    const def = this.filterDefinitions.find((f) => f.key === key);
+    if (def) {
+      def.values.set([]);
+      this.onFilterChange();
+    }
   }
 
   removeFilter(group: string, value: string) {
-    const setters = {
-      muscle: 'muscle',
-      secondaryMuscle: 'secondaryMuscle',
-      equipment: 'equipment',
-      force: 'force',
-      level: 'level',
-      mechanic: 'mechanic',
-      category: 'category',
-    } as const;
-    const key = (setters as Record<string, string>)[group];
-    if (!key) {
-      return;
-    }
-    const sig = this[key as keyof this] as {
-      update: (fn: (v: string[]) => string[]) => void;
-    };
-    sig.update((vals) => vals.filter((v) => v !== value));
-    this.onFilterChange();
+    this.toggleOption(group, value);
   }
 
   clearFilters() {
@@ -229,9 +321,11 @@ export class ExercisesPage implements OnInit, OnDestroy {
   }
 
   async load() {
+    const requestId = ++this.loadRequestId;
     this.loading.set(true);
     this.error.set(null);
     try {
+      const sort = this.sortLookup[this.sort()] ?? { sortBy: 'name', sortAsc: true };
       const result = await this.exerciseService.getExercises({
         page: this.page(),
         pageSize: this.pageSize,
@@ -243,13 +337,23 @@ export class ExercisesPage implements OnInit, OnDestroy {
         level: this.level(),
         mechanic: this.mechanic(),
         category: this.category(),
+        sortBy: sort.sortBy,
+        sortAsc: sort.sortAsc,
       });
+      if (requestId !== this.loadRequestId) {
+        return;
+      }
       this.exercises.set(result.exercises);
       this.total.set(result.total);
     } catch (err) {
+      if (requestId !== this.loadRequestId) {
+        return;
+      }
       this.error.set(err instanceof Error ? err.message : 'Failed to load exercises');
     } finally {
-      this.loading.set(false);
+      if (requestId === this.loadRequestId) {
+        this.loading.set(false);
+      }
     }
   }
 
@@ -257,7 +361,7 @@ export class ExercisesPage implements OnInit, OnDestroy {
     try {
       this.filterOptions.set(await this.exerciseService.getFilterOptions());
     } catch {
-      // Filter options are optional — the grid still loads without them
+      // Filter options are optional - the grid still loads without them
     }
   }
 }

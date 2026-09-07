@@ -12,7 +12,9 @@ import { AuthService } from '../../services/auth.service';
 })
 export class AppHeaderComponent implements OnInit, OnDestroy {
   activeTab = 'discovery';
+  avatarUrl = '';
   private sub?: Subscription;
+  private subAvatar?: Subscription;
 
   constructor(
     private router: Router,
@@ -29,23 +31,23 @@ export class AppHeaderComponent implements OnInit, OnDestroy {
           this.activeTab = match[1];
         }
       });
+    this.subAvatar = this.authService.avatarUrl$.subscribe((url) => {
+      this.avatarUrl = url;
+    });
   }
 
   ngOnDestroy() {
     this.sub?.unsubscribe();
+    this.subAvatar?.unsubscribe();
   }
 
   get isLoggedIn() {
     return !!this.authService.session;
   }
 
-  get username() {
+  get displayName() {
     const meta = this.authService.user?.user_metadata;
-    return meta?.['username'] ?? '';
-  }
-
-  get avatarUrl() {
-    return this.authService.user?.user_metadata?.['avatar_url'] ?? '';
+    return meta?.['full_name'] ?? meta?.['username'] ?? '';
   }
 
   goHome() {

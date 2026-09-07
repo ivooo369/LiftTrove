@@ -1,13 +1,3 @@
-export interface DbUser {
-  id: string;
-  email: string;
-  username: string;
-  avatar_url: string | null;
-  bio: string | null;
-  generator_unlocked_until: string | null;
-  created_at: string;
-}
-
 export interface DbExercise {
   id: string;
   name: string;
@@ -15,7 +5,6 @@ export interface DbExercise {
   images: string[];
   target_muscles: string[];
   secondary_muscles: string[];
-  body_parts: string[];
   equipments: string[];
   equipment_tags: string[];
   instructions: string[];

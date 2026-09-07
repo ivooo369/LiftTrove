@@ -1,4 +1,5 @@
--- LiftTrove: exercises table schema + seed (free-exercise-db, 873 rows)
+-- LiftTrove: exercises table schema + filter function (free-exercise-db, 873 rows).
+-- Schema only - seed via seed-exercises.mjs (REST) or the 0002_exercises_seed_part*.sql files.
 -- Run once in the Supabase SQL editor (dashboard) or via psql.
 
 create table if not exists public.exercises (
@@ -8,7 +9,6 @@ create table if not exists public.exercises (
   images text[] default '{}'::text[],
   target_muscles text[] default '{}'::text[],
   secondary_muscles text[] default '{}'::text[],
-  body_parts text[] default '{}'::text[],
   equipments text[] default '{}'::text[],
   equipment_tags text[] default '{}'::text[],
   instructions text[] default '{}'::text[],
@@ -37,5 +37,3 @@ as $fn$
                   from public.exercises e cross join lateral unnest(e.equipments) eq)
   );
 $fn$;
-
--- Idempotent seed

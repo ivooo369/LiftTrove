@@ -3,12 +3,16 @@
     <div class="ion-text-center">
       <ion-avatar class="ion-margin-bottom">
         <img
+          *ngIf="avatarUrl"
           alt="Avatar"
-          src="https://ionicframework.com/docs/img/demos/avatar.svg"
+          [src]="avatarUrl"
         />
+        <div *ngIf="!avatarUrl" class="avatar-fallback">
+          <ion-icon name="person-circle-outline"></ion-icon>
+        </div>
       </ion-avatar>
 
-      <h2>{{ user?.user_metadata?.['username'] || 'User' }}</h2>
+      <h2>{{ displayName || 'User' }}</h2>
       <p class="ion-text-medium">{{ user?.email }}</p>
 
       <ion-button

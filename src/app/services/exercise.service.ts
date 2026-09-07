@@ -13,7 +13,14 @@ export interface ExerciseQuery {
   level: string[];
   mechanic: string[];
   category: string[];
+  sortBy: string;
+  sortAsc: boolean;
 }
+
+const SORT_COLUMNS: Record<string, string> = {
+  name: 'name',
+  level: 'level_order',
+};
 
 export interface ExercisePage {
   exercises: DbExercise[];
@@ -34,7 +41,10 @@ export class ExerciseService {
     let builder = supabase
       .from('exercises')
       .select('*', { count: 'exact' })
-      .order('name')
+      .order(SORT_COLUMNS[query.sortBy] ?? 'name', {
+        ascending: query.sortAsc,
+      })
+      .order('name', { ascending: true })
       .range(from, to);
 
     const search = query.search.trim();
@@ -102,7 +112,7 @@ export class ExerciseService {
     const { data: primary, error: primaryError } = await supabase
       .from('exercises')
       .select('*')
-      .contains('target_muscles', [muscle])
+      .overlaps('target_muscles', [muscle])
       .neq('id', excludeId)
       .limit(60);
 
@@ -122,7 +132,7 @@ export class ExerciseService {
       const { data: secondary, error: secondaryError } = await supabase
         .from('exercises')
         .select('*')
-        .contains('secondary_muscles', [muscle])
+        .overlaps('secondary_muscles', [muscle])
         .neq('id', excludeId)
         .limit(60);
 
@@ -144,11 +154,16 @@ export class ExerciseService {
     return picked;
   }
 
-  private filterOptionsCache?: ExerciseFilterOptions;
+  private static readonly FILTER_CACHE_TTL_MS = 10 * 60 * 1000;
+  private filterOptionsCache?: { data: ExerciseFilterOptions; fetchedAt: number };
 
   async getFilterOptions(): Promise<ExerciseFilterOptions> {
-    if (this.filterOptionsCache) {
-      return this.filterOptionsCache;
+    if (
+      this.filterOptionsCache &&
+      Date.now() - this.filterOptionsCache.fetchedAt <
+        ExerciseService.FILTER_CACHE_TTL_MS
+    ) {
+      return this.filterOptionsCache.data;
     }
 
     const { data, error } = await this.supabaseService.supabase.rpc(
@@ -160,15 +175,18 @@ export class ExerciseService {
     }
 
     this.filterOptionsCache = {
-      muscles: data?.muscles ?? [],
-      secondaryMuscles: data?.secondaryMuscles ?? [],
-      equipment: data?.equipment ?? [],
-      force: data?.force ?? [],
-      level: data?.level ?? [],
-      mechanic: data?.mechanic ?? [],
-      category: data?.category ?? [],
+      data: {
+        muscles: data?.muscles ?? [],
+        secondaryMuscles: data?.secondaryMuscles ?? [],
+        equipment: data?.equipment ?? [],
+        force: data?.force ?? [],
+        level: data?.level ?? [],
+        mechanic: data?.mechanic ?? [],
+        category: data?.category ?? [],
+      },
+      fetchedAt: Date.now(),
     };
-    return this.filterOptionsCache;
+    return this.filterOptionsCache.data;
   }
 }
 

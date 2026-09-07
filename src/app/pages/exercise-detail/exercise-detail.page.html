@@ -80,13 +80,6 @@
             </div>
           </div>
 
-          <div class="section" *ngIf="ex.body_parts.length > 0">
-            <h2>Body parts</h2>
-            <div class="chips">
-              <span class="chip tag-dim" *ngFor="let b of ex.body_parts">{{ b }}</span>
-            </div>
-          </div>
-
           <div class="section" *ngIf="ex.instructions.length > 0">
             <h2>Instructions</h2>
             <ol class="instructions">

@@ -1,12 +1,26 @@
 import { Injectable } from '@angular/core';
+import { BehaviorSubject, ReplaySubject } from 'rxjs';
 import { SupabaseService } from './supabase.service';
 import {
   AuthChangeEvent,
-  AuthError,
   AuthSession,
+  OAuthResponse,
   Session,
   User,
 } from '@supabase/supabase-js';
+
+const PENDING_AVATAR_KEY = 'lifttrove_pending_avatar';
+const AVATAR_CACHE_PREFIX = 'lifttrove_avatar_cache_';
+const AVATAR_BUCKET_MARKER = '/storage/v1/object/public/avatars/';
+
+type SignUpResult = {
+  data: { user: User | null; session: Session | null } | null;
+  error: { message: string } | null;
+  // The email already owns an account (email/password or Google-only). The
+  // client cannot tell which, so the page shows a neutral "account exists"
+  // panel with Sign In + Continue with Google instead.
+  accountExists?: boolean;
+};
 
 @Injectable({
   providedIn: 'root',
@@ -14,14 +28,57 @@ import {
 export class AuthService {
   private _session: AuthSession | null = null;
   private _user: User | null = null;
+  private _recoveryPending = false;
+  private _recovery$ = new ReplaySubject<void>(1);
+  private avatarEnsurePromise: Promise<void> | null = null;
+  // Effective avatar to display. Kept separate from user_metadata so the app
+  // never briefly shows an OAuth provider's picture when the user has their
+  // own upload (Google overwrites avatar_url while resolving the OAuth link).
+  private _avatarUrl$ = new BehaviorSubject<string>('');
 
   constructor(private supabaseService: SupabaseService) {
     this.supabaseService.supabase.auth.onAuthStateChange(
       (event: AuthChangeEvent, session: Session | null) => {
         this._session = session;
         this._user = session?.user ?? null;
+        if (event === 'PASSWORD_RECOVERY') {
+          this._recoveryPending = true;
+          this._recovery$.next();
+        }
+        const raw = session?.user?.user_metadata?.['avatar_url'] ?? '';
+        // Only trust an avatar that already points at our own bucket. An OAuth
+        // provider picture (Google) may have temporarily replaced the real one
+        // during the sign-in link. Show a previously resolved avatar from the
+        // local cache immediately so repeat Google logins render instantly,
+        // otherwise hide it until ensureCustomAvatar resolves.
+        if (raw && raw.includes(AVATAR_BUCKET_MARKER)) {
+          this._avatarUrl$.next(raw);
+        } else if (session?.user) {
+          this._avatarUrl$.next(this.cachedAvatar(session.user.id));
+        } else {
+          this._avatarUrl$.next('');
+        }
+        if ((event === 'INITIAL_SESSION' || event === 'SIGNED_IN') && session?.user) {
+          void this.ensureCustomAvatar();
+        }
       }
     );
+  }
+
+  get avatarUrl$() {
+    return this._avatarUrl$;
+  }
+
+  get recovery$() {
+    return this._recovery$;
+  }
+
+  get recoveryPending() {
+    return this._recoveryPending;
+  }
+
+  acknowledgeRecovery() {
+    this._recoveryPending = false;
   }
 
   get session() {
@@ -32,57 +89,112 @@ export class AuthService {
     return this._user;
   }
 
-  async signUp(email: string, password: string, username: string) {
-    const supabase = this.supabaseService.supabase;
+  private refreshPromise: Promise<Session | null> | null = null;
 
-    // Username uniqueness — check the profiles table first
-    const { data: existing } = await supabase
-      .from('profiles')
-      .select('id')
-      .eq('username', username)
-      .maybeSingle();
-    if (existing) {
-      return {
-        data: null,
-        error: { message: 'User with this username already exists' } as AuthError,
-      };
+  async refreshSession(): Promise<Session | null> {
+    if (this.refreshPromise) {
+      return this.refreshPromise;
     }
+    this.refreshPromise = this.doRefreshSession().finally(() => {
+      this.refreshPromise = null;
+    });
+    return this.refreshPromise;
+  }
+
+  private async doRefreshSession(): Promise<Session | null> {
+    const { data } = await this.supabaseService.supabase.auth.getSession();
+    if (data.session) {
+      this._session = data.session;
+      this._user = data.session.user;
+    }
+    return data.session;
+  }
+
+  async signInWithGoogle(): Promise<OAuthResponse> {
+    return this.supabaseService.supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: window.location.origin,
+        queryParams: { prompt: 'select_account' },
+      },
+    });
+  }
+
+  async signUp(
+    email: string,
+    password: string,
+    fullName: string,
+    units = 'kg',
+    gender: string | null = null
+  ): Promise<SignUpResult> {
+    const supabase = this.supabaseService.supabase;
 
     // Create the auth user
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: {
-        data: { username },
+        data: { full_name: fullName, units, gender: gender || null },
+        emailRedirectTo: `${window.location.origin}/auth/email-confirmed`,
       },
     });
 
     if (error) {
-      // Supabase returns "User already registered" for duplicate emails
+      // Supabase throttles verification emails per hour - surface a
+      // friendly message instead of the raw "Email rate limit exceeded"
+      if (/rate limit/i.test(error.message)) {
+        return {
+          data,
+          error: {
+            message:
+              'Too many verification emails sent to this address. Please wait a few minutes and try again.',
+          },
+        };
+      }
+
+      // A confirmed account (email/password or Google-only) already owns this
+      // address. Supabase deliberately does not reveal which, so route the
+      // page to a neutral account-exists panel instead of a raw error.
       if (/already registered/i.test(error.message)) {
         return {
           data,
-          error: { ...error, message: 'User with this email already exists' },
+          error: { message: 'An account with this email already exists' },
+          accountExists: true,
         };
       }
       return { data, error };
     }
 
-    // Then insert into profiles table
-    if (data?.user) {
-      const { error: profileError } = await supabase.from('profiles').insert({
-        id: data.user.id,
-        username,
-      });
-      if (profileError) {
-        return {
-          data,
-          error: { ...profileError, message: 'User with this username already exists' },
-        };
+    // No session means email confirmation is pending. Distinguish a genuine
+    // new signup (an email is actually on its way) from an obfuscated
+    // duplicate: GoTrue returns a faux user with NO identities when the email
+    // already owns a confirmed account, so no verification email is sent.
+    if (!data?.session) {
+      const hasEmailIdentity = (data.user?.identities ?? []).some(
+        (identity) => identity.provider === 'email'
+      );
+      if (hasEmailIdentity) {
+        return { data, error };
       }
+      return {
+        data,
+        error: { message: 'An account with this email already exists' },
+        accountExists: true,
+      };
     }
 
     return { data, error };
+  }
+
+  // Completes an email confirmation from a token-hash link. Unlike the PKCE
+  // redirect flow (which needs a code_verifier stored only in the browser where
+  // signup happened), verifyOtp returns the session directly in the response,
+  // so the confirmation works from ANY browser/device.
+  async verifyEmailTokenHash(tokenHash: string) {
+    return this.supabaseService.supabase.auth.verifyOtp({
+      token_hash: tokenHash,
+      type: 'email',
+    });
   }
 
   async signIn(email: string, password: string) {
@@ -94,8 +206,219 @@ export class AuthService {
     return { data, error };
   }
 
+  // Sends a password-recovery email. Works for BOTH email/password accounts
+  // and Google-only accounts (their email is already verified by Google), so
+  // a Google user can set a password this way and then sign in with
+  // email + password as well - the two identities live on the same account.
+  async resetPassword(email: string) {
+    return this.supabaseService.supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/auth/reset-password`,
+    });
+  }
+
+  async updatePassword(password: string) {
+    return this.supabaseService.supabase.auth.updateUser({ password });
+  }
+
+  // Completes a password-recovery from a token-hash link. Returns the recovery
+  // session directly (no PKCE code_verifier), so it works from ANY browser. The
+  // SDK also emits a PASSWORD_RECOVERY event, which ResetPasswordPage listens to.
+  async verifyRecoveryTokenHash(tokenHash: string) {
+    return this.supabaseService.supabase.auth.verifyOtp({
+      token_hash: tokenHash,
+      type: 'recovery',
+    });
+  }
+
   async signOut() {
     const { error } = await this.supabaseService.supabase.auth.signOut();
     return { error };
+  }
+
+  uploadAvatar(file: File): Promise<{ url: string; error: { message: string } | null }> {
+    return this.doUploadAvatar(file);
+  }
+
+  setAvatarUrl(url: string) {
+    const result = this.supabaseService.supabase.auth.updateUser({
+      data: { avatar_url: url },
+    });
+    if (this._user?.id) {
+      void result.then(({ error }) => {
+        if (!error) {
+          this.cacheAvatar(this._user!.id, url);
+        }
+      });
+    }
+    return result;
+  }
+
+  savePendingAvatar(dataUrl: string) {
+    localStorage.setItem(PENDING_AVATAR_KEY, dataUrl);
+  }
+
+  clearPendingAvatar() {
+    localStorage.removeItem(PENDING_AVATAR_KEY);
+  }
+
+  getPendingAvatar(): string | null {
+    return localStorage.getItem(PENDING_AVATAR_KEY);
+  }
+
+  // Uploads the avatar a user picked during sign-up when email confirmation
+  // delayed the session (no user existed yet at submit time).
+  async processPendingAvatar(): Promise<void> {
+    const dataUrl = this.getPendingAvatar();
+    if (!dataUrl || !this._user) {
+      return;
+    }
+    const blob = this.dataUrlToBlob(dataUrl);
+    if (!blob) {
+      this.clearPendingAvatar();
+      return;
+    }
+    const file = new File([blob], 'avatar.jpg', { type: blob.type });
+    const { url, error } = await this.doUploadAvatar(file);
+    if (error || !url) {
+      return;
+    }
+    const { error: updateError } = await this.setAvatarUrl(url);
+    if (!updateError) {
+      this.clearPendingAvatar();
+    }
+  }
+
+  // The avatar the user uploaded themselves always wins over a provider
+  // picture: OAuth sign-in (Google) rewrites user_metadata.avatar_url with the
+  // provider's photo, but the upload still lives in the avatars bucket under
+  // <user_id>_<timestamp>.<ext>. Restore the URL of the most recent upload.
+  async ensureCustomAvatar(): Promise<void> {
+    const user = this._user;
+    if (!user) {
+      return;
+    }
+    if (this.avatarEnsurePromise) {
+      return this.avatarEnsurePromise;
+    }
+    this.avatarEnsurePromise = this.doEnsureCustomAvatar(user).finally(() => {
+      this.avatarEnsurePromise = null;
+    });
+    return this.avatarEnsurePromise;
+  }
+
+  private async doEnsureCustomAvatar(user: User): Promise<void> {
+    const supabase = this.supabaseService.supabase;
+    const { data, error } = await supabase.storage
+      .from('avatars')
+      .list('avatars', { limit: 100 });
+    if (error) {
+      // Could not verify the bucket - show whatever the metadata says.
+      this.publishAvatar(user.user_metadata?.['avatar_url'] ?? '', user);
+      return;
+    }
+    const latest = (data ?? [])
+      .filter((o) => o.name.startsWith(`${user.id}_`))
+      .sort((a, b) => this.timestampOf(b.name) - this.timestampOf(a.name))[0];
+    if (!latest) {
+      // No custom upload exists - the provider picture is the right fallback.
+      this.publishAvatar(user.user_metadata?.['avatar_url'] ?? '', user);
+      return;
+    }
+    const url = supabase.storage
+      .from('avatars')
+      .getPublicUrl(`avatars/${latest.name}`).data.publicUrl;
+    const current = user.user_metadata?.['avatar_url'] ?? '';
+    if (current !== url) {
+      const { error: updateError } = await this.setAvatarUrl(url);
+      if (!updateError) {
+        this._user = {
+          ...user,
+          user_metadata: { ...(user.user_metadata ?? {}), avatar_url: url },
+        };
+      }
+    }
+    this.publishAvatar(url, user);
+  }
+
+  private publishAvatar(url: string, forUser: User) {
+    if (this._user?.id !== forUser.id) {
+      return;
+    }
+    this._avatarUrl$.next(url);
+    if (url) {
+      this.cacheAvatar(forUser.id, url);
+    }
+  }
+
+  private cachedAvatar(userId: string): string {
+    try {
+      return localStorage.getItem(AVATAR_CACHE_PREFIX + userId) ?? '';
+    } catch {
+      return '';
+    }
+  }
+
+  private cacheAvatar(userId: string, url: string) {
+    try {
+      localStorage.setItem(AVATAR_CACHE_PREFIX + userId, url);
+    } catch {
+      // Non-fatal: cache is only a rendering optimization.
+    }
+  }
+
+  private timestampOf(name: string): number {
+    const match = /_(\d+)\.[a-z0-9]+$/i.exec(name);
+    return match ? Number(match[1]) : 0;
+  }
+
+  private async doUploadAvatar(
+    file: File
+  ): Promise<{ url: string; error: { message: string } | null }> {
+    const supabase = this.supabaseService.supabase;
+    const user = this._user;
+    if (!user) {
+      return {
+        url: '',
+        error: { message: 'You must be signed in to upload a photo.' },
+      };
+    }
+    const ext = this.extensionFor(file);
+    const path = `avatars/${user.id}_${Date.now()}.${ext}`;
+    const { error } = await supabase.storage
+      .from('avatars')
+      .upload(path, file, { contentType: file.type, upsert: false });
+    if (error) {
+      return { url: '', error: { message: error.message } };
+    }
+    const url = supabase.storage.from('avatars').getPublicUrl(path).data.publicUrl;
+    return { url, error: null };
+  }
+
+  private extensionFor(file: File): string {
+    const byType: Record<string, string> = {
+      'image/jpeg': 'jpg',
+      'image/png': 'png',
+      'image/webp': 'webp',
+      'image/gif': 'gif',
+    };
+    const fromType = byType[file.type];
+    if (fromType) {
+      return fromType;
+    }
+    const match = /\.([a-z0-9]+)$/i.exec(file.name);
+    return match ? match[1].toLowerCase() : 'jpg';
+  }
+
+  private dataUrlToBlob(dataUrl: string): Blob | null {
+    const match = /^data:([^;,]+);base64,(.+)$/i.exec(dataUrl);
+    if (!match) {
+      return null;
+    }
+    const binary = atob(match[2]);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new Blob([bytes], { type: match[1] });
   }
 }
