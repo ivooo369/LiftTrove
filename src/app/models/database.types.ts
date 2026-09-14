@@ -12,6 +12,7 @@ export interface DbExercise {
   mechanic: string | null;
   force: string | null;
   category: string | null;
+  popularity: number;
 }
 
 export interface ExerciseFilterOptions {

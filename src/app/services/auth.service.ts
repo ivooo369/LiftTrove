@@ -220,6 +220,22 @@ export class AuthService {
     return this.supabaseService.supabase.auth.updateUser({ password });
   }
 
+  // Verifies the user's current password before allowing a password change.
+  // GoTrue has no "check password" API, so re-sign-in is the standard way.
+  async verifyCurrentPassword(password: string) {
+    const email = this._user?.email;
+    if (!email) {
+      return {
+        data: null,
+        error: { message: 'Could not verify your account.' },
+      };
+    }
+    return this.supabaseService.supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+  }
+
   // Completes a password-recovery from a token-hash link. Returns the recovery
   // session directly (no PKCE code_verifier), so it works from ANY browser. The
   // SDK also emits a PASSWORD_RECOVERY event, which ResetPasswordPage listens to.
@@ -251,6 +267,47 @@ export class AuthService {
       });
     }
     return result;
+  }
+
+  async updateProfile(data: Record<string, unknown>) {
+    const { error } = await this.supabaseService.supabase.auth.updateUser({
+      data,
+    });
+    return { error };
+  }
+
+  // Deletes the user's uploaded photos from the bucket and clears the avatar
+  // metadata + local cache so the fallback icon shows again.
+  async removeAvatar(): Promise<{ error: { message: string } | null }> {
+    const supabase = this.supabaseService.supabase;
+    const user = this._user;
+    if (!user) {
+      return {
+        error: { message: 'You must be signed in to manage your photo.' },
+      };
+    }
+    try {
+      const { data, error } = await supabase.storage
+        .from('avatars')
+        .list('avatars', { limit: 100 });
+      if (!error && data) {
+        const own = data
+          .filter((o) => o.name.startsWith(`${user.id}_`))
+          .map((o) => `avatars/${o.name}`);
+        if (own.length > 0) {
+          await supabase.storage.from('avatars').remove(own);
+        }
+      }
+    } catch {
+      // Storage cleanup is best-effort - the metadata is cleared below anyway.
+    }
+    const { error: updateError } = await this.setAvatarUrl('');
+    if (updateError) {
+      return { error: { message: updateError.message } };
+    }
+    this.clearCachedAvatar(user.id);
+    this._avatarUrl$.next('');
+    return { error: null };
   }
 
   savePendingAvatar(dataUrl: string) {
@@ -361,6 +418,14 @@ export class AuthService {
   private cacheAvatar(userId: string, url: string) {
     try {
       localStorage.setItem(AVATAR_CACHE_PREFIX + userId, url);
+    } catch {
+      // Non-fatal: cache is only a rendering optimization.
+    }
+  }
+
+  private clearCachedAvatar(userId: string) {
+    try {
+      localStorage.removeItem(AVATAR_CACHE_PREFIX + userId);
     } catch {
       // Non-fatal: cache is only a rendering optimization.
     }

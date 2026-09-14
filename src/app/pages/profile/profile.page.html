@@ -1,59 +1,261 @@
 <ion-content class="ion-padding">
   <ng-container *ngIf="isLoggedIn; else notLoggedIn">
-    <div class="ion-text-center">
-      <ion-avatar class="ion-margin-bottom">
-        <img
-          *ngIf="avatarUrl"
-          alt="Avatar"
-          [src]="avatarUrl"
-        />
-        <div *ngIf="!avatarUrl" class="avatar-fallback">
-          <ion-icon name="person-circle-outline"></ion-icon>
+    <div class="profile-wrap">
+      <div class="profile-hero">
+        <div class="avatar-stack">
+          <img
+            *ngIf="avatarUrl"
+            [src]="avatarUrl"
+            class="profile-avatar"
+            alt="Profile picture"
+          />
+          <div *ngIf="!avatarUrl" class="profile-avatar avatar-fallback">
+            <ion-icon name="person-circle-outline"></ion-icon>
+          </div>
+          <button
+            type="button"
+            class="avatar-edit"
+            [disabled]="busy !== null"
+            (click)="fileInput.click()"
+            aria-label="Change profile picture"
+          >
+            <ion-icon name="camera-outline"></ion-icon>
+          </button>
+          <button
+            type="button"
+            class="avatar-remove"
+            *ngIf="avatarUrl"
+            [disabled]="busy !== null"
+            (click)="removeAvatar()"
+            aria-label="Remove profile picture"
+          >
+            <ion-icon name="trash-outline"></ion-icon>
+          </button>
         </div>
-      </ion-avatar>
 
-      <h2>{{ displayName || 'User' }}</h2>
-      <p class="ion-text-medium">{{ user?.email }}</p>
+        <h1>{{ displayName || 'Lifter' }}</h1>
+        <p class="hero-email">{{ email }}</p>
+
+        <input
+          #fileInput
+          class="avatar-file-input"
+          type="file"
+          accept="image/*"
+          (change)="onFileSelected($event)"
+        />
+      </div>
+
+      <section class="profile-card">
+        <div class="card-title">
+          <ion-icon name="person-outline"></ion-icon>
+          Personal Information
+        </div>
+
+        <div class="field-row">
+          <div class="field-col">
+            <div class="field-label">First name</div>
+            <div class="field">
+              <ion-icon name="person-outline"></ion-icon>
+              <ion-input [(ngModel)]="firstName" placeholder="First name"></ion-input>
+            </div>
+          </div>
+
+          <div class="field-col">
+            <div class="field-label">Last name</div>
+            <div class="field">
+              <ion-icon name="person-outline"></ion-icon>
+              <ion-input [(ngModel)]="lastName" placeholder="Last name"></ion-input>
+            </div>
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field-col">
+            <div class="field-label">Units</div>
+            <div class="field field-dropdown">
+              <ion-icon name="scale-outline"></ion-icon>
+              <button type="button" class="dropdown-trigger" [class.active]="activeDropdown === 'units'"
+                (click)="toggleDropdown('units')" aria-haspopup="listbox"
+                [attr.aria-expanded]="activeDropdown === 'units'">
+                <span class="dropdown-selected">{{ units }}</span>
+                <ion-icon class="dropdown-caret" name="chevron-down"></ion-icon>
+              </button>
+              <div class="dd-menu" *ngIf="activeDropdown === 'units'">
+                <div class="dd-option" *ngFor="let opt of unitOptions" (click)="selectUnits(opt.value)"
+                  [class.checked]="units === opt.value">
+                  <ion-checkbox [checked]="units === opt.value"></ion-checkbox>
+                  <span class="dd-option-label">{{ opt.label }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="field-col">
+            <div class="field-label">Gender <span class="optional-tag">optional</span></div>
+            <div class="field field-dropdown">
+              <ion-icon name="person-outline"></ion-icon>
+              <button type="button" class="dropdown-trigger" [class.active]="activeDropdown === 'gender'"
+                (click)="toggleDropdown('gender')" aria-haspopup="listbox"
+                [attr.aria-expanded]="activeDropdown === 'gender'">
+                <span class="dropdown-selected" [class.placeholder]="!gender">{{ genderLabel }}</span>
+                <ion-icon class="dropdown-caret" name="chevron-down"></ion-icon>
+              </button>
+              <div class="dd-menu" *ngIf="activeDropdown === 'gender'">
+                <div class="dd-option" *ngFor="let opt of genderOptions" (click)="selectGender(opt.value)"
+                  [class.checked]="gender === opt.value">
+                  <ion-checkbox [checked]="gender === opt.value"></ion-checkbox>
+                  <span class="dd-option-label">{{ opt.label }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <ion-button
+          expand="block"
+          class="submit-btn card-save"
+          [disabled]="busy !== null || !profileDirty"
+          (click)="saveProfile()"
+        >
+          <ion-spinner name="crescent" *ngIf="busy === 'save'"></ion-spinner>
+          <span *ngIf="busy !== 'save'">Save Changes</span>
+        </ion-button>
+      </section>
+
+      <section class="profile-card">
+        <div class="card-title">
+          <ion-icon name="shield-checkmark-outline"></ion-icon>
+          Password
+        </div>
+        <p class="card-sub">
+          <ng-container *ngIf="hasPassword; else setPasswordSub">
+            Enter your current password to change it. Forgot it? Send a reset
+            link below.
+          </ng-container>
+          <ng-template #setPasswordSub>
+            Set a password to sign in with email too - works even if you joined
+            with Google.
+          </ng-template>
+        </p>
+
+        <ng-container *ngIf="hasPassword">
+          <div class="field-label">Current password</div>
+          <div class="field has-eye">
+            <ion-icon name="lock-closed-outline"></ion-icon>
+            <ion-input
+              [type]="showCurrentPassword ? 'text' : 'password'"
+              autocomplete="current-password"
+              clearOnEdit="false"
+              [(ngModel)]="currentPassword"
+              placeholder="Current password"
+            ></ion-input>
+            <button type="button" class="eye-btn" (click)="showCurrentPassword = !showCurrentPassword"
+              aria-label="Toggle password visibility">
+              <ion-icon [name]="showCurrentPassword ? 'eye-outline' : 'eye-off-outline'"></ion-icon>
+            </button>
+          </div>
+        </ng-container>
+
+        <div class="field-label">New password</div>
+        <div class="field has-eye">
+          <ion-icon name="lock-closed-outline"></ion-icon>
+          <ion-input
+            [type]="showNewPassword ? 'text' : 'password'"
+            autocomplete="new-password"
+            clearOnEdit="false"
+            [(ngModel)]="newPassword"
+            placeholder="At least 8 characters"
+          ></ion-input>
+          <button type="button" class="eye-btn" (click)="showNewPassword = !showNewPassword"
+            aria-label="Toggle password visibility">
+            <ion-icon [name]="showNewPassword ? 'eye-outline' : 'eye-off-outline'"></ion-icon>
+          </button>
+        </div>
+
+        <div class="field-label">Confirm password</div>
+        <div class="field has-eye">
+          <ion-icon name="shield-checkmark-outline"></ion-icon>
+          <ion-input
+            [type]="showConfirmPassword ? 'text' : 'password'"
+            autocomplete="new-password"
+            clearOnEdit="false"
+            [(ngModel)]="confirmPassword"
+            placeholder="Repeat password"
+          ></ion-input>
+          <button type="button" class="eye-btn" (click)="showConfirmPassword = !showConfirmPassword"
+            aria-label="Toggle password visibility">
+            <ion-icon [name]="showConfirmPassword ? 'eye-outline' : 'eye-off-outline'"></ion-icon>
+          </button>
+        </div>
+
+        <ion-button
+          expand="block"
+          class="submit-btn card-save"
+          [disabled]="busy !== null || !newPassword || !confirmPassword || (hasPassword && !currentPassword)"
+          (click)="changePassword()"
+        >
+          <ion-spinner name="crescent" *ngIf="busy === 'password'"></ion-spinner>
+          <span *ngIf="busy !== 'password'">Update Password</span>
+        </ion-button>
+
+        <div class="forgot-row" *ngIf="hasPassword">
+          <button type="button" class="forgot-btn" [disabled]="busy !== null" (click)="sendResetLink()">
+            <ion-spinner name="crescent" *ngIf="busy === 'reset'" class="forgot-spinner"></ion-spinner>
+            <span *ngIf="busy !== 'reset'">Forgot your password? Send a reset link</span>
+          </button>
+          <p class="reset-note" *ngIf="resetSent">
+            Reset link sent to {{ email }} - check your inbox.
+          </p>
+        </div>
+      </section>
+
+      <section class="profile-card">
+        <div class="card-title">
+          <ion-icon name="id-card-outline"></ion-icon>
+          Account
+        </div>
+        <div class="info-row">
+          <span>Email</span>
+          <strong>{{ email }}</strong>
+        </div>
+        <div class="info-row">
+          <span>Member since</span>
+          <strong>{{ memberSince || '-' }}</strong>
+        </div>
+      </section>
 
       <ion-button
         expand="block"
-        fill="outline"
-        color="danger"
-        class="ion-margin-top"
+        fill="solid"
+        class="sign-out-btn"
+        [disabled]="busy !== null"
         (click)="logout()"
       >
-        Sign Out
+        <ion-spinner name="crescent" *ngIf="busy === 'signout'"></ion-spinner>
+        <span *ngIf="busy !== 'signout'">Sign Out</span>
       </ion-button>
     </div>
   </ng-container>
 
   <ng-template #notLoggedIn>
-    <div class="ion-text-center ion-padding">
-      <ion-icon
-        name="person-circle-outline"
-        size="large"
-        color="medium"
-      ></ion-icon>
-      <h2>Welcome</h2>
-      <p class="ion-text-medium">
-        Sign in to create and save workout programs
-      </p>
-      <ion-button
-        expand="block"
-        class="ion-margin-top"
-        routerLink="/auth/sign-in"
-      >
-        Sign In
-      </ion-button>
-      <ion-button
-        expand="block"
-        fill="outline"
-        routerLink="/auth/sign-up"
-      >
-        Sign Up
-      </ion-button>
+    <div class="profile-wrap">
+      <div class="profile-hero">
+        <div class="avatar-stack hint-hide">
+          <div class="profile-avatar avatar-fallback">
+            <ion-icon name="person-circle-outline"></ion-icon>
+          </div>
+        </div>
+        <h1>Welcome</h1>
+        <p class="hero-email">
+          Sign in to manage your profile, units and workout programs.
+        </p>
+        <ion-button expand="block" class="submit-btn" routerLink="/auth/sign-in">
+          Sign In
+        </ion-button>
+        <ion-button expand="block" fill="outline" class="sign-up-outline" routerLink="/auth/sign-up">
+          Sign Up
+        </ion-button>
+      </div>
     </div>
   </ng-template>
-
-  <app-footer></app-footer>
 </ion-content>

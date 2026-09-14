@@ -55,7 +55,8 @@ set search_path = ''
 as $$
 declare
   ext text;
-  owner uuid;
+  owner text;
+  uid_val uuid;
 begin
   if new.bucket_id <> 'avatars' then
     return new;
@@ -66,8 +67,22 @@ begin
     raise exception 'avatar extension not allowed';
   end if;
 
-  owner := nullif(split_part(new.name, '_', 1), '')::uuid;
-  if owner is distinct from auth.uid() then
+  -- The stored name includes the folder path (e.g. avatars/<uuid>_<ts>.jpg),
+  -- so derive the owner from the basename (the segment after the last '/').
+  owner := split_part(split_part(new.name, '/', -1), '_', 1);
+  if owner !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+    raise exception 'avatar file name must start with the uploader user id';
+  end if;
+
+  -- auth.uid() reads the request JWT sub; fall back to the raw claim setting.
+  uid_val := coalesce(
+    auth.uid(),
+    nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+  );
+  if uid_val is null then
+    raise exception 'avatar upload requires an authenticated session';
+  end if;
+  if owner::uuid is distinct from uid_val then
     raise exception 'avatar must be uploaded under your own user id';
   end if;
 

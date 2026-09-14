@@ -36,13 +36,11 @@ export class ExercisesPage implements OnInit, OnDestroy {
   readonly level = signal<string[]>([]);
   readonly mechanic = signal<string[]>([]);
   readonly category = signal<string[]>([]);
-  readonly sort = signal('name_asc');
+  readonly sort = signal('popularity_desc');
   readonly sortOpen = signal(false);
   readonly sortOptions = [
+    { value: 'popularity_desc', label: 'Popularity (High–Low)' },
     { value: 'name_asc', label: 'Name (A–Z)' },
-    { value: 'name_desc', label: 'Name (Z–A)' },
-    { value: 'level_asc', label: 'Level: Beginner first' },
-    { value: 'level_desc', label: 'Level: Expert first' },
   ];
   readonly selectedSortLabel = computed(
     () => this.sortOptions.find((o) => o.value === this.sort())?.label ?? 'Sort'
@@ -154,9 +152,7 @@ export class ExercisesPage implements OnInit, OnDestroy {
   private loadRequestId = 0;
   private readonly sortLookup: Record<string, { sortBy: string; sortAsc: boolean }> = {
     name_asc: { sortBy: 'name', sortAsc: true },
-    name_desc: { sortBy: 'name', sortAsc: false },
-    level_asc: { sortBy: 'level', sortAsc: true },
-    level_desc: { sortBy: 'level', sortAsc: false },
+    popularity_desc: { sortBy: 'popularity', sortAsc: false },
   };
   private onDocClick = (event: Event) => {
     const target = event.target as HTMLElement | null;

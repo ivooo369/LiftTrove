@@ -29,7 +29,7 @@
         size="small"
         fill="outline"
         color="tertiary"
-        [class.filters-active]="sort() !== 'name_asc'"
+        [class.filters-active]="sort() !== 'popularity_desc'"
         [attr.aria-expanded]="sortOpen()"
         (click)="toggleSort()"
       >
@@ -51,7 +51,7 @@
       </div>
     </div>
 
-    <ion-button *ngIf="hasActiveFilters()" fill="outline" color="danger" size="small" (click)="clearFilters()">
+    <ion-button *ngIf="hasActiveFilters()" fill="solid" size="small" class="clear-danger-btn" (click)="clearFilters()">
       <ion-icon slot="start" name="close-circle-outline"></ion-icon>
       Clear
     </ion-button>

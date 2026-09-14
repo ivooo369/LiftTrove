@@ -20,6 +20,7 @@ export interface ExerciseQuery {
 const SORT_COLUMNS: Record<string, string> = {
   name: 'name',
   level: 'level_order',
+  popularity: 'popularity',
 };
 
 export interface ExercisePage {

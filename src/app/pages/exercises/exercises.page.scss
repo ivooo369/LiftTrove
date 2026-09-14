@@ -204,6 +204,17 @@ ion-content {
   font-weight: 700;
 }
 
+/* Clear-all-filters button - cherry red, solid (no color= attribute so it is
+   not overwritten by Ionic's color scheme) */
+.clear-danger-btn {
+  --background: #7b1e2b;
+  --background-activated: #651720;
+  --background-hover: #8a2534;
+  --color: #ffffff;
+  font-weight: 800;
+  margin: 0;
+}
+
 .filter-chips {
   display: flex;
   flex-wrap: wrap;
