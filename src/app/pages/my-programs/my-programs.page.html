@@ -1,6 +1,136 @@
-<ion-content class="ion-padding">
-  <p class="ion-text-center ion-text-medium">
-    Your created and saved programs - coming soon.
-  </p>
-  <app-footer></app-footer>
+<ion-content class="my-programs-page">
+  <div class="page-footer-shell">
+    <div class="page-footer-shell__body">
+      <div class="my-programs-container">
+        @if (loading()) {
+        <div class="state-block full-height">
+          <ion-spinner name="crescent" color="tertiary"></ion-spinner>
+          <p class="ion-text-medium">Loading programs...</p>
+        </div>
+        } @else if (error()) {
+        <div class="state-block full-height">
+          <ion-icon name="cloud-offline-outline" size="large" color="danger"></ion-icon>
+          <p class="ion-text-medium">{{ error() }}</p>
+          <ion-button fill="outline" color="tertiary" (click)="loadData()">Retry</ion-button>
+        </div>
+        } @else {
+        <div class="programs-tabs">
+          <div class="tab-header">
+            <button class="tab-button" [class.active]="activeTab() === 'created'" (click)="activeTab.set('created')">
+              <ion-icon name="create-outline"></ion-icon>
+              <span>Created by You</span>
+            </button>
+            <button class="tab-button" [class.active]="activeTab() === 'saved'" (click)="activeTab.set('saved')">
+              <ion-icon name="bookmark-outline"></ion-icon>
+              <span>Saved Programs</span>
+            </button>
+          </div>
+        </div>
+
+        @if (activeTab() === 'created') {
+        @if (createdPrograms().length === 0) {
+        <div class="empty-state">
+          <ion-icon name="document-text-outline" size="large" color="medium"></ion-icon>
+          <h3>No programs yet</h3>
+          <p>Create your first workout program using the builder.</p>
+          <ion-button fill="solid" color="tertiary" (click)="goToBuilder()" class="mt-2">
+            <ion-icon name="add-outline" slot="start"></ion-icon>
+            Create Program
+          </ion-button>
+        </div>
+        } @else {
+        <ion-grid class="programs-grid">
+          <ion-row>
+            @for (program of pagedCreatedPrograms(); track program.id) {
+            <ion-col class="programs-col">
+              <app-program-card [program]="program" [isOwner]="true" (open)="openProgram($event)"
+                (delete)="deleteProgram($event)" (togglePublic)="togglePublic($event)"
+                (duplicate)="duplicateProgram($event)"></app-program-card>
+            </ion-col>
+            }
+          </ion-row>
+        </ion-grid>
+
+        @if (totalCreatedPages() > 1) {
+        <div class="pagination">
+          <ion-button fill="clear" size="small" [disabled]="createdPage() === 1" (click)="setCreatedPage(1)" aria-label="First page">
+            <ion-icon name="play-back"></ion-icon>
+          </ion-button>
+          <ion-button fill="clear" size="small" [disabled]="createdPage() === 1" (click)="setCreatedPage(createdPage() - 1)">
+            <ion-icon slot="start" name="chevron-back"></ion-icon>
+            Prev
+          </ion-button>
+          @for (p of createdPages(); track p) {
+          <ion-button fill="clear" size="small" [class.page-active]="p === createdPage()" (click)="setCreatedPage(p)">
+            {{ p }}
+          </ion-button>
+          }
+          <ion-button fill="clear" size="small" [disabled]="createdPage() === totalCreatedPages()" (click)="setCreatedPage(createdPage() + 1)">
+            Next
+            <ion-icon slot="end" name="chevron-forward"></ion-icon>
+          </ion-button>
+          <ion-button fill="clear" size="small" [disabled]="createdPage() === totalCreatedPages()" (click)="setCreatedPage(totalCreatedPages())" aria-label="Last page">
+            <ion-icon name="play-forward"></ion-icon>
+          </ion-button>
+        </div>
+        <p class="page-info">
+          Showing {{ createdRangeStart() }}–{{ createdRangeEnd() }} of {{ createdPrograms().length }} programs
+        </p>
+        }
+        }
+        }
+
+        @if (activeTab() === 'saved') {
+        @if (savedPrograms().length === 0) {
+        <div class="empty-state">
+          <ion-icon name="bookmark-outline" size="large" color="medium"></ion-icon>
+          <h3>No saved programs</h3>
+          <p>Bookmark programs from the discover page to see them here.</p>
+        </div>
+        } @else {
+        <ion-grid class="programs-grid">
+          <ion-row>
+            @for (program of pagedSavedPrograms(); track program.id) {
+            <ion-col class="programs-col">
+              <app-program-card [program]="program" [isOwner]="false" [isBookmarked]="true" (open)="openProgram($event)"
+                (unbookmark)="unbookmarkProgram($event)" (duplicate)="duplicateProgram($event)"></app-program-card>
+            </ion-col>
+            }
+          </ion-row>
+        </ion-grid>
+
+        @if (totalSavedPages() > 1) {
+        <div class="pagination">
+          <ion-button fill="clear" size="small" [disabled]="savedPage() === 1" (click)="setSavedPage(1)" aria-label="First page">
+            <ion-icon name="play-back"></ion-icon>
+          </ion-button>
+          <ion-button fill="clear" size="small" [disabled]="savedPage() === 1" (click)="setSavedPage(savedPage() - 1)">
+            <ion-icon slot="start" name="chevron-back"></ion-icon>
+            Prev
+          </ion-button>
+          @for (p of savedPages(); track p) {
+          <ion-button fill="clear" size="small" [class.page-active]="p === savedPage()" (click)="setSavedPage(p)">
+            {{ p }}
+          </ion-button>
+          }
+          <ion-button fill="clear" size="small" [disabled]="savedPage() === totalSavedPages()" (click)="setSavedPage(savedPage() + 1)">
+            Next
+            <ion-icon slot="end" name="chevron-forward"></ion-icon>
+          </ion-button>
+          <ion-button fill="clear" size="small" [disabled]="savedPage() === totalSavedPages()" (click)="setSavedPage(totalSavedPages())" aria-label="Last page">
+            <ion-icon name="play-forward"></ion-icon>
+          </ion-button>
+        </div>
+        <p class="page-info">
+          Showing {{ savedRangeStart() }}–{{ savedRangeEnd() }} of {{ savedPrograms().length }} programs
+        </p>
+        }
+        }
+        }
+        }
+      </div>
+    </div>
+
+    <app-footer></app-footer>
+  </div>
 </ion-content>

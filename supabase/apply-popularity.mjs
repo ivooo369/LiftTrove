@@ -39,9 +39,8 @@ if (missing) {
 
 const head = `-- LiftTrove: popularity index for the library page
 -- Adds popularity (0.0-100.0) to every exercise and backfills it from the
--- curated index (supabase/curated-popularity.js) - hand-assigned final values,
--- no model math and no transformation. The curated file is the source of
--- truth - to change a value, edit it and re-run:
+-- curated index (supabase/curated-popularity.js) - hand-assigned final values.
+-- To change a value, edit it and re-run:
 -- node supabase/apply-popularity.mjs
 -- Run once in the Supabase SQL editor (dashboard) or via psql.
 -- Idempotent: safe to run multiple times.

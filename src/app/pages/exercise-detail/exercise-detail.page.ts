@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AlertController } from '@ionic/angular';
+import { NavController } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import { DbExercise } from '../../models/database.types';
 import { ExerciseService } from '../../services/exercise.service';
@@ -23,6 +24,7 @@ export class ExerciseDetailPage implements OnInit {
     private route: ActivatedRoute,
     private router: Router,
     private alertController: AlertController,
+    private navCtrl: NavController,
     private exerciseService: ExerciseService
   ) {
     addIcons({ 'bench-outline': 'assets/icons/bench-outline.svg' });
@@ -80,7 +82,7 @@ export class ExerciseDetailPage implements OnInit {
   }
 
   back() {
-    this.router.navigate(['/tabs/exercises']);
+    this.navCtrl.back();
   }
 
   trackById(_index: number, exercise: DbExercise) {

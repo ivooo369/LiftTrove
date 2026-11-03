@@ -1,0 +1,92 @@
+<app-header></app-header>
+
+<ion-content class="choice-page">
+  <div class="page-footer-shell">
+    <div class="page-footer-shell__body choice-library">
+
+      <!-- Choice page header -->
+      <header class="choice-hero">
+<div class="hero-badge">
+            <ion-icon name="sparkles"></ion-icon>
+            <span>Smart Engine 2.0</span>
+          </div>
+        <h1 class="hero-title">Create Workout Program</h1>
+        <p class="hero-subtitle">
+          Choose how you'd like to build your training plan today. Let our AI generator craft it in seconds or design it manually from scratch.
+        </p>
+
+        <div class="hero-pills">
+          <span class="hero-pill"><ion-icon name="flash-outline"></ion-icon> Instant AI Generation</span>
+          <span class="hero-pill"><ion-icon name="build-outline"></ion-icon> Full Custom Control</span>
+          <span class="hero-pill"><ion-icon name="checkmark-circle-outline"></ion-icon> 100% Customizable</span>
+        </div>
+      </header>
+
+      <!-- Builder method selection cards -->
+      <div class="choice-grid">
+
+        <div class="choice-card auto-card">
+          <div class="card-badge gold">
+            <ion-icon name="sparkles-sharp"></ion-icon>
+            <span>AI Powered</span>
+          </div>
+
+          <div class="choice-media gold-glow">
+            <ion-icon name="flash-sharp" aria-hidden="true"></ion-icon>
+          </div>
+
+          <div class="choice-body">
+            <h2>Auto Generator</h2>
+            <p>
+              Answer 4 quick steps about your goals, equipment, level, and schedule. Our smart engine generates your periodized workout routine automatically.
+            </p>
+
+            <div class="feature-tags">
+              <span class="ft-tag"><ion-icon name="checkmark-sharp"></ion-icon> Smart Fallback Chains</span>
+              <span class="ft-tag"><ion-icon name="checkmark-sharp"></ion-icon> Muscle Volume Balancer</span>
+              <span class="ft-tag"><ion-icon name="checkmark-sharp"></ion-icon> Multi-Phase Cycles</span>
+            </div>
+
+            <button type="button" class="cta-button gold-btn" (click)="goToGenerator($event)">
+              <span>Launch Auto Generator</span>
+              <ion-icon name="arrow-forward-outline" aria-hidden="true"></ion-icon>
+            </button>
+          </div>
+        </div>
+
+        <div class="choice-card manual-card">
+          <div class="card-badge purple">
+            <ion-icon name="construct-sharp"></ion-icon>
+            <span>Full Control</span>
+          </div>
+
+          <div class="choice-media purple-glow">
+            <ion-icon name="hammer-sharp" aria-hidden="true"></ion-icon>
+          </div>
+
+          <div class="choice-body">
+            <h2>Manual Builder</h2>
+            <p>
+              Handpick every exercise from our library, specify set & rep schemes, set rest timers, and add custom execution notes day by day.
+            </p>
+
+            <div class="feature-tags">
+              <span class="ft-tag"><ion-icon name="checkmark-sharp"></ion-icon> Full Exercise Library</span>
+              <span class="ft-tag"><ion-icon name="checkmark-sharp"></ion-icon> Custom Reps & Rest</span>
+              <span class="ft-tag"><ion-icon name="checkmark-sharp"></ion-icon> Personal Notes & Ordering</span>
+            </div>
+
+            <button type="button" class="cta-button purple-btn" (click)="goToManual($event)">
+              <span>Open Manual Builder</span>
+              <ion-icon name="arrow-forward-outline" aria-hidden="true"></ion-icon>
+            </button>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+
+    <app-footer></app-footer>
+  </div>
+</ion-content>

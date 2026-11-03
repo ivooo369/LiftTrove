@@ -6,7 +6,7 @@ import {
   Output,
   signal,
 } from '@angular/core';
-import { CommonModule } from '@angular/common';
+
 import { IonicModule } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import { HoverAnimDirective } from '../hover-anim/hover-anim.directive';
@@ -20,11 +20,18 @@ import { equipmentIcon } from '../../shared/equipment-icons';
   styleUrls: ['./exercise-card.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
-  imports: [CommonModule, IonicModule, HoverAnimDirective, TruncateChipsDirective],
+  imports: [IonicModule, HoverAnimDirective, TruncateChipsDirective],
+  host: {
+    '[style.height]': 'fullHeight ? "100%" : "auto"',
+    '[style.display]': '"block"'
+  }
 })
 export class ExerciseCardComponent {
   @Input({ required: true }) exercise!: DbExercise;
   @Input() index = 0;
+  @Input() fullHeight = true;
+  @Input() hoverSwap = true;
+  @Input() disableClick = false;
   @Output() opened = new EventEmitter<DbExercise>();
 
   readonly loaded = signal(false);
@@ -34,7 +41,9 @@ export class ExerciseCardComponent {
   }
 
   open() {
-    this.opened.emit(this.exercise);
+    if (!this.disableClick) {
+      this.opened.emit(this.exercise);
+    }
   }
 
   onFrameLoad() {

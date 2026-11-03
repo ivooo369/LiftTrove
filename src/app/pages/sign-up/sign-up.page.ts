@@ -2,7 +2,6 @@ import { Component, OnDestroy, OnInit } from '@angular/core';
 import { NavController } from '@ionic/angular';
 import { AuthService } from '../../services/auth.service';
 import { ToastService } from '../../services/toast.service';
-
 @Component({
   selector: 'app-sign-up',
   templateUrl: './sign-up.page.html',
@@ -17,11 +16,12 @@ export class SignUpPage implements OnInit, OnDestroy {
   lastName = '';
   units = 'kg';
   gender = '';
+  equipment: string[] = ['bodyweight'];
   verifyNotice = '';
   accountExists = false;
   showPassword = false;
   showConfirmPassword = false;
-busy: 'signup' | 'google' | null = null;
+  busy: 'signup' | 'google' | null = null;
   activeDropdown: 'units' | 'gender' | null = null;
   avatarPreview = '';
   private avatarImage?: { dataUrl: string; blob: Blob };
@@ -37,7 +37,50 @@ busy: 'signup' | 'google' | null = null;
     { value: 'other', label: 'Other' },
   ];
 
-  private onDocClick = (event: Event) => {
+  readonly equipmentCategories = [
+    {
+      label: 'Essentials',
+      items: ['bodyweight', 'barbell', 'dumbbell', 'flat-bench', 'pull-up-bar'],
+      primary: true,
+    },
+    {
+      label: 'Common Additions',
+      items: ['incline-bench', 'kettlebells', 'bands', 'cable', 'dip-station', 'plates', 'e-z-bar'],
+      primary: true,
+    },
+    {
+      label: 'Benches & Racks',
+      items: ['decline-bench', 'preacher-bench', 'parallel-bars', 'rings', 'suspension-trx', 'landmine'],
+    },
+    {
+      label: 'Plate-Loaded Machines',
+      items: ['smith-machine', 'leverage-machine', 'leg-press', 'hack-squat'],
+    },
+    {
+      label: 'Selectorized Machines',
+      items: [
+        'chest-press', 'leg-curl', 'leg-extension', 'shoulder-press',
+        'seated-row', 'pec-fly', 'calf-machine', 'ab-machine',
+        'back-extension', 'reverse-hyper', 'thigh-abductor', 'thigh-adductor',
+        'bicep-curl-machine', 'triceps-extension-machine', 'dip-machine', 'glute-ham-raise'
+      ],
+    },
+    {
+      label: 'Cable Attachments',
+      items: ['rope'],
+    },
+    {
+      label: 'Cardio',
+      items: ['treadmill', 'stationary-bike', 'rowing-machine', 'elliptical', 'stairmaster'],
+    },
+    {
+      label: 'Specialty',
+      items: ['sled', 'battle-ropes', 'chains', 'medicine-ball', 'stability-ball', 'foam-roll'],
+    },
+  ];
+
+  expandedCategories = new Set<string>(['Essentials', 'Common Additions']);
+private onDocClick = (event: Event) => {
     const target = event.target as HTMLElement | null;
     if (target?.closest('.field-dropdown')) {
       return;
@@ -78,6 +121,38 @@ busy: 'signup' | 'google' | null = null;
       this.genderOptions.find((o) => o.value === this.gender)?.label ??
       'Prefer not to say'
     );
+  }
+
+  isCategoryExpanded(label: string): boolean {
+    return this.expandedCategories.has(label);
+  }
+
+  toggleCategory(label: string): void {
+    if (this.expandedCategories.has(label)) {
+      this.expandedCategories.delete(label);
+    } else {
+      this.expandedCategories.add(label);
+    }
+  }
+
+  isEquipmentSelected(item: string): boolean {
+    return this.equipment.includes(item);
+  }
+
+  onEquipmentToggle(item: string): void {
+    if (item === 'bodyweight') return;
+    if (this.equipment.includes(item)) {
+      this.equipment = this.equipment.filter(i => i !== item);
+    } else {
+      this.equipment = [...this.equipment, item];
+    }
+  }
+
+  formatEquipmentName(name: string): string {
+    return name
+      .split('-')
+      .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(' ');
   }
 
   async onFileSelected(event: Event) {
@@ -149,7 +224,8 @@ busy: 'signup' | 'google' | null = null;
           this.password,
           fullName,
           this.units,
-          this.gender
+          this.gender,
+          this.equipment
         );
 
       // The email already owns an account (registered before or signed in via

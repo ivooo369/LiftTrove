@@ -102,12 +102,26 @@ export class AuthService {
   }
 
   private async doRefreshSession(): Promise<Session | null> {
-    const { data } = await this.supabaseService.supabase.auth.getSession();
+    const { data, error } = await this.supabaseService.supabase.auth.getSession();
+    if (error) {
+      console.warn('getSession error', error.message);
+    }
     if (data.session) {
       this._session = data.session;
       this._user = data.session.user;
+    } else {
+      const { data: refreshed, error: refreshError } =
+        await this.supabaseService.supabase.auth.refreshSession();
+      if (refreshError) {
+        console.warn('refreshSession error', refreshError.message);
+      }
+      if (refreshed.session) {
+        this._session = refreshed.session;
+        this._user = refreshed.session.user;
+        return refreshed.session;
+      }
     }
-    return data.session;
+    return data.session ?? null;
   }
 
   async signInWithGoogle(): Promise<OAuthResponse> {
@@ -125,7 +139,8 @@ export class AuthService {
     password: string,
     fullName: string,
     units = 'kg',
-    gender: string | null = null
+    gender: string | null = null,
+    equipment: string[] = ['bodyweight']
   ): Promise<SignUpResult> {
     const supabase = this.supabaseService.supabase;
 
@@ -134,7 +149,7 @@ export class AuthService {
       email,
       password,
       options: {
-        data: { full_name: fullName, units, gender: gender || null },
+        data: { full_name: fullName, units, gender: gender || null, equipment },
         emailRedirectTo: `${window.location.origin}/auth/email-confirmed`,
       },
     });
@@ -189,7 +204,7 @@ export class AuthService {
   // Completes an email confirmation from a token-hash link. Unlike the PKCE
   // redirect flow (which needs a code_verifier stored only in the browser where
   // signup happened), verifyOtp returns the session directly in the response,
-  // so the confirmation works from ANY browser/device.
+  // so the confirmation succeeds.
   async verifyEmailTokenHash(tokenHash: string) {
     return this.supabaseService.supabase.auth.verifyOtp({
       token_hash: tokenHash,
@@ -237,7 +252,7 @@ export class AuthService {
   }
 
   // Completes a password-recovery from a token-hash link. Returns the recovery
-  // session directly (no PKCE code_verifier), so it works from ANY browser. The
+  // session directly (no PKCE code_verifier). The
   // SDK also emits a PASSWORD_RECOVERY event, which ResetPasswordPage listens to.
   async verifyRecoveryTokenHash(tokenHash: string) {
     return this.supabaseService.supabase.auth.verifyOtp({
@@ -274,6 +289,24 @@ export class AuthService {
       data,
     });
     return { error };
+  }
+
+  async getProfile(): Promise<{ equipment: string[] } | null> {
+    const user = this._user;
+    if (!user) return null;
+
+    const supabase = this.supabaseService.supabase;
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('equipment')
+      .eq('id', user.id)
+      .single();
+
+    if (error || !data) {
+      return { equipment: ['bodyweight'] };
+    }
+
+    return { equipment: (data.equipment as string[]) ?? ['bodyweight'] };
   }
 
   // Deletes the user's uploaded photos from the bucket and clears the avatar

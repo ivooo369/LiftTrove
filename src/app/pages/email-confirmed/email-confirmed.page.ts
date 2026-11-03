@@ -19,7 +19,7 @@ export class EmailConfirmedPage implements OnInit {
   async ngOnInit() {
     // The "Confirm signup" email template sends the token hash directly to this
     // page (token_hash=...&type=email). verifyOtp exchanges it for a session in
-    // one call - no PKCE code_verifier involved - so it works from ANY browser.
+    // one call - no PKCE code_verifier involved.
     // For old PKCE-redirected links we fall back to polling the session while
     // supabase-js completes the code exchange on boot.
     const params = new URLSearchParams(window.location.search);

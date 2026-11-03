@@ -2,8 +2,6 @@
 -- Creates the public "avatars" bucket for profile pictures chosen at sign-up.
 -- Users upload under avatars/<user_id>_<timestamp>.<ext>; the public URL is
 -- stored in auth.users.user_metadata['avatar_url'].
--- Run once in the Supabase SQL editor (dashboard) or via psql.
--- Idempotent: safe to run multiple times.
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
@@ -45,8 +43,7 @@ create policy "Public avatar read access"
   using (bucket_id = 'avatars');
 
 -- Server-side validation: users may only write/destroy files under their own
--- name (<user_id>_<timestamp>.<ext>) with an allowed extension. Grep-proofs
--- the permissive per-row policies above.
+-- name (<user_id>_<timestamp>.<ext>) with an allowed extension.
 create or replace function public.validate_avatar_object()
 returns trigger
 language plpgsql

@@ -9,8 +9,7 @@ import {
 } from '@angular/core';
 import { Subject, Subscription, debounceTime, distinctUntilChanged } from 'rxjs';
 import { addIcons } from 'ionicons';
-import { Router } from '@angular/router';
-import { ActivatedRoute } from '@angular/router';
+import { Router, ActivatedRoute } from '@angular/router';
 import { DbExercise, ExerciseFilterOptions } from '../../models/database.types';
 import { ExerciseService } from '../../services/exercise.service';
 
@@ -37,32 +36,71 @@ export class ExercisesPage implements OnInit, OnDestroy {
   readonly mechanic = signal<string[]>([]);
   readonly category = signal<string[]>([]);
   readonly sort = signal('popularity_desc');
-  readonly sortOpen = signal(false);
+
+  // Primary muscle/body region tabs
+  readonly muscleTabs = [
+    { value: 'all', label: 'All', muscles: [] as string[] },
+    { value: 'chest', label: 'Chest', muscles: ['chest'] },
+    { value: 'back', label: 'Back', muscles: ['lats', 'middle back', 'lower back', 'traps'] },
+    { value: 'arms', label: 'Arms', muscles: ['biceps', 'triceps', 'forearms'] },
+    { value: 'shoulders', label: 'Shoulders', muscles: ['shoulders'] },
+    { value: 'legs', label: 'Legs', muscles: ['quadriceps', 'hamstrings', 'glutes', 'calves', 'abductors', 'adductors'] },
+    { value: 'core', label: 'Core', muscles: ['abdominals'] },
+  ];
+
+  readonly activeMuscleTab = computed(() => {
+    const current = this.muscle();
+    if (current.length === 0) return 'all';
+    for (const tab of this.muscleTabs) {
+      if (tab.value === 'all') continue;
+      if (
+        tab.muscles.length === current.length &&
+        tab.muscles.every((m) => current.includes(m))
+      ) {
+        return tab.value;
+      }
+    }
+    if (current.length === 1) {
+      for (const tab of this.muscleTabs) {
+        if (tab.value === 'all') continue;
+        if (tab.muscles.includes(current[0])) {
+          return tab.value;
+        }
+      }
+    }
+    return 'custom';
+  });
+
+  // Level options
+  readonly levelOptions = [
+    { value: 'all', label: 'All Levels' },
+    { value: 'beginner', label: 'Beginner' },
+    { value: 'intermediate', label: 'Intermediate' },
+    { value: 'expert', label: 'Expert' },
+  ];
+
+  readonly selectedLevel = computed(() => {
+    const lvls = this.level();
+    if (lvls.length === 0) return 'all';
+    if (lvls.length === 1) return lvls[0];
+    return 'custom';
+  });
+
+  // Sort options
   readonly sortOptions = [
-    { value: 'popularity_desc', label: 'Popularity (High–Low)' },
+    { value: 'popularity_desc', label: 'Popularity' },
     { value: 'name_asc', label: 'Name (A–Z)' },
   ];
-  readonly selectedSortLabel = computed(
-    () => this.sortOptions.find((o) => o.value === this.sort())?.label ?? 'Sort'
-  );
-  readonly filtersOpen = signal(false);
-  readonly openFilter = signal<string | null>(null);
-  readonly selectedChips = computed(() => {
-    const chips: { group: string; label: string; value: string }[] = [];
-    const push = (group: string, label: string, values: string[]) => {
-      for (const v of values) {
-        chips.push({ group, label, value: v });
-      }
-    };
-    push('muscle', 'Muscle', this.muscle());
-    push('secondaryMuscle', 'Secondary', this.secondaryMuscle());
-    push('equipment', 'Equipment', this.equipment());
-    push('force', 'Force', this.force());
-    push('level', 'Level', this.level());
-    push('mechanic', 'Mechanic', this.mechanic());
-    push('category', 'Category', this.category());
-    return chips;
-  });
+
+  // Active open dropdown: 'muscle' | 'secondaryMuscle' | 'equipment' | 'category' | 'mechanic' | 'force' | null
+  readonly openDropdown = signal<string | null>(null);
+
+  // Search input for dropdowns
+  readonly equipmentSearch = signal('');
+  readonly muscleSearch = signal('');
+  readonly secondaryMuscleSearch = signal('');
+
+  // Filter options loaded from DB
   readonly filterOptions = signal<ExerciseFilterOptions>({
     muscles: [],
     secondaryMuscles: [],
@@ -73,64 +111,57 @@ export class ExercisesPage implements OnInit, OnDestroy {
     category: [],
   });
 
-  readonly filterDefinitions = [
-    {
-      key: 'muscle',
-      label: 'Muscle',
-      icon: 'accessibility-outline',
-      values: this.muscle,
-      options: () => this.filterOptions().muscles,
-      format: (v: string) => v,
-    },
-    {
-      key: 'secondaryMuscle',
-      label: 'Secondary',
-      icon: 'person-outline',
-      values: this.secondaryMuscle,
-      options: () => this.filterOptions().secondaryMuscles,
-      format: (v: string) => v,
-    },
-    {
-      key: 'equipment',
-      label: 'Equipment',
-      icon: 'barbell-outline',
-      values: this.equipment,
-      options: () => this.filterOptions().equipment,
-      format: (v: string) => v,
-    },
-    {
-      key: 'force',
-      label: 'Force',
-      icon: 'flash-outline',
-      values: this.force,
-      options: () => this.filterOptions().force,
-      format: (v: string) => this.capitalize(v),
-    },
-    {
-      key: 'level',
-      label: 'Level',
-      icon: 'speedometer-outline',
-      values: this.level,
-      options: () => this.filterOptions().level,
-      format: (v: string) => this.capitalize(v),
-    },
-    {
-      key: 'mechanic',
-      label: 'Mechanic',
-      icon: 'settings-outline',
-      values: this.mechanic,
-      options: () => this.filterOptions().mechanic,
-      format: (v: string) => this.capitalize(v),
-    },
-    {
-      key: 'category',
-      label: 'Category',
-      icon: 'flag-outline',
-      values: this.category,
-      options: () => this.filterOptions().category,
-      format: (v: string) => this.capitalize(v),
-    },
-  ] as const;
+  readonly filteredEquipment = computed(() => {
+    const q = this.equipmentSearch().toLowerCase().trim();
+    const all = this.filterOptions().equipment;
+    if (!q) return all;
+    return all.filter(
+      (e) =>
+        e.toLowerCase().includes(q) ||
+        this.formatEquipment(e).toLowerCase().includes(q)
+    );
+  });
+
+  readonly filteredMuscles = computed(() => {
+    const q = this.muscleSearch().toLowerCase().trim();
+    const all = this.filterOptions().muscles;
+    if (!q) return all;
+    return all.filter((m) => m.toLowerCase().includes(q));
+  });
+
+  readonly filteredSecondaryMuscles = computed(() => {
+    const q = this.secondaryMuscleSearch().toLowerCase().trim();
+    const all = this.filterOptions().secondaryMuscles;
+    if (!q) return all;
+    return all.filter((m) => m.toLowerCase().includes(q));
+  });
+
+  readonly selectedChips = computed(() => {
+    const chips: { group: string; label: string; value: string; rawValue: string }[] = [];
+    const push = (
+      group: string,
+      label: string,
+      values: string[],
+      formatter?: (v: string) => string
+    ) => {
+      for (const v of values) {
+        chips.push({
+          group,
+          label,
+          value: formatter ? formatter(v) : this.capitalize(v),
+          rawValue: v,
+        });
+      }
+    };
+    push('muscle', 'Main', this.muscle());
+    push('secondaryMuscle', 'Secondary', this.secondaryMuscle());
+    push('equipment', 'Equipment', this.equipment(), (v) => this.formatEquipment(v));
+    push('force', 'Force', this.force());
+    push('level', 'Level', this.level());
+    push('mechanic', 'Mechanic', this.mechanic());
+    push('category', 'Category', this.category());
+    return chips;
+  });
 
   readonly page = signal(1);
   readonly totalPages = computed(() =>
@@ -154,16 +185,14 @@ export class ExercisesPage implements OnInit, OnDestroy {
     name_asc: { sortBy: 'name', sortAsc: true },
     popularity_desc: { sortBy: 'popularity', sortAsc: false },
   };
+
   private onDocClick = (event: Event) => {
     const target = event.target as HTMLElement | null;
-    if (target?.closest('.filter-dd') || target?.closest('.sort-dd')) {
+    if (target?.closest('.filter-dd-wrapper')) {
       return;
     }
-    if (this.openFilter()) {
-      this.closeFilter();
-    }
-    if (this.sortOpen()) {
-      this.sortOpen.set(false);
+    if (this.openDropdown()) {
+      this.openDropdown.set(null);
     }
   };
 
@@ -178,8 +207,8 @@ export class ExercisesPage implements OnInit, OnDestroy {
   ngOnInit() {
     this.querySub = this.route.queryParams.subscribe((params) => {
       const muscleParam = params['muscle'];
-      if (typeof muscleParam === 'string') {
-        this.muscle.set([muscleParam]);
+      if (typeof muscleParam === 'string' && muscleParam.trim()) {
+        this.muscle.set([muscleParam.trim()]);
         this.page.set(1);
         this.load();
       }
@@ -206,68 +235,109 @@ export class ExercisesPage implements OnInit, OnDestroy {
     this.search$.next(value ?? '');
   }
 
+  onEquipmentSearchChange(event: Event) {
+    const input = event.target as HTMLInputElement;
+    this.equipmentSearch.set(input?.value ?? '');
+  }
+
+  onMuscleSearchChange(event: Event) {
+    const input = event.target as HTMLInputElement;
+    this.muscleSearch.set(input?.value ?? '');
+  }
+
+  onSecondaryMuscleSearchChange(event: Event) {
+    const input = event.target as HTMLInputElement;
+    this.secondaryMuscleSearch.set(input?.value ?? '');
+  }
+
   onFilterChange() {
     this.page.set(1);
     this.load();
   }
 
-  toggleFilter(key: string) {
-    if (this.sortOpen()) {
-      this.sortOpen.set(false);
+  setMuscleTab(tabValue: string) {
+    const tab = this.muscleTabs.find((t) => t.value === tabValue);
+    if (!tab || tab.value === 'all') {
+      this.muscle.set([]);
+    } else {
+      this.muscle.set([...tab.muscles]);
     }
-    this.openFilter.update((current) => (current === key ? null : key));
+    this.onFilterChange();
   }
 
-  toggleSort() {
-    if (this.openFilter()) {
-      this.closeFilter();
+  setLevel(levelValue: string) {
+    if (levelValue === 'all') {
+      this.level.set([]);
+    } else {
+      this.level.set([levelValue]);
     }
-    this.sortOpen.update((v) => !v);
+    this.onFilterChange();
   }
 
-  selectSort(value: string) {
-    this.sort.set(value);
-    this.sortOpen.set(false);
+  selectSort(sortValue: string) {
+    this.sort.set(sortValue);
     this.page.set(1);
     this.load();
   }
 
-  toggleFilters() {
-    this.filtersOpen.update((v) => !v);
-    if (!this.filtersOpen()) {
-      this.openFilter.set(null);
-      this.sortOpen.set(false);
-    }
+  toggleDropdown(key: string) {
+    this.openDropdown.update((cur) => (cur === key ? null : key));
   }
 
-  closeFilter() {
-    this.openFilter.set(null);
+  closeDropdown() {
+    this.openDropdown.set(null);
   }
 
-  toggleOption(key: string, value: string) {
-    const def = this.filterDefinitions.find((f) => f.key === key);
-    if (!def) {
-      return;
+  toggleOption(group: string, value: string) {
+    let sig: WritableSignal<string[]> | null = null;
+    switch (group) {
+      case 'muscle': sig = this.muscle; break;
+      case 'secondaryMuscle': sig = this.secondaryMuscle; break;
+      case 'equipment': sig = this.equipment; break;
+      case 'force': sig = this.force; break;
+      case 'level': sig = this.level; break;
+      case 'mechanic': sig = this.mechanic; break;
+      case 'category': sig = this.category; break;
     }
-    const has = def.values().includes(value);
-    def.values.set(
-      has
-        ? def.values().filter((v) => v !== value)
-        : [...def.values(), value]
-    );
+    if (!sig) return;
+    const current = sig();
+    const has = current.includes(value);
+    sig.set(has ? current.filter((v) => v !== value) : [...current, value]);
     this.onFilterChange();
   }
 
-  clearFilter(key: string) {
-    const def = this.filterDefinitions.find((f) => f.key === key);
-    if (def) {
-      def.values.set([]);
+  removeFilter(group: string, rawValue: string) {
+    let sig: WritableSignal<string[]> | null = null;
+    switch (group) {
+      case 'muscle': sig = this.muscle; break;
+      case 'secondaryMuscle': sig = this.secondaryMuscle; break;
+      case 'equipment': sig = this.equipment; break;
+      case 'force': sig = this.force; break;
+      case 'level': sig = this.level; break;
+      case 'mechanic': sig = this.mechanic; break;
+      case 'category': sig = this.category; break;
+    }
+    if (sig) {
+      sig.set(sig().filter((v) => v !== rawValue));
       this.onFilterChange();
     }
   }
 
-  removeFilter(group: string, value: string) {
-    this.toggleOption(group, value);
+  clearFilter(group: string) {
+    let sig: WritableSignal<string[]> | null = null;
+    switch (group) {
+      case 'muscle': sig = this.muscle; break;
+      case 'secondaryMuscle': sig = this.secondaryMuscle; break;
+      case 'equipment': sig = this.equipment; break;
+      case 'force': sig = this.force; break;
+      case 'level': sig = this.level; break;
+      case 'mechanic': sig = this.mechanic; break;
+      case 'category': sig = this.category; break;
+    }
+    if (sig) {
+      sig.set([]);
+      this.onFilterChange();
+    }
   }
 
   clearFilters() {
@@ -278,12 +348,16 @@ export class ExercisesPage implements OnInit, OnDestroy {
     this.level.set([]);
     this.mechanic.set([]);
     this.category.set([]);
-    this.onSearchChange('');
+    this.equipmentSearch.set('');
+    this.muscleSearch.set('');
+    this.secondaryMuscleSearch.set('');
+    this.search.set('');
+    this.search$.next('');
     this.page.set(1);
     this.load();
   }
 
-  hasActiveFilters() {
+  hasActiveFilters(): boolean {
     return (
       this.muscle().length > 0 ||
       this.secondaryMuscle().length > 0 ||
@@ -292,7 +366,7 @@ export class ExercisesPage implements OnInit, OnDestroy {
       this.level().length > 0 ||
       this.mechanic().length > 0 ||
       this.category().length > 0 ||
-      this.search() !== ''
+      this.search().trim().length > 0
     );
   }
 
@@ -309,7 +383,18 @@ export class ExercisesPage implements OnInit, OnDestroy {
   }
 
   capitalize(value: string): string {
+    if (!value) return '';
     return value.charAt(0).toUpperCase() + value.slice(1);
+  }
+
+  formatEquipment(eq: string): string {
+    if (!eq) return '';
+    if (eq === 'e-z-bar') return 'E-Z Bar';
+    if (eq === 'suspension-trx') return 'TRX Suspension';
+    return eq
+      .split('-')
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(' ');
   }
 
   openDetail(exercise: DbExercise) {

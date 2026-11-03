@@ -3,6 +3,7 @@ import { NavController } from '@ionic/angular';
 import { Subscription } from 'rxjs';
 import { AuthService } from '../../services/auth.service';
 import { ToastService } from '../../services/toast.service';
+import { equipmentIcon } from '../../shared/equipment-icons';
 
 @Component({
   selector: 'app-profile',
@@ -25,6 +26,7 @@ export class ProfilePage implements OnInit, OnDestroy {
   lastName = '';
   units = 'kg';
   gender = '';
+  equipment: string[] = ['bodyweight'];
 
   currentPassword = '';
   newPassword = '';
@@ -47,8 +49,52 @@ export class ProfilePage implements OnInit, OnDestroy {
     { value: 'other', label: 'Other' },
   ];
 
+  readonly equipmentCategories = [
+    {
+      label: 'Essentials',
+      items: ['bodyweight', 'barbell', 'dumbbell', 'flat-bench', 'pull-up-bar'],
+      primary: true,
+    },
+    {
+      label: 'Common Additions',
+      items: ['incline-bench', 'kettlebells', 'bands', 'cable', 'dip-station', 'plates', 'e-z-bar'],
+      primary: true,
+    },
+    {
+      label: 'Benches & Racks',
+      items: ['decline-bench', 'preacher-bench', 'parallel-bars', 'rings', 'suspension-trx', 'landmine'],
+    },
+    {
+      label: 'Plate-Loaded Machines',
+      items: ['smith-machine', 'leverage-machine', 'leg-press', 'hack-squat'],
+    },
+    {
+      label: 'Selectorized Machines',
+      items: [
+        'chest-press', 'leg-curl', 'leg-extension', 'shoulder-press',
+        'seated-row', 'pec-fly', 'calf-machine', 'ab-machine',
+        'back-extension', 'reverse-hyper', 'thigh-abductor', 'thigh-adductor',
+        'bicep-curl-machine', 'triceps-extension-machine', 'dip-machine', 'glute-ham-raise'
+      ],
+    },
+    {
+      label: 'Cable Attachments',
+      items: ['rope'],
+    },
+    {
+      label: 'Cardio',
+      items: ['treadmill', 'stationary-bike', 'rowing-machine', 'elliptical', 'stairmaster'],
+    },
+    {
+      label: 'Specialty',
+      items: ['sled', 'battle-ropes', 'chains', 'medicine-ball', 'stability-ball', 'foam-roll'],
+    },
+  ];
+
+  expandedCategories = new Set<string>(['Essentials', 'Common Additions']);
+
   private avatarSub?: Subscription;
-  private loaded = { first: '', last: '', units: 'kg', gender: '' };
+  private loaded = { first: '', last: '', units: 'kg', gender: '', equipment: ['bodyweight'] };
 
   private onDocClick = (event: Event) => {
     const target = event.target as HTMLElement | null;
@@ -132,7 +178,8 @@ export class ProfilePage implements OnInit, OnDestroy {
       this.loaded.first !== this.firstName.trim() ||
       this.loaded.last !== this.lastName.trim() ||
       this.loaded.units !== this.units ||
-      this.loaded.gender !== this.gender
+      this.loaded.gender !== this.gender ||
+      JSON.stringify(this.loaded.equipment.sort()) !== JSON.stringify(this.equipment.sort())
     );
   }
 
@@ -147,7 +194,8 @@ export class ProfilePage implements OnInit, OnDestroy {
     this.units = meta?.['units'] === 'lbs' ? 'lbs' : 'kg';
     this.gender =
       typeof meta?.['gender'] === 'string' ? (meta['gender'] as string) : '';
-    this.loaded = { first, last, units: this.units, gender: this.gender };
+    this.equipment = (meta?.['equipment'] as string[]) ?? ['bodyweight'];
+    this.loaded = { first, last, units: this.units, gender: this.gender, equipment: this.equipment };
   }
 
   toggleDropdown(name: 'units' | 'gender') {
@@ -162,6 +210,38 @@ export class ProfilePage implements OnInit, OnDestroy {
   selectGender(value: string) {
     this.gender = value;
     this.activeDropdown = null;
+  }
+
+  isCategoryExpanded(label: string): boolean {
+    return this.expandedCategories.has(label);
+  }
+
+  toggleCategory(label: string): void {
+    if (this.expandedCategories.has(label)) {
+      this.expandedCategories.delete(label);
+    } else {
+      this.expandedCategories.add(label);
+    }
+  }
+
+  isEquipmentSelected(item: string): boolean {
+    return this.equipment.includes(item);
+  }
+
+  onEquipmentToggle(item: string): void {
+    if (item === 'bodyweight') return;
+    if (this.equipment.includes(item)) {
+      this.equipment = this.equipment.filter(i => i !== item);
+    } else {
+      this.equipment = [...this.equipment, item];
+    }
+  }
+
+  formatEquipmentName(name: string): string {
+    return name
+      .split('-')
+      .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(' ');
   }
 
   async saveProfile() {
@@ -186,6 +266,7 @@ export class ProfilePage implements OnInit, OnDestroy {
         full_name: fullName,
         units: this.units,
         gender: this.gender || null,
+        equipment: this.equipment,
       });
       if (error) {
         await this.toastService.error(error.message);

@@ -114,7 +114,13 @@ ion-toolbar {
   font-weight: 600;
 }
 
-/* Popover items - same style as the user chip */
+/* Create Program popover item */
+.create-program-item {
+  --color: #f0f0f5;
+  font-weight: 600;
+}
+
+/* Popover menu items */
 ion-item {
   --color: #f0f0f5;
   font-weight: 600;

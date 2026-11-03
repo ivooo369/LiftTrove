@@ -1,0 +1,85 @@
+<ion-header>
+  <ion-toolbar color="dark">
+    <ion-title>Select Exercise</ion-title>
+    <ion-buttons slot="end">
+      <ion-button (click)="cancel()">Close</ion-button>
+    </ion-buttons>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content>
+  <div class="picker-toolbar">
+    <ion-searchbar placeholder="Search exercises..." [value]="search()" (ionInput)="onSearch($event.detail.value)"
+    animated></ion-searchbar>
+
+    @if (filterOptions().muscles.length > 0) {
+      <div class="quick-filters">
+        <div class="filter-chips">
+          @for (m of filterOptions().muscles; track m) {
+            <ion-chip [color]="selectedMuscle() === m ? 'tertiary' : 'medium'"
+              (click)="selectMuscle(m)">
+              {{ m }}
+            </ion-chip>
+          }
+        </div>
+        @if (filterOptions().equipment.length > 0) {
+          <div class="filter-chips">
+            @for (eq of filterOptions().equipment; track eq) {
+              <ion-chip
+                [color]="selectedEquipment() === eq ? 'tertiary' : 'medium'" (click)="selectEquipment(eq)">
+                {{ eq }}
+              </ion-chip>
+            }
+          </div>
+        }
+      </div>
+    }
+
+    @if (hasActiveFilters) {
+      <div class="clear-filters">
+        <ion-button fill="clear" size="small" (click)="clearAllFilters()">
+          <ion-icon slot="start" name="close-outline"></ion-icon>
+          Clear filters
+        </ion-button>
+      </div>
+    }
+  </div>
+
+  @if (loading()) {
+    <div class="state-block">
+      <ion-spinner name="crescent"></ion-spinner>
+      <p class="ion-text-medium">Loading exercises...</p>
+    </div>
+  }
+
+  @if (!loading() && error()) {
+    <div class="state-block">
+      <ion-icon name="cloud-offline-outline" size="large" color="danger"></ion-icon>
+      <p class="ion-text-medium">{{ error() }}</p>
+    </div>
+  }
+
+  @if (!loading() && !error() && exercises().length === 0) {
+    <div class="state-block">
+      <ion-icon name="search-outline" size="large" color="medium"></ion-icon>
+      <p class="ion-text-medium">No exercises match your filters.</p>
+    </div>
+  }
+
+  @if (!loading() && !error() && exercises().length > 0) {
+    <div class="picker-grid">
+      @for (ex of exercises(); track trackById($index, ex)) {
+        <app-exercise-card [exercise]="ex"
+        (opened)="pick($event)"></app-exercise-card>
+      }
+    </div>
+  }
+
+  @if (total() > pageSize) {
+    <div class="picker-pagination">
+      <p class="ion-text-center ion-text-medium">
+        Showing {{ exercises().length }} of {{ total() }} exercises.
+      </p>
+    </div>
+  }
+</ion-content>

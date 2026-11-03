@@ -1,6 +1,159 @@
-<ion-content class="ion-padding">
-  <p class="ion-text-center ion-text-medium">
-    Browse public workout programs - coming soon.
-  </p>
-  <app-footer></app-footer>
+<ion-content class="discovery-page">
+  <div class="page-footer-shell">
+    <div class="page-footer-shell__body">
+      <div class="discovery-container">
+        @if (loading()) {
+        <div class="state-block full-height">
+          <ion-spinner name="crescent" color="tertiary"></ion-spinner>
+          <p class="ion-text-medium">Discovering programs...</p>
+        </div>
+        } @else if (error()) {
+        <div class="state-block full-height">
+          <ion-icon name="cloud-offline-outline" size="large" color="danger"></ion-icon>
+          <p class="ion-text-medium">{{ error() }}</p>
+          <ion-button fill="outline" color="tertiary" (click)="loadPrograms()">Retry</ion-button>
+        </div>
+        } @else {
+        <!-- Search Bar -->
+        <div class="search-row">
+          <ion-searchbar
+            class="discovery-search"
+            placeholder="Search programs by name or description..."
+            [value]="searchTerm()"
+            (ionInput)="onSearchChange($event.detail.value)"
+            [debounce]="300"
+            animated>
+          </ion-searchbar>
+        </div>
+
+        <!-- Goal category tabs -->
+        <div class="programs-tabs">
+          <div class="tab-header">
+            @for (tab of goalTabs; track tab.value) {
+            <button
+              class="tab-button"
+              [class.active]="activeGoal() === tab.value"
+              (click)="setGoal(tab.value)">
+              <ion-icon [name]="tab.icon"></ion-icon>
+              <span>{{ tab.label }}</span>
+            </button>
+            }
+          </div>
+        </div>
+
+        <!-- Filter and Sort Row -->
+        <div class="filter-subbar">
+          <div class="chip-group">
+            @for (d of difficultyFilters; track d.value) {
+            <button
+              class="filter-chip"
+              [class.active]="selectedDifficulty() === d.value"
+              (click)="setDifficulty(d.value)">
+              {{ d.label }}
+            </button>
+            }
+          </div>
+
+          <div class="sort-group">
+            <span class="sort-label">Sort:</span>
+            @for (s of sortOptions; track s.value) {
+            <button
+              class="sort-chip"
+              [class.active]="selectedSort() === s.value"
+              (click)="setSort(s.value)">
+              {{ s.label }}
+            </button>
+            }
+          </div>
+        </div>
+
+        @if (programs().length === 0) {
+        <div class="empty-state">
+          <ion-icon name="compass-outline" size="large" color="medium"></ion-icon>
+          <h3>No programs found</h3>
+          <p>Try searching with another keyword or adjusting your filters to discover workout programs.</p>
+          @if (hasActiveFilters()) {
+          <ion-button fill="solid" color="tertiary" (click)="resetFilters()" class="mt-2">
+            <ion-icon name="refresh-outline" slot="start"></ion-icon>
+            Reset Filters
+          </ion-button>
+          }
+        </div>
+        } @else {
+        <!-- Programs Grid -->
+        <ion-grid class="programs-grid">
+          <ion-row>
+            @for (program of programs(); track program.id) {
+            <ion-col class="programs-col">
+              <app-program-card
+                [program]="program"
+                [isOwner]="isOwner(program)"
+                [isBookmarked]="isBookmarked(program.id)"
+                (open)="openProgram($event)"
+                (duplicate)="duplicateProgram($event)"
+                (togglePublic)="togglePublic($event)"
+                (delete)="deleteProgram($event)"
+                (bookmark)="bookmarkProgram($event)"
+                (unbookmark)="unbookmarkProgram($event)">
+              </app-program-card>
+            </ion-col>
+            }
+          </ion-row>
+        </ion-grid>
+
+        @if (totalPages() > 1) {
+        <div class="pagination">
+          <ion-button
+            fill="clear"
+            size="small"
+            [disabled]="page() === 1"
+            (click)="setPage(1)"
+            aria-label="First page">
+            <ion-icon name="play-back"></ion-icon>
+          </ion-button>
+          <ion-button
+            fill="clear"
+            size="small"
+            [disabled]="page() === 1"
+            (click)="setPage(page() - 1)">
+            <ion-icon slot="start" name="chevron-back"></ion-icon>
+            Prev
+          </ion-button>
+          @for (p of pages(); track p) {
+          <ion-button
+            fill="clear"
+            size="small"
+            [class.page-active]="p === page()"
+            (click)="setPage(p)">
+            {{ p }}
+          </ion-button>
+          }
+          <ion-button
+            fill="clear"
+            size="small"
+            [disabled]="page() === totalPages()"
+            (click)="setPage(page() + 1)">
+            Next
+            <ion-icon slot="end" name="chevron-forward"></ion-icon>
+          </ion-button>
+          <ion-button
+            fill="clear"
+            size="small"
+            [disabled]="page() === totalPages()"
+            (click)="setPage(totalPages())"
+            aria-label="Last page">
+            <ion-icon name="play-forward"></ion-icon>
+          </ion-button>
+        </div>
+        <p class="page-info">
+          Showing {{ rangeStart() }}–{{ rangeEnd() }} of {{ totalPrograms() }} programs
+        </p>
+        }
+        }
+        }
+      </div>
+    </div>
+
+    <app-footer></app-footer>
+  </div>
 </ion-content>

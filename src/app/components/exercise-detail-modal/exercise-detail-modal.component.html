@@ -1,0 +1,135 @@
+<ion-modal class="exercise-detail-sheet" [isOpen]="isOpen" (didDismiss)="dismiss()" [backdropDismiss]="false"
+  [canDismiss]="true" [keyboardClose]="false" [showBackdrop]="true" [animated]="true">
+  <ng-template>
+    <ion-header class="detail-header">
+      <ion-toolbar>
+        <ion-title>Exercise Details</ion-title>
+        <ion-buttons slot="end">
+          <ion-button fill="clear" (click)="dismiss()" aria-label="Close">
+            <ion-icon name="close-outline"></ion-icon>
+          </ion-button>
+        </ion-buttons>
+      </ion-toolbar>
+    </ion-header>
+    <ion-content class="detail-content" fullscreen>
+      <div class="detail">
+
+        <!-- Loading -->
+        @if (loading()) {
+          <div class="state-block">
+            <ion-spinner name="crescent"></ion-spinner>
+            <p class="ion-text-medium">Loading exercise...</p>
+          </div>
+        }
+
+        <!-- Error -->
+        @if (!loading() && error()) {
+          <div class="state-block">
+            <ion-icon name="cloud-offline-outline" size="large" color="danger"></ion-icon>
+            <p class="ion-text-medium">{{ error() }}</p>
+            <ion-button fill="outline" color="tertiary" (click)="dismiss()">Go back</ion-button>
+          </div>
+        }
+
+        @if (!loading() && !error() && exercise(); as ex) {
+          <div class="detail-grid">
+            <!-- Media -->
+            <div class="media-card" [appHoverAnim]="ex.images" [autoplay]="true" [autoplayInterval]="1000">
+              <div class="exercise-media">
+                @if (ex.level) {
+                  <span class="level-badge level-{{ ex.level }}">{{ ex.level }}</span>
+                }
+                <img class="frame frame-0" [src]="ex.images[0] || ex.gif_url || ''" loading="lazy" decoding="async"
+                  alt="{{ ex.name }}" />
+                @if (ex.images[1]) {
+                  <img class="frame frame-1" [src]="ex.images[1]" loading="lazy" decoding="async"
+                    alt="" aria-hidden="true" />
+                }
+              </div>
+            </div>
+            <!-- Info -->
+            <div class="info">
+              <h1 class="name">{{ ex.name }}</h1>
+              <div class="meta-row">
+                @if (ex.force) {
+                  <span class="meta">
+                    <ion-icon [name]="forceIcon(ex.force)"></ion-icon>{{ capitalize(ex.force) }}
+                  </span>
+                }
+                @if (ex.mechanic) {
+                  <span class="meta">
+                    <ion-icon name="settings-outline"></ion-icon>{{ capitalize(ex.mechanic) }}
+                  </span>
+                }
+                @if (ex.category) {
+                  <span class="meta">
+                    <ion-icon name="fitness-outline"></ion-icon>{{ capitalize(ex.category) }}
+                  </span>
+                }
+              </div>
+              @if (ex.equipments.length > 0) {
+                <div class="section">
+                  <h2>Equipment</h2>
+                  <div class="chips">
+                    @for (eq of ex.equipments; track eq) {
+                      <span class="chip equip">
+                        <ion-icon [name]="equipmentIcon(eq)"></ion-icon>{{ eq }}
+                      </span>
+                    }
+                  </div>
+                </div>
+              }
+              @if (ex.target_muscles.length > 0) {
+                <div class="section">
+                  <h2>Target muscles</h2>
+                  <div class="chips">
+                    @for (m of ex.target_muscles; track m) {
+                      <span class="chip tag-primary">{{ m }}</span>
+                    }
+                  </div>
+                </div>
+              }
+              @if (ex.secondary_muscles.length > 0) {
+                <div class="section">
+                  <h2>Secondary muscles</h2>
+                  <div class="chips">
+                    @for (s of ex.secondary_muscles; track s) {
+                      <span class="chip tag-secondary">{{ s }}</span>
+                    }
+                  </div>
+                </div>
+              }
+              @if (ex.instructions.length > 0) {
+                <div class="section">
+                  <h2>Instructions</h2>
+                  <ol class="instructions">
+                    @for (step of ex.instructions; track step) {
+                      <li>{{ step }}</li>
+                    }
+                  </ol>
+                </div>
+              }
+            </div>
+            <!-- Muscle heatmap -->
+            @if (ex.target_muscles.length > 0 || ex.secondary_muscles.length > 0) {
+              <div class="detail-heatmap">
+                <h2>Muscle map</h2>
+                <div class="legend">
+                  <span class="legend-item">
+                    <span class="swatch swatch-primary"></span>
+                    Primary
+                  </span>
+                  <span class="legend-item">
+                    <span class="swatch swatch-secondary"></span>
+                    Secondary
+                  </span>
+                </div>
+                <app-muscle-heatmap [target]="ex.target_muscles" [secondary]="ex.secondary_muscles"></app-muscle-heatmap>
+              </div>
+            }
+          </div>
+        }
+      </div>
+    </ion-content>
+  </ng-template>
+</ion-modal>

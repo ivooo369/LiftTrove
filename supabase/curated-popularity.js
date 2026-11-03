@@ -1,8 +1,7 @@
 // Curated popularity index (0.0-100.0) - FINAL values, identical to what is
 // written to the DB. Hand-assigned per exercise from real-world prevalence
 // (StrengthLog 2025 most-popular report + general gym/bodyweight culture).
-// No model math and no transformation at generation time: each value below is
-// exactly the popularity stored for that exercise.
+// Each value below is the popularity stored for that exercise.
 // Per-muscle-group batches keep the ordering consistent; cross-group scale is
 // anchored to the classic staples (Bench 100, Squat 84, Deadlift 78, ...).
 // THIS FILE IS THE SOURCE OF TRUTH - run supabase/apply-popularity.mjs to

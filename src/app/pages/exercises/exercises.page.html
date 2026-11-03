@@ -1,176 +1,446 @@
 <ion-content>
-  <div class="library">
-    <!-- Toolbar: search + filters -->
-  <div class="toolbar-row">
-  <ion-searchbar
-    class="library-search"
-    placeholder="Search exercises..."
-    [value]="search()"
-    (ionInput)="onSearchChange($event.detail.value)"
-    animated
-  ></ion-searchbar>
+  <div class="page-footer-shell">
+    <div class="page-footer-shell__body library">
+        <div class="search-row">
+        <ion-searchbar
+          class="library-search"
+          placeholder="Search exercises by name..."
+          [value]="search()"
+          (ionInput)="onSearchChange($event.detail.value)"
+          [debounce]="300"
+          animated>
+        </ion-searchbar>
+      </div>
 
-  <div class="filter-bar" [class.sort-visible]="sortOpen()">
-    <ion-button
-      size="small"
-      fill="outline"
-      color="tertiary"
-      [class.filters-active]="hasActiveFilters()"
-      (click)="toggleFilters()"
-    >
-      <ion-icon slot="start" name="funnel-outline"></ion-icon>
-      {{ filtersOpen() ? 'Hide Filters' : 'Filters' }}
-      <span class="filter-count" *ngIf="selectedChips().length > 0">{{ selectedChips().length }}</span>
-    </ion-button>
-
-    <div class="filter-dd sort-dd">
-      <ion-button
-        class="filter-dd-btn"
-        size="small"
-        fill="outline"
-        color="tertiary"
-        [class.filters-active]="sort() !== 'popularity_desc'"
-        [attr.aria-expanded]="sortOpen()"
-        (click)="toggleSort()"
-      >
-        <ion-icon slot="start" name="swap-vertical-outline"></ion-icon>
-        {{ selectedSortLabel() }}
-        <ion-icon slot="end" name="chevron-down"></ion-icon>
-      </ion-button>
-
-      <div class="filter-dd-menu sort-dd-menu" *ngIf="sortOpen()">
-        <div
-          class="filter-dd-option"
-          *ngFor="let o of sortOptions"
-          (click)="selectSort(o.value)"
-          [class.checked]="sort() === o.value"
-        >
-          <ion-checkbox [checked]="sort() === o.value"></ion-checkbox>
-          <span class="filter-dd-option-label">{{ o.label }}</span>
+        <div class="programs-tabs">
+        <div class="tab-header">
+          @for (tab of muscleTabs; track tab.value) {
+            <button
+              class="tab-button"
+              [class.active]="activeMuscleTab() === tab.value"
+              (click)="setMuscleTab(tab.value)">
+              <span>{{ tab.label }}</span>
+            </button>
+          }
         </div>
       </div>
-    </div>
 
-    <ion-button *ngIf="hasActiveFilters()" fill="solid" size="small" class="clear-danger-btn" (click)="clearFilters()">
-      <ion-icon slot="start" name="close-circle-outline"></ion-icon>
-      Clear
-    </ion-button>
-  </div>
-  </div>
-
-  <!-- Per-filter dropdown buttons, shown on their own row when Filters is open -->
-  <div class="filter-row" *ngIf="filtersOpen()">
-    <div class="filter-dd" *ngFor="let f of filterDefinitions">
-      <ion-button
-        class="filter-dd-btn"
-        size="small"
-        fill="outline"
-        color="tertiary"
-        [class.filters-active]="f.values().length > 0"
-        [attr.aria-expanded]="openFilter() === f.key"
-        (click)="toggleFilter(f.key)"
-      >
-        <ion-icon slot="start" [name]="f.icon"></ion-icon>
-        {{ f.label }}
-        <span class="filter-count" *ngIf="f.values().length > 0">{{ f.values().length }}</span>
-      </ion-button>
-
-      <div class="filter-dd-menu" *ngIf="openFilter() === f.key">
-        <div class="filter-dd-title">{{ f.label }}</div>
-        <div
-          class="filter-dd-option"
-          *ngFor="let opt of f.options()"
-          (click)="toggleOption(f.key, opt)"
-          [class.checked]="f.values().includes(opt)"
-        >
-          <ion-checkbox [checked]="f.values().includes(opt)"></ion-checkbox>
-          <span class="filter-dd-option-label">{{ f.format(opt) }}</span>
+      <!-- Filter Subbar (Level, Dropdown Filters, Sort, Reset) -->
+      <!-- Filter dropdowns and sort controls -->
+      <div class="filter-subbar">
+        <!-- Level Chips -->
+        <div class="chip-group">
+          <span class="subbar-label">Level:</span>
+          @for (d of levelOptions; track d.value) {
+            <button
+              class="filter-chip"
+              [class.active]="selectedLevel() === d.value"
+              (click)="setLevel(d.value)">
+              {{ d.label }}
+            </button>
+          }
         </div>
-        <button class="filter-dd-clear" *ngIf="f.values().length > 0" (click)="clearFilter(f.key)">
-          Clear {{ f.label }}
-        </button>
+
+          <div class="chip-group dropdown-group">
+          <!-- Main Muscle Dropdown Pill -->
+          <div class="filter-dd-wrapper">
+            <button
+              class="filter-chip dd-chip"
+              [class.active]="muscle().length > 0"
+              (click)="toggleDropdown('muscle')">
+              <span>Main</span>
+              @if (muscle().length > 0) {
+                <span class="chip-badge">{{ muscle().length }}</span>
+              }
+              <ion-icon name="chevron-down-outline" class="dd-chevron"></ion-icon>
+            </button>
+            @if (openDropdown() === 'muscle') {
+              <div class="discovery-dropdown-menu">
+                <div class="dd-header">
+                  <span class="dd-title">Main Muscle ({{ filterOptions().muscles.length }})</span>
+                  @if (muscle().length > 0) {
+                    <button class="dd-clear-btn" (click)="clearFilter('muscle')">
+                      Clear ({{ muscle().length }})
+                    </button>
+                  }
+                </div>
+                <div class="dd-search-box">
+                  <ion-icon name="search-outline"></ion-icon>
+                  <input
+                    type="text"
+                    placeholder="Search main muscles..."
+                    [value]="muscleSearch()"
+                    (input)="onMuscleSearchChange($event)"
+                    (click)="$event.stopPropagation()" />
+                  @if (muscleSearch()) {
+                    <button class="clear-search-btn" (click)="muscleSearch.set('')">
+                      <ion-icon name="close-circle"></ion-icon>
+                    </button>
+                  }
+                </div>
+                <div class="dd-chips-grid">
+                  @for (m of filteredMuscles(); track m) {
+                    <button
+                      class="filter-chip dd-option-chip"
+                      [class.active]="muscle().includes(m)"
+                      (click)="toggleOption('muscle', m)">
+                      @if (muscle().includes(m)) {
+                        <ion-icon name="checkmark-outline"></ion-icon>
+                      }
+                      {{ capitalize(m) }}
+                    </button>
+                  }
+                  @if (filteredMuscles().length === 0) {
+                    <p class="dd-empty">No muscle matches "{{ muscleSearch() }}"</p>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+
+          <!-- Secondary Muscle Dropdown Pill -->
+          <div class="filter-dd-wrapper">
+            <button
+              class="filter-chip dd-chip"
+              [class.active]="secondaryMuscle().length > 0"
+              (click)="toggleDropdown('secondaryMuscle')">
+              <span>Secondary</span>
+              @if (secondaryMuscle().length > 0) {
+                <span class="chip-badge">{{ secondaryMuscle().length }}</span>
+              }
+              <ion-icon name="chevron-down-outline" class="dd-chevron"></ion-icon>
+            </button>
+            @if (openDropdown() === 'secondaryMuscle') {
+              <div class="discovery-dropdown-menu">
+                <div class="dd-header">
+                  <span class="dd-title">Secondary Muscle ({{ filterOptions().secondaryMuscles.length }})</span>
+                  @if (secondaryMuscle().length > 0) {
+                    <button class="dd-clear-btn" (click)="clearFilter('secondaryMuscle')">
+                      Clear ({{ secondaryMuscle().length }})
+                    </button>
+                  }
+                </div>
+                <div class="dd-search-box">
+                  <ion-icon name="search-outline"></ion-icon>
+                  <input
+                    type="text"
+                    placeholder="Search secondary muscles..."
+                    [value]="secondaryMuscleSearch()"
+                    (input)="onSecondaryMuscleSearchChange($event)"
+                    (click)="$event.stopPropagation()" />
+                  @if (secondaryMuscleSearch()) {
+                    <button class="clear-search-btn" (click)="secondaryMuscleSearch.set('')">
+                      <ion-icon name="close-circle"></ion-icon>
+                    </button>
+                  }
+                </div>
+                <div class="dd-chips-grid">
+                  @for (m of filteredSecondaryMuscles(); track m) {
+                    <button
+                      class="filter-chip dd-option-chip"
+                      [class.active]="secondaryMuscle().includes(m)"
+                      (click)="toggleOption('secondaryMuscle', m)">
+                      @if (secondaryMuscle().includes(m)) {
+                        <ion-icon name="checkmark-outline"></ion-icon>
+                      }
+                      {{ capitalize(m) }}
+                    </button>
+                  }
+                  @if (filteredSecondaryMuscles().length === 0) {
+                    <p class="dd-empty">No muscle matches "{{ secondaryMuscleSearch() }}"</p>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+
+            <div class="filter-dd-wrapper">
+            <button
+              class="filter-chip dd-chip"
+              [class.active]="equipment().length > 0"
+              (click)="toggleDropdown('equipment')">
+              <span>Equipment</span>
+              @if (equipment().length > 0) {
+                <span class="chip-badge">{{ equipment().length }}</span>
+              }
+              <ion-icon name="chevron-down-outline" class="dd-chevron"></ion-icon>
+            </button>
+            @if (openDropdown() === 'equipment') {
+              <div class="discovery-dropdown-menu equipment-dropdown">
+                <div class="dd-header">
+                  <span class="dd-title">Equipment ({{ filterOptions().equipment.length }})</span>
+                  @if (equipment().length > 0) {
+                    <button class="dd-clear-btn" (click)="clearFilter('equipment')">
+                      Clear ({{ equipment().length }})
+                    </button>
+                  }
+                </div>
+                <div class="dd-search-box">
+                  <ion-icon name="search-outline"></ion-icon>
+                  <input
+                    type="text"
+                    placeholder="Search all {{ filterOptions().equipment.length }} equipments..."
+                    [value]="equipmentSearch()"
+                    (input)="onEquipmentSearchChange($event)"
+                    (click)="$event.stopPropagation()" />
+                  @if (equipmentSearch()) {
+                    <button class="clear-search-btn" (click)="equipmentSearch.set('')">
+                      <ion-icon name="close-circle"></ion-icon>
+                    </button>
+                  }
+                </div>
+                <div class="dd-chips-grid">
+                  @for (eq of filteredEquipment(); track eq) {
+                    <button
+                      class="filter-chip dd-option-chip"
+                      [class.active]="equipment().includes(eq)"
+                      (click)="toggleOption('equipment', eq)">
+                      @if (equipment().includes(eq)) {
+                        <ion-icon name="checkmark-outline"></ion-icon>
+                      }
+                      {{ formatEquipment(eq) }}
+                    </button>
+                  }
+                  @if (filteredEquipment().length === 0) {
+                    <p class="dd-empty">No equipment matches "{{ equipmentSearch() }}"</p>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+
+          <!-- Category Dropdown Pill -->
+          <div class="filter-dd-wrapper">
+            <button
+              class="filter-chip dd-chip"
+              [class.active]="category().length > 0"
+              (click)="toggleDropdown('category')">
+              <span>Category</span>
+              @if (category().length > 0) {
+                <span class="chip-badge">{{ category().length }}</span>
+              }
+              <ion-icon name="chevron-down-outline" class="dd-chevron"></ion-icon>
+            </button>
+            @if (openDropdown() === 'category') {
+              <div class="discovery-dropdown-menu">
+                <div class="dd-header">
+                  <span class="dd-title">Category</span>
+                  @if (category().length > 0) {
+                    <button class="dd-clear-btn" (click)="clearFilter('category')">Clear</button>
+                  }
+                </div>
+                <div class="dd-chips-grid">
+                  @for (cat of filterOptions().category; track cat) {
+                    <button
+                      class="filter-chip dd-option-chip"
+                      [class.active]="category().includes(cat)"
+                      (click)="toggleOption('category', cat)">
+                      @if (category().includes(cat)) {
+                        <ion-icon name="checkmark-outline"></ion-icon>
+                      }
+                      {{ capitalize(cat) }}
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+
+          <!-- Mechanic Dropdown Pill -->
+          <div class="filter-dd-wrapper">
+            <button
+              class="filter-chip dd-chip"
+              [class.active]="mechanic().length > 0"
+              (click)="toggleDropdown('mechanic')">
+              <span>Mechanic</span>
+              @if (mechanic().length > 0) {
+                <span class="chip-badge">{{ mechanic().length }}</span>
+              }
+              <ion-icon name="chevron-down-outline" class="dd-chevron"></ion-icon>
+            </button>
+            @if (openDropdown() === 'mechanic') {
+              <div class="discovery-dropdown-menu">
+                <div class="dd-header">
+                  <span class="dd-title">Mechanic</span>
+                  @if (mechanic().length > 0) {
+                    <button class="dd-clear-btn" (click)="clearFilter('mechanic')">Clear</button>
+                  }
+                </div>
+                <div class="dd-chips-grid">
+                  @for (mech of filterOptions().mechanic; track mech) {
+                    <button
+                      class="filter-chip dd-option-chip"
+                      [class.active]="mechanic().includes(mech)"
+                      (click)="toggleOption('mechanic', mech)">
+                      @if (mechanic().includes(mech)) {
+                        <ion-icon name="checkmark-outline"></ion-icon>
+                      }
+                      {{ capitalize(mech) }}
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+
+          <!-- Force Dropdown Pill -->
+          <div class="filter-dd-wrapper">
+            <button
+              class="filter-chip dd-chip"
+              [class.active]="force().length > 0"
+              (click)="toggleDropdown('force')">
+              <span>Force</span>
+              @if (force().length > 0) {
+                <span class="chip-badge">{{ force().length }}</span>
+              }
+              <ion-icon name="chevron-down-outline" class="dd-chevron"></ion-icon>
+            </button>
+            @if (openDropdown() === 'force') {
+              <div class="discovery-dropdown-menu">
+                <div class="dd-header">
+                  <span class="dd-title">Force</span>
+                  @if (force().length > 0) {
+                    <button class="dd-clear-btn" (click)="clearFilter('force')">Clear</button>
+                  }
+                </div>
+                <div class="dd-chips-grid">
+                  @for (f of filterOptions().force; track f) {
+                    <button
+                      class="filter-chip dd-option-chip"
+                      [class.active]="force().includes(f)"
+                      (click)="toggleOption('force', f)">
+                      @if (force().includes(f)) {
+                        <ion-icon name="checkmark-outline"></ion-icon>
+                      }
+                      {{ capitalize(f) }}
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        </div>
+
+        <!-- Sort and Reset -->
+        <div class="sort-group">
+          <span class="sort-label">Sort:</span>
+          @for (s of sortOptions; track s.value) {
+            <button
+              class="sort-chip"
+              [class.active]="sort() === s.value"
+              (click)="selectSort(s.value)">
+              {{ s.label }}
+            </button>
+          }
+
+          @if (hasActiveFilters()) {
+            <button class="filter-chip clear-all-btn" (click)="clearFilters()">
+              <ion-icon name="close-circle-outline"></ion-icon>
+              <span>Reset</span>
+            </button>
+          }
+        </div>
       </div>
+
+      <!-- Selected Active Filter Chips Bar -->
+      @if (selectedChips().length > 0) {
+        <div class="active-chips-bar">
+          <span class="active-chips-label">Active:</span>
+          @for (chip of selectedChips(); track chip.group + chip.rawValue) {
+            <span class="active-filter-chip">
+              <span class="active-filter-chip-group">{{ chip.label }}:</span>
+              <span class="active-filter-chip-val">{{ chip.value }}</span>
+              <button class="active-filter-chip-remove" (click)="removeFilter(chip.group, chip.rawValue)"
+                [attr.aria-label]="'Remove ' + chip.label + ' ' + chip.value">
+                <ion-icon name="close"></ion-icon>
+              </button>
+            </span>
+          }
+          <button class="clear-all-text-btn" (click)="clearFilters()">
+            Clear All
+          </button>
+        </div>
+      }
+
+      <!-- Loading State -->
+      @if (loading()) {
+        <div class="state-block">
+          <ion-spinner name="crescent" color="tertiary"></ion-spinner>
+          <p class="ion-text-medium">Loading exercises...</p>
+        </div>
+      }
+
+      <!-- Error State -->
+      @if (!loading() && error()) {
+        <div class="state-block">
+          <ion-icon name="cloud-offline-outline" size="large" color="danger"></ion-icon>
+          <p class="ion-text-medium">{{ error() }}</p>
+          <ion-button fill="outline" color="tertiary" (click)="load()">Retry</ion-button>
+        </div>
+      }
+
+      <!-- Empty State -->
+      @if (!loading() && !error() && exercises().length === 0) {
+        <div class="empty-state">
+          <ion-icon name="search-outline" size="large" color="medium"></ion-icon>
+          <h3>No exercises found</h3>
+          <p>Try searching with another keyword or adjusting your filters to find exercises.</p>
+          @if (hasActiveFilters()) {
+            <ion-button fill="solid" color="tertiary" (click)="clearFilters()" class="mt-2">
+              <ion-icon name="refresh-outline" slot="start"></ion-icon>
+              Reset Filters
+            </ion-button>
+          }
+        </div>
+      }
+
+      <!-- Grid -->
+      @if (!loading() && !error() && exercises().length > 0) {
+        <ion-grid class="exercise-grid">
+          <ion-row>
+            @for (ex of exercises(); track trackById(i, ex); let i = $index) {
+              <ion-col class="exercises-col">
+                <app-exercise-card [exercise]="ex" [style.--card-index]="i"
+                (opened)="openDetail($event)"></app-exercise-card>
+              </ion-col>
+            }
+          </ion-row>
+        </ion-grid>
+
+        <!-- Server-side pagination -->
+        @if (totalPages() > 1) {
+          <div class="pagination">
+            <ion-button fill="clear" size="small" [disabled]="page() === 1" (click)="goToPage(1)" aria-label="First page">
+              <ion-icon name="play-back"></ion-icon>
+            </ion-button>
+            <ion-button fill="clear" size="small" [disabled]="page() === 1" (click)="goToPage(page() - 1)">
+              <ion-icon slot="start" name="chevron-back"></ion-icon>
+              Prev
+            </ion-button>
+            @for (p of pages(); track p) {
+              <ion-button fill="clear" size="small" [class.page-active]="p === page()"
+                (click)="goToPage(p)">
+                {{ p }}
+              </ion-button>
+            }
+            <ion-button fill="clear" size="small" [disabled]="page() === totalPages()" (click)="goToPage(page() + 1)">
+              Next
+              <ion-icon slot="end" name="chevron-forward"></ion-icon>
+            </ion-button>
+            <ion-button fill="clear" size="small" [disabled]="page() === totalPages()" (click)="goToPage(totalPages())"
+              aria-label="Last page">
+              <ion-icon name="play-forward"></ion-icon>
+            </ion-button>
+          </div>
+        }
+        <p class="page-info">
+          Showing {{ rangeStart() }}–{{ rangeEnd() }} of {{ total() }} exercises
+        </p>
+      }
     </div>
+
+    @if (!loading() && exercises().length > 0) {
+      <app-footer></app-footer>
+    }
   </div>
-
-  <!-- Chips for selected filters -->
-  <div class="filter-chips" *ngIf="selectedChips().length > 0">
-    <span class="filter-chip" *ngFor="let chip of selectedChips()">
-      <span class="filter-chip-label">{{ chip.label }}</span>
-      {{ chip.value }}
-      <button class="filter-chip-remove" (click)="removeFilter(chip.group, chip.value)" aria-label="Remove {{ chip.label }} {{ chip.value }}">
-        <ion-icon name="close"></ion-icon>
-      </button>
-    </span>
-  </div>
-
-  <!-- Loading -->
-  <div *ngIf="loading()" class="state-block">
-    <ion-spinner name="crescent"></ion-spinner>
-    <p class="ion-text-medium">Loading exercises...</p>
-  </div>
-
-  <!-- Error -->
-  <div *ngIf="!loading() && error()" class="state-block">
-    <ion-icon name="cloud-offline-outline" size="large" color="danger"></ion-icon>
-    <p class="ion-text-medium">{{ error() }}</p>
-    <ion-button fill="outline" color="tertiary" (click)="load()">Retry</ion-button>
-  </div>
-
-  <!-- Empty -->
-  <div *ngIf="!loading() && !error() && exercises().length === 0" class="state-block">
-    <ion-icon name="search-outline" size="large" color="medium"></ion-icon>
-    <p class="ion-text-medium">No exercises match your filters.</p>
-    <ion-button fill="outline" color="tertiary" (click)="clearFilters()">Clear filters</ion-button>
-  </div>
-
-  <!-- Grid -->
-  <ng-container *ngIf="!loading() && !error() && exercises().length > 0">
-    <ion-grid class="exercise-grid">
-      <ion-row>
-        <ion-col *ngFor="let ex of exercises(); trackBy: trackById; index as i"
-          class="exercises-col"
-          size="6" size-md="4" size-lg="3">
-          <app-exercise-card [exercise]="ex" [style.--card-index]="i" (opened)="openDetail($event)"></app-exercise-card>
-        </ion-col>
-      </ion-row>
-    </ion-grid>
-
-    <!-- Server-side pagination -->
-    <div class="pagination" *ngIf="totalPages() > 1">
-      <ion-button fill="clear" size="small" [disabled]="page() === 1" (click)="goToPage(1)" aria-label="First page">
-        <ion-icon name="play-back"></ion-icon>
-      </ion-button>
-
-      <ion-button fill="clear" size="small" [disabled]="page() === 1" (click)="goToPage(page() - 1)">
-        <ion-icon slot="start" name="chevron-back"></ion-icon>
-        Prev
-      </ion-button>
-
-      <ion-button
-        fill="clear"
-        size="small"
-        *ngFor="let p of pages()"
-        [class.page-active]="p === page()"
-        (click)="goToPage(p)"
-      >
-        {{ p }}
-      </ion-button>
-
-      <ion-button fill="clear" size="small" [disabled]="page() === totalPages()" (click)="goToPage(page() + 1)">
-        Next
-        <ion-icon slot="end" name="chevron-forward"></ion-icon>
-      </ion-button>
-
-      <ion-button fill="clear" size="small" [disabled]="page() === totalPages()" (click)="goToPage(totalPages())" aria-label="Last page">
-        <ion-icon name="play-forward"></ion-icon>
-      </ion-button>
-    </div>
-
-    <p class="page-info">
-      Showing {{ rangeStart() }}–{{ rangeEnd() }} of {{ total() }} exercises
-    </p>
-  </ng-container>
-  </div>
-  <app-footer *ngIf="!loading() && exercises().length > 0"></app-footer>
 </ion-content>

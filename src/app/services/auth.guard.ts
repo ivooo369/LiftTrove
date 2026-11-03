@@ -15,11 +15,25 @@ export class AuthGuard implements CanActivate {
     if (this.authService.session) {
       return true;
     }
-    await this.authService.refreshSession();
-    if (this.authService.session) {
+
+    let session = await this.authService.refreshSession();
+    if (session) {
       return true;
     }
-    this.router.navigate(['/auth/sign-in']);
+
+    await new Promise((r) => setTimeout(r, 300));
+    session = await this.authService.refreshSession();
+    if (session) {
+      return true;
+    }
+
+    await new Promise((r) => setTimeout(r, 500));
+    session = await this.authService.refreshSession();
+    if (session) {
+      return true;
+    }
+
+    await this.router.navigate(['/auth/sign-in']);
     return false;
   }
 }

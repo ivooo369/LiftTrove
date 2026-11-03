@@ -1,5 +1,6 @@
 <ion-header>
   <ion-toolbar>
+
     <ion-title>
       <a (click)="goHome()" class="brand-link">
         <img src="assets/icon/LiftTrove Logo.png" class="brand-logo" alt="LiftTrove" />
@@ -26,6 +27,10 @@
     <!-- Desktop auth (end) -->
     <ion-buttons slot="end" class="desktop-auth">
       <ng-container *ngIf="isLoggedIn; else loggedOut">
+        <ion-button class="create-program-btn" [color]="isOnProgramCreation ? 'tertiary' : ''" (click)="navigateToCreateProgram($event)">
+          <ion-icon name="add-outline" slot="start"></ion-icon>
+          Create Program
+        </ion-button>
         <a routerLink="/tabs/profile" routerDirection="root" class="user-chip">
           <img *ngIf="avatarUrl" [src]="avatarUrl" class="user-avatar" alt="Profile" />
           <ion-icon *ngIf="!avatarUrl" name="person-circle-outline" class="user-avatar-fallback"></ion-icon>
@@ -61,6 +66,10 @@
             <img *ngIf="avatarUrl" [src]="avatarUrl" class="user-avatar" alt="Profile" />
             <ion-icon *ngIf="!avatarUrl" name="person-circle-outline" class="user-avatar-fallback"></ion-icon>
             <span class="user-name">{{ displayName }}</span>
+          </ion-item>
+          <ion-item button lines="none" (click)="navigateToCreateProgram($event)" class="create-program-item">
+            <ion-icon name="add-outline" slot="start"></ion-icon>
+            Create Program
           </ion-item>
           <ion-item button routerLink="/tabs/discovery" routerDirection="root"
             [class.active]="activeTab === 'discovery'">

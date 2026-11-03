@@ -1,0 +1,315 @@
+<ion-modal class="program-preview-sheet" [isOpen]="isOpen" (didDismiss)="dismiss()" [breakpoints]="[1]"
+  [initialBreakpoint]="1" [backdropDismiss]="false" [canDismiss]="true" [keyboardClose]="true" [showBackdrop]="true"
+  [animated]="true" [handle]="false">
+  <ng-template>
+    <ion-header class="preview-header">
+      <ion-toolbar>
+        <ion-title>Program Preview</ion-title>
+        <ion-buttons slot="end">
+          <ion-button fill="clear" (click)="dismiss()" aria-label="Close preview">
+            <ion-icon name="close-outline"></ion-icon>
+          </ion-button>
+        </ion-buttons>
+      </ion-toolbar>
+    </ion-header>
+
+    <ion-content class="preview-content" scrollEvents="true">
+      @if (program) {
+      <div class="preview-body">
+        <section class="preview-hero">
+          <div class="hero-copy">
+            <h1 class="program-title">{{ program.title }}</h1>
+            <p class="program-description">{{ program.description }}</p>
+          </div>
+
+          <div class="metrics-grid">
+            <div class="metric-card" style="--metric-accent: #E5B13A">
+              <span class="metric-icon">
+                <ion-icon name="calendar-outline"></ion-icon>
+              </span>
+              <div class="metric-copy">
+                <span class="metric-value">{{ program.days.length }}</span>
+                <span class="metric-label">Days / Week</span>
+              </div>
+            </div>
+            <div class="metric-card" style="--metric-accent: #a29bfe">
+              <span class="metric-icon">
+                <ion-icon name="barbell-outline"></ion-icon>
+              </span>
+              <div class="metric-copy">
+                <span class="metric-value">{{ program.metrics.total_exercises }}</span>
+                <span class="metric-label">Exercises</span>
+              </div>
+            </div>
+            <div class="metric-card" style="--metric-accent: #00cec9">
+              <span class="metric-icon">
+                <ion-icon name="time-outline"></ion-icon>
+              </span>
+              <div class="metric-copy">
+                <span class="metric-value">{{ getAvgSessionTime() }}</span>
+                <span class="metric-label">Min / Session</span>
+              </div>
+            </div>
+            <div class="metric-card" style="--metric-accent: #fd79a8">
+              <span class="metric-icon">
+                <ion-icon name="analytics-outline"></ion-icon>
+              </span>
+              <div class="metric-copy">
+                <span class="metric-value">{{ (program.metrics.compound_ratio * 100).toFixed(0) }}%</span>
+                <span class="metric-label">Compound</span>
+              </div>
+            </div>
+            <div class="metric-card" style="--metric-accent: #ffa94d">
+              <span class="metric-icon">
+                <ion-icon name="trophy-outline"></ion-icon>
+              </span>
+              <div class="metric-copy">
+                <span class="metric-value">{{ program.metrics.difficulty_score }}/10</span>
+                <span class="metric-label">Difficulty</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <div class="preview-split">
+          @if (uniqueEquipment.length > 0) {
+          <section class="section-card tags-card">
+            <div class="section-header">
+              <span class="section-icon" style="--icon-color: #a29bfe">
+                <ion-icon name="construct-outline"></ion-icon>
+              </span>
+              <h2>Equipment</h2>
+            </div>
+            <div class="chip-wrap">
+              @for (eq of uniqueEquipment; track eq) {
+              <span class="data-chip" [style.--chip-accent]="equipmentColor(eq)">
+                <ion-icon [name]="equipmentIcon(eq)"></ion-icon>
+                {{ formatEquipment(eq) }}
+              </span>
+              }
+            </div>
+          </section>
+          }
+
+          @if (primaryMuscles.length > 0) {
+          <section class="section-card tags-card">
+            <div class="section-header">
+              <span class="section-icon" style="--icon-color: #00cec9">
+                <ion-icon name="fitness-outline"></ion-icon>
+              </span>
+              <h2>Muscle Focus</h2>
+            </div>
+            <div class="chip-wrap">
+              @for (m of primaryMuscles; track m) {
+              <span class="data-chip" [style.--chip-accent]="muscleMeta(m).color">
+                {{ muscleMeta(m).label }}
+              </span>
+              }
+            </div>
+          </section>
+          }
+        </div>
+
+        <section class="section-card volume-section">
+          <div class="section-header">
+            <span class="section-icon" style="--icon-color: #E5B13A">
+              <ion-icon name="analytics-outline"></ion-icon>
+            </span>
+            <h2>Weekly Volume Targets</h2>
+            <span class="section-hint">sets vs target</span>
+          </div>
+          <div class="volume-explanation">
+            <ion-icon name="information-circle-outline"></ion-icon>
+            <span>Primary muscles count as 1× per set, secondary muscles as 0.5× per set. Total = primary + (secondary ×
+              0.5).</span>
+          </div>
+          <div class="volume-grid">
+            @for (muscle of muscleKeys; track muscle) {
+            <div class="volume-item" [style.--muscle-accent]="muscleMeta(muscle).color">
+              <div class="volume-main">
+                <div class="volume-top">
+                  <span class="muscle-name">{{ formatMuscleName(muscle) }}</span>
+                  <div class="volume-stats">
+                    <span class="volume-text" [class]="'status-' + getMuscleStatus(muscle).status">
+                      {{ getMuscleStatus(muscle).text }}
+                      @if (getMuscleStatus(muscle).status === 'good') {
+                      <ion-icon name="checkmark-circle"></ion-icon>
+                      } @else {
+                      <ion-icon name="alert-circle"></ion-icon>
+                      }
+                    </span>
+                  </div>
+                </div>
+                <div class="volume-bar">
+                  <div class="volume-fill" [class.good]="getMuscleStatus(muscle).status === 'good'"
+                    [class.low]="getMuscleStatus(muscle).status === 'low'"
+                    [class.high]="getMuscleStatus(muscle).status === 'high'"
+                    [style.width.%]="getVolumePercentage(muscle)"></div>
+                </div>
+              </div>
+            </div>
+            }
+          </div>
+        </section>
+
+        <div class="section-card days-section">
+          <div class="section-header">
+            <span class="section-icon" style="--icon-color: #E5B13A">
+              <ion-icon name="list-outline"></ion-icon>
+            </span>
+            <h2>Workout Days (Week 1)</h2>
+          </div>
+
+          @for (day of program.days; let dayIndex = $index; track trackByDay(dayIndex, day)) {
+          <div class="day-card" (click)="toggleDay(dayIndex)">
+            <div class="day-header">
+              <div class="day-info">
+                <h3 class="day-name">{{ day.day_name }}</h3>
+                <div class="day-meta">
+                  <span class="meta-item" style="--meta-accent: #a29bfe">
+                    <ion-icon name="barbell-outline"></ion-icon>{{ getDayExerciseCount(day) }} exercises
+                  </span>
+                  <span class="meta-item" style="--meta-accent: #00cec9">
+                    <ion-icon name="time-outline"></ion-icon>~{{ getDayEstimatedTime(day) }} min
+                  </span>
+                  @if (getDaySets(day) > 0) {
+                  <span class="meta-item" style="--meta-accent: #E5B13A">
+                    <ion-icon name="reorder-four-outline"></ion-icon>{{ getDaySets(day) }} total sets
+                  </span>
+                  }
+                </div>
+              </div>
+              <ion-icon [name]="isDayExpanded(dayIndex) ? 'chevron-up-outline' : 'chevron-down-outline'"
+                class="expand-icon">
+              </ion-icon>
+            </div>
+
+            @if (isDayExpanded(dayIndex)) {
+            <div class="day-exercises" (click)="$event.stopPropagation()">
+              @for (ex of day.exercises; let exIndex = $index; track trackByExercise(exIndex, ex)) {
+              <div class="exercise-with-details" (click)="openExercise(ex.exercise)" style="cursor: pointer;">
+                <div class="card-with-details" [appHoverAnim]="ex.exercise.images">
+                  <app-exercise-card [exercise]="ex.exercise" [fullHeight]="true" [hoverSwap]="true"
+                    [disableClick]="true" [style.--card-index]="exIndex"></app-exercise-card>
+                  <div class="card-details-section">
+                    @if (ex.sets && ex.reps) {
+                    <div class="detail-item sets-reps">
+                      <ion-icon name="barbell-outline"></ion-icon>
+                      <span>{{ ex.sets }} × {{ ex.reps }}</span>
+                    </div>
+                    }
+
+                    @if (ex.rest_seconds) {
+                    <div class="detail-item rest">
+                      <ion-icon name="timer-outline"></ion-icon>
+                      <span>{{ ex.rest_seconds }}s rest</span>
+                    </div>
+                    }
+                    @if (ex.rpe) {
+                    <ion-badge color="primary" class="detail-badge">
+                      <ion-icon name="pulse-outline"></ion-icon>RPE {{ ex.rpe }}
+                    </ion-badge>
+                    }
+                    @if (ex.tempo) {
+                    <ion-badge color="medium" class="detail-badge">
+                      <ion-icon name="musical-notes-outline"></ion-icon>{{ ex.tempo }}
+                    </ion-badge>
+                    }
+                    @if (ex.is_amrap) {
+                    <ion-badge color="warning" class="detail-badge">
+                      <ion-icon name="flash-outline"></ion-icon>AMRAP
+                    </ion-badge>
+                    }
+                    @if (ex.superset_group) {
+                    <ion-badge color="secondary" class="detail-badge">
+                      <ion-icon name="git-compare-outline"></ion-icon>Superset {{ ex.superset_group }}
+                    </ion-badge>
+                    }
+                  </div>
+                </div>
+              </div>
+              }
+            </div>
+            }
+          </div>
+          }
+        </div>
+      </div>
+      }
+
+      @if (hasProgressionPlan()) {
+      <section class="section-card progression-section" (click)="toggleProgression()">
+        <div class="section-header">
+          <span class="section-icon" style="--icon-color: #e5b13a">
+            <ion-icon name="trending-up-outline"></ion-icon>
+          </span>
+          <h2>Progression Plan</h2>
+          <span class="section-hint">{{ getProgressionWeeks().length }} weeks</span>
+          <ion-icon [name]="progressionExpanded ? 'chevron-up-outline' : 'chevron-down-outline'"
+            class="expand-icon"></ion-icon>
+        </div>
+
+        @if (progressionExpanded) {
+        <div class="progression-timeline">
+          @for (week of getProgressionWeeks(); track week.week) {
+          <div class="progression-week" [class.deload]="isDeloadWeek(week)"
+            [style.--phase-color]="getPhaseColor(week.phase)">
+            <div class="week-header">
+              <span class="week-number">Week {{ week.week }}</span>
+              <span class="phase-badge" [style.background]="getPhaseColor(week.phase)">
+                {{ getPhaseLabel(week.phase) }}
+              </span>
+              @if (isDeloadWeek(week)) {
+              <ion-icon name="remove-circle-outline" class="deload-icon"></ion-icon>
+              }
+            </div>
+            <div class="week-details">
+              <span class="volume-mod">Volume: {{ (getPhaseVolumeModifier(week.phase) * 100).toFixed(0) }}%</span>
+              @if (week.notes) {
+              <span class="week-notes">{{ week.notes }}</span>
+              }
+            </div>
+            @if (hasWeightAdjustments(week.weight_adjustments)) {
+            <div class="weight-adjustments">
+              @for (adj of weightAdjustmentEntries(week.weight_adjustments); track adj.key) {
+              <span class="adj-badge" [style.--adj-color]="adj.value > 0 ? '#00cec9' : '#ff7675'">
+                {{ adj.key }}: {{ adj.value > 0 ? '+' : '' }}{{ adj.value }}%
+              </span>
+              }
+            </div>
+            }
+          </div>
+          }
+        </div>
+        }
+      </section>
+      }
+    </ion-content>
+
+    @if (program) {
+    <ion-footer class="preview-footer">
+      <button type="button" class="preview-btn preview-btn-ghost" (click)="regenerate()"
+        [disabled]="generating || saving">
+        <ion-icon name="refresh-outline"></ion-icon>
+        Regenerate
+      </button>
+      <button type="button" class="preview-btn preview-btn-primary" (click)="confirm()"
+        [disabled]="generating || saving">
+        @if (saving) {
+        <ion-spinner name="crescent"></ion-spinner>
+        Saving...
+        } @else if (generating) {
+        <ion-spinner name="crescent"></ion-spinner>
+        Generating...
+        } @else {
+        <ion-icon name="checkmark-outline"></ion-icon>
+        Save Program
+        }
+      </button>
+    </ion-footer>
+    }
+  </ng-template>
+</ion-modal>
+
+<app-exercise-detail-modal [exerciseId]="exerciseDetailId!" [isOpen]="exerciseDetailModalOpen"
+  (onDismiss)="closeExerciseDetail()"></app-exercise-detail-modal>

@@ -121,3 +121,13 @@ html[data-theme="dark"] {
     --ion-card-background: #2B2D42;
   }
 }
+
+/* Remove default sharp borders from ion-button */
+ion-button,
+ion-button::part(native) {
+  border: none !important;
+  box-shadow: none !important;
+  --border-width: 0;
+  --border-color: transparent;
+  --box-shadow: none;
+}

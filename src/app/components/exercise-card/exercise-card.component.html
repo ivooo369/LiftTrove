@@ -1,56 +1,62 @@
-<div class="exercise-card" [appHoverAnim]="exercise.images" (click)="open()">
+<div class="exercise-card" [appHoverAnim]="hoverSwap ? exercise.images : []" (click)="open()">
   <div class="exercise-media" [class.loaded]="loaded()">
-    <span *ngIf="exercise.level" class="level-badge level-{{ exercise.level }}">{{ exercise.level }}</span>
-    <img
-      class="frame frame-0"
-      [src]="exercise.images[0] || exercise.gif_url || ''"
-      loading="lazy"
-      fetchpriority="high"
-      decoding="async"
-      alt="{{ exercise.name }}"
-      (load)="onFrameLoad()"
-      (error)="onFrameLoad()"
-    />
-    <img
-      *ngIf="exercise.images[1]"
-      class="frame frame-1"
-      [src]="exercise.images[1]"
-      loading="lazy"
-      decoding="async"
-      alt=""
-      aria-hidden="true"
-    />
+    @if (exercise.level) {
+      <span class="level-badge level-{{ exercise.level }}">{{ exercise.level }}</span>
+    }
+    <img class="frame frame-0" [src]="exercise.images[0] || exercise.gif_url || ''" loading="lazy" fetchpriority="high"
+      decoding="async" alt="{{ exercise.name }}" (load)="onFrameLoad()" (error)="onFrameLoad()" />
+    @if (exercise.images[1]) {
+      <img class="frame frame-1" [src]="exercise.images[1]" loading="lazy" decoding="async"
+        alt="" aria-hidden="true" />
+    }
   </div>
 
   <div class="exercise-body">
     <h3 class="exercise-name">{{ exercise.name }}</h3>
 
     <div class="exercise-tags" appTruncateChips [appTruncateChips]="exercise">
-      <span class="tag tag-muscle" *ngFor="let m of exercise.target_muscles.slice(0, 3)">{{ m }}</span>
-      <span class="tag tag-more" *ngIf="exercise.target_muscles.length > 3" [title]="hiddenMuscles(exercise.target_muscles.slice(3))">+{{ exercise.target_muscles.length - 3 }}</span>
-      <span class="tag tag-secondary" *ngFor="let s of exercise.secondary_muscles">{{ s }}</span>
+      @for (m of exercise.target_muscles.slice(0, 3); track m) {
+        <span class="tag tag-muscle">{{ m }}</span>
+      }
+      @if (exercise.target_muscles.length > 3) {
+        <span class="tag tag-more"
+        [title]="hiddenMuscles(exercise.target_muscles.slice(3))">+{{ exercise.target_muscles.length - 3 }}</span>
+      }
+      @for (s of exercise.secondary_muscles; track s) {
+        <span class="tag tag-secondary">{{ s }}</span>
+      }
       <span class="tag tag-more tag-counter"></span>
     </div>
 
     <div class="exercise-meta">
-      <span class="meta" *ngIf="exercise.mechanic">
-        <ion-icon name="git-network-outline"></ion-icon>{{ exercise.mechanic }}
-      </span>
-      <span class="meta" *ngIf="exercise.force">
-        <ion-icon [name]="forceIcon(exercise.force)"></ion-icon>{{ exercise.force }}
-      </span>
-      <span class="meta" *ngIf="exercise.category">
-        <ion-icon name="fitness-outline"></ion-icon>{{ exercise.category }}
-      </span>
+      @if (exercise.mechanic) {
+        <span class="meta">
+          <ion-icon name="git-network-outline"></ion-icon>{{ exercise.mechanic }}
+        </span>
+      }
+      @if (exercise.force) {
+        <span class="meta">
+          <ion-icon [name]="forceIcon(exercise.force)"></ion-icon>{{ exercise.force }}
+        </span>
+      }
+      @if (exercise.category) {
+        <span class="meta">
+          <ion-icon name="fitness-outline"></ion-icon>{{ exercise.category }}
+        </span>
+      }
     </div>
 
     <div class="exercise-footer">
-      <span class="equip" *ngFor="let eq of exercise.equipments">
-        <ion-icon [name]="equipmentIcon(eq)"></ion-icon>{{ eq }}
-      </span>
-      <span class="equip" *ngIf="exercise.equipments.length === 0">
-        <ion-icon name="body-outline"></ion-icon>bodyweight
-      </span>
+      @for (eq of exercise.equipments; track eq) {
+        <span class="equip">
+          <ion-icon [name]="equipmentIcon(eq)"></ion-icon>{{ eq }}
+        </span>
+      }
+      @if (exercise.equipments.length === 0) {
+        <span class="equip">
+          <ion-icon name="body-outline"></ion-icon>bodyweight
+        </span>
+      }
     </div>
   </div>
 </div>

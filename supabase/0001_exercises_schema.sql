@@ -1,6 +1,5 @@
 -- LiftTrove: exercises table schema + filter function (free-exercise-db, 873 rows).
 -- Schema only - seed via seed-exercises.mjs (REST) or the 0002_exercises_seed_part*.sql files.
--- Run once in the Supabase SQL editor (dashboard) or via psql.
 
 create table if not exists public.exercises (
   id text primary key,

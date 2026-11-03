@@ -6,266 +6,476 @@ ion-content {
 }
 
 .library {
-  max-width: 75rem;
+  width: 100%;
+  max-width: 85rem;
   margin: 0 auto;
-  padding: 1rem;
+  padding: 1.5rem 1rem 2rem;
 }
 
-.toolbar-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 0.875rem;
+.search-row {
+  margin-bottom: 1.5rem;
 }
 
 .library-search {
-  --background: var(--ion-card-background);
-  --color: var(--ion-text-color);
-  --placeholder-color: var(--ion-color-medium);
-  --icon-color: var(--ion-color-medium);
-  --clear-button-color: var(--ion-color-medium);
-  --border-radius: 0.625rem;
+  --background: var(--ion-card-background, #252738);
+  --color: var(--ion-text-color, #f0f0f5);
+  --placeholder-color: var(--ion-color-medium, #888);
+  --icon-color: var(--ion-color-tertiary, #e5b13a);
+  --clear-button-color: var(--ion-color-medium, #888);
+  --border-radius: 0.875rem;
   --box-shadow:
-    inset 0 0 0 0.125rem rgba(229, 177, 58, 0.25),
-    0 0.375rem 1.125rem rgba(0, 0, 0, 0.45),
-    0 0 0.875rem rgba(229, 177, 58, 0.12);
-  flex: 1;
-  min-width: 0;
-  padding-inline: 0.625rem;
+    inset 0 0 0 0.0625rem rgba(229, 177, 58, 0.25),
+    0 0.25rem 0.75rem rgba(0, 0, 0, 0.35);
+  width: 100%;
+  padding: 0;
+  transition: all 0.3s ease;
+
+  &.searchbar-has-focus {
+    --box-shadow:
+      inset 0 0 0 0.125rem rgba(229, 177, 58, 0.5),
+      0 0.375rem 1.25rem rgba(229, 177, 58, 0.25);
+  }
 }
 
-.library-search.searchbar-has-focus {
-  --box-shadow:
-    inset 0 0 0 0.125rem rgba(229, 177, 58, 0.25),
-    0 0.375rem 1.125rem rgba(0, 0, 0, 0.45),
-    0 0 1.375rem rgba(229, 177, 58, 0.3);
+.library-search::part(native) {
+  padding-top: 0;
+  padding-bottom: 0;
 }
 
-.filter-bar {
+.library-search::part(search-icon) {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.programs-tabs {
+  margin-bottom: 1.25rem;
+
+  .tab-header {
+    display: flex;
+    gap: 0.5rem;
+    padding: 0.375rem;
+    background: linear-gradient(145deg, rgba(26, 26, 36, 0.8), rgba(30, 30, 46, 0.8));
+    border-radius: 1rem;
+    border: 1px solid rgba(128, 128, 128, 0.2);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.3);
+    overflow-x: auto;
+    scrollbar-width: none;
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  .tab-button {
+    flex: 1;
+    min-width: fit-content;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.75rem 1.25rem;
+    background: transparent;
+    border: none;
+    border-radius: 0.75rem;
+    color: var(--ion-color-medium, #888);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    white-space: nowrap;
+
+    &:hover {
+      color: var(--ion-text-color, #e8e8ed);
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    &.active {
+      background: linear-gradient(135deg, var(--ion-color-tertiary, #e5b13a), #ca9c33);
+      color: var(--ion-color-tertiary-contrast, #1e1e2e);
+      font-weight: 700;
+      box-shadow: 0 0.25rem 0.75rem rgba(229, 177, 58, 0.4);
+      transform: translateY(-1px);
+    }
+  }
+}
+
+.filter-subbar {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
   flex-wrap: wrap;
-  flex-shrink: 0;
-  padding-right: 0.625rem;
-  position: relative;
-  z-index: 40;
-
-  &.sort-visible {
-    z-index: 60;
-  }
-
-  ion-button {
-    margin: 0;
-  }
-
-  ion-button::part(native) {
-    height: 2.625rem;
-  }
-
-  ion-button.ios::part(native) {
-    height: 2.25rem;
-  }
 }
 
-.filter-row {
+.chip-group,
+.sort-group {
   display: flex;
   align-items: center;
+  gap: 0.375rem;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-bottom: 0.75rem;
-  padding-inline: 0.625rem;
-  position: relative;
-  z-index: 40;
-
-  ion-button {
-    margin: 0;
-  }
-
-  ion-button::part(native) {
-    height: 2.625rem;
-  }
-
-  ion-button.ios::part(native) {
-    height: 2.25rem;
-  }
-
-  .filter-dd {
-    position: relative;
-  }
 }
 
-.filter-dd {
+.dropdown-group {
   position: relative;
 }
 
-.sort-dd .filter-dd-menu {
-  top: calc(100% + 0.125rem);
-}
-
-.filter-dd-menu {
-  position: absolute;
-  top: calc(100% + 0.375rem);
-  left: 0;
-  z-index: 30;
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-  min-width: 11.25rem;
-  max-width: 16rem;
-  max-height: 20rem;
-  overflow-y: auto;
-  padding: 0.5rem;
-  background: var(--ion-card-background);
-  border: 0.0625rem solid rgba(229, 177, 58, 0.25);
-  border-radius: 0.625rem;
-  box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.45);
-  animation: fadeUp 0.18s ease both;
-}
-
-.filter-dd-title {
-  font-size: 0.6875rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.0625rem;
-  color: var(--ion-color-medium);
-  padding: 0.25rem 0.5rem 0.375rem;
-  border-bottom: 0.0625rem solid rgba(128, 128, 128, 0.18);
-  margin-bottom: 0.25rem;
-}
-
-.filter-dd-option {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.3125rem 0.5rem;
-  border-radius: 0.4375rem;
-  cursor: pointer;
+.subbar-label,
+.sort-label {
   font-size: 0.8125rem;
-  color: var(--ion-text-color);
-  transition: background-color 0.18s ease;
-
-  ion-checkbox {
-    --size: 1.125rem;
-    --checkbox-background-checked: var(--ion-color-tertiary);
-    --border-color-checked: var(--ion-color-tertiary);
-    margin: 0;
-    pointer-events: none;
-  }
-}
-
-.filter-dd-option:hover {
-  background: rgba(229, 177, 58, 0.1);
-}
-
-.filter-dd-option.checked {
-  background: rgba(229, 177, 58, 0.16);
-  color: var(--ion-color-tertiary);
-}
-
-.filter-dd-option-label {
-  line-height: 1.3;
-}
-
-.filter-dd-clear {
-  margin-top: 0.375rem;
-  padding: 0.375rem 0.5rem;
-  border: none;
-  background: transparent;
-  color: var(--ion-color-tertiary);
-  font-size: 0.75rem;
   font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-  border-radius: 0.4375rem;
-
-  &:hover {
-    background: rgba(229, 177, 58, 0.1);
-  }
+  color: var(--ion-color-medium, #888);
+  margin-right: 0.25rem;
 }
 
-.filters-active {
-  --border-color: var(--ion-color-tertiary);
-  --color: var(--ion-color-tertiary);
-}
-
-.filter-count {
+.filter-chip,
+.sort-chip {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  gap: 0.375rem;
+  padding: 0.375rem 0.75rem;
+  border-radius: 0.625rem;
+  border: 1px solid rgba(128, 128, 128, 0.2);
+  background: rgba(26, 26, 36, 0.6);
+  color: var(--ion-color-medium, #999);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+
+  &:hover {
+    color: var(--ion-text-color, #e8e8ed);
+    border-color: rgba(229, 177, 58, 0.4);
+  }
+
+  &.active {
+    background: rgba(229, 177, 58, 0.15);
+    border-color: var(--ion-color-tertiary, #e5b13a);
+    color: var(--ion-color-tertiary, #e5b13a);
+    font-weight: 700;
+  }
+}
+
+/* Centered badge circle */
+.chip-badge {
+  display: inline-grid;
+  place-content: center;
+  place-items: center;
   min-width: 1.25rem;
   height: 1.25rem;
   padding: 0 0.3125rem;
-  margin-left: 0.25rem;
-  border-radius: 62.375rem;
-  background: var(--ion-color-tertiary);
-  color: var(--ion-color-tertiary-contrast);
+  box-sizing: border-box;
+  border-radius: 9999px;
+  background: var(--ion-color-tertiary, #e5b13a);
+  color: #1e1e2e;
   font-size: 0.6875rem;
-  font-weight: 700;
-}
-
-/* Clear-all-filters button - cherry red, solid (no color= attribute so it is
-   not overwritten by Ionic's color scheme) */
-.clear-danger-btn {
-  --background: #7b1e2b;
-  --background-activated: #651720;
-  --background-hover: #8a2534;
-  --color: #ffffff;
   font-weight: 800;
-  margin: 0;
+  line-height: 1;
+  text-align: center;
+  vertical-align: middle;
+  flex-shrink: 0;
 }
 
-.filter-chips {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.375rem;
-  margin: 0.125rem 0 0.75rem;
-  padding-inline: 0.625rem;
-}
-
-.filter-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3125rem;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  padding: 0.3125rem 0.75rem;
-  border-radius: 62.375rem;
-  color: var(--ion-color-tertiary);
-  background: rgba(229, 177, 58, 0.12);
-  border: 0.0625rem solid rgba(229, 177, 58, 0.35);
-}
-
-.filter-chip-label {
+.dd-chevron {
+  font-size: 0.75rem;
   opacity: 0.7;
-  font-weight: 700;
-  text-transform: uppercase;
-  font-size: 0.625rem;
-  letter-spacing: 0.0625rem;
 }
 
-.filter-chip-remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  margin: 0;
-  border: none;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  opacity: 0.75;
+.clear-all-btn {
+  background: rgba(123, 30, 43, 0.2);
+  border-color: rgba(239, 68, 68, 0.4);
+  color: #f87171;
 
   ion-icon {
-    font-size: 0.875rem;
+    font-size: 1rem;
   }
 
   &:hover {
-    opacity: 1;
+    background: rgba(123, 30, 43, 0.4);
+    border-color: #ef4444;
+    color: #fff;
   }
 }
 
+/* Discovery Dropdown Popover Menus */
+.filter-dd-wrapper {
+  position: relative;
+}
+
+.discovery-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  left: 0;
+  z-index: 100;
+  min-width: 17rem;
+  max-width: 24rem;
+  max-height: 24rem;
+  background: linear-gradient(145deg, rgba(26, 26, 36, 0.98), rgba(30, 30, 46, 0.98));
+  border: 1px solid rgba(229, 177, 58, 0.35);
+  border-radius: 1rem;
+  backdrop-filter: blur(14px);
+  box-shadow: 0 0.75rem 2rem rgba(0, 0, 0, 0.6);
+  padding: 0.875rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  animation: fadeUp 0.18s ease both;
+
+  &.equipment-dropdown {
+    min-width: 20rem;
+    max-width: 28rem;
+  }
+
+  .dd-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 0.375rem;
+    border-bottom: 1px solid rgba(128, 128, 128, 0.15);
+
+    .dd-title {
+      font-size: 0.8125rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05rem;
+      color: var(--ion-color-tertiary, #e5b13a);
+    }
+
+    .dd-clear-btn {
+      background: transparent;
+      border: none;
+      color: #f87171;
+      font-size: 0.6875rem;
+      font-weight: 700;
+      cursor: pointer;
+      padding: 0.125rem 0.375rem;
+      border-radius: 0.25rem;
+
+      &:hover {
+        background: rgba(239, 68, 68, 0.1);
+      }
+    }
+  }
+
+  .dd-search-box {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.375rem 0.625rem;
+    background: rgba(20, 20, 28, 0.8);
+    border: 1px solid rgba(128, 128, 128, 0.25);
+    border-radius: 0.5rem;
+
+    ion-icon {
+      color: var(--ion-color-tertiary, #e5b13a);
+      font-size: 0.9375rem;
+      flex-shrink: 0;
+    }
+
+    input {
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--ion-text-color, #e8e8ed);
+      font-size: 0.8125rem;
+      width: 100%;
+
+      &::placeholder {
+        color: var(--ion-color-medium, #888);
+      }
+    }
+
+    .clear-search-btn {
+      background: transparent;
+      border: none;
+      color: var(--ion-color-medium, #888);
+      cursor: pointer;
+      padding: 0;
+      display: flex;
+      align-items: center;
+
+      &:hover {
+        color: var(--ion-text-color, #e8e8ed);
+      }
+    }
+  }
+
+  .dd-chips-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    max-height: 15rem;
+    overflow-y: auto;
+    padding-right: 0.25rem;
+    scrollbar-width: thin;
+  }
+
+  .dd-option-chip {
+    font-size: 0.75rem;
+    padding: 0.3125rem 0.625rem;
+
+    ion-icon {
+      font-size: 0.875rem;
+    }
+  }
+
+  .dd-empty {
+    font-size: 0.75rem;
+    color: var(--ion-color-medium, #888);
+    padding: 0.5rem;
+    margin: 0;
+    text-align: center;
+    width: 100%;
+  }
+}
+
+/* Active Filter Chips Bar */
+.active-chips-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+  padding: 0.5rem 0.75rem;
+  background: rgba(26, 26, 36, 0.45);
+  border-radius: 0.75rem;
+  border: 1px dashed rgba(229, 177, 58, 0.3);
+
+  .active-chips-label {
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05rem;
+    color: var(--ion-color-medium, #888);
+  }
+
+  .active-filter-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3125rem;
+    padding: 0.25rem 0.625rem;
+    border-radius: 9999px;
+    background: rgba(229, 177, 58, 0.15);
+    border: 1px solid var(--ion-color-tertiary, #e5b13a);
+    color: var(--ion-color-tertiary, #e5b13a);
+    font-size: 0.75rem;
+    font-weight: 600;
+
+    .active-filter-chip-group {
+      opacity: 0.7;
+      font-weight: 700;
+      font-size: 0.6875rem;
+    }
+
+    .active-filter-chip-remove {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      border: none;
+      background: transparent;
+      color: inherit;
+      cursor: pointer;
+      opacity: 0.75;
+
+      ion-icon {
+        font-size: 0.8125rem;
+      }
+
+      &:hover {
+        opacity: 1;
+      }
+    }
+  }
+
+  .clear-all-text-btn {
+    background: transparent;
+    border: none;
+    color: #f87171;
+    font-size: 0.75rem;
+    font-weight: 700;
+    cursor: pointer;
+    padding: 0.25rem 0.5rem;
+    border-radius: 0.375rem;
+    transition: all 0.2s ease;
+
+    &:hover {
+      background: rgba(239, 68, 68, 0.1);
+      text-decoration: underline;
+    }
+  }
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 4rem 2rem;
+  color: var(--ion-color-medium, #888);
+  gap: 1.25rem;
+  background: linear-gradient(145deg, rgba(26, 26, 36, 0.5), rgba(30, 30, 46, 0.5));
+  border-radius: 1.25rem;
+  border: 1px solid rgba(128, 128, 128, 0.15);
+  backdrop-filter: blur(10px);
+
+  ion-icon {
+    opacity: 0.4;
+    font-size: 4rem;
+    background: linear-gradient(135deg, var(--ion-color-tertiary), #ffd05b);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  h3 {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--ion-text-color, #e8e8ed);
+    margin: 0;
+    letter-spacing: 0.25px;
+  }
+
+  p {
+    font-size: 0.9375rem;
+    line-height: 1.7;
+    margin: 0;
+    max-width: 340px;
+    color: var(--ion-color-medium, #999);
+  }
+
+  .mt-2 {
+    margin-top: 0.75rem;
+  }
+
+  ion-button {
+    width: 100%;
+    max-width: 16rem;
+    --background: linear-gradient(135deg, #e5b13a 0%, #ca9c33 100%);
+    --background-hover: linear-gradient(135deg, #ffd05b 0%, #e5b13a 100%);
+    --color: #12121c;
+    --border-radius: 1rem;
+    --box-shadow: 0 0.375rem 1.25rem rgba(229, 177, 58, 0.4);
+    font-weight: 800;
+    font-size: 0.9375rem;
+    letter-spacing: 0.25px;
+    transition: all 0.3s ease;
+
+    &::part(native) {
+      box-shadow: 0 0.375rem 1.25rem rgba(229, 177, 58, 0.4) !important;
+      transition: all 0.3s ease;
+    }
+
+    &:hover::part(native) {
+      box-shadow: 0 0.5rem 1.5rem rgba(229, 177, 58, 0.5) !important;
+      transform: translateY(-2px);
+    }
+  }
+}
+
+/* State Block (Loading, Error) */
 .state-block {
   display: flex;
   flex-direction: column;
@@ -277,14 +487,30 @@ ion-content {
   color: var(--ion-text-color);
 }
 
+/* Exercise Grid */
 .exercise-grid {
   animation: fadeUp 0.45s ease both;
+  padding: 0;
+
+  ion-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 1.5rem;
+    width: 100%;
+    margin: 0;
+  }
+
+  .exercises-col {
+    padding: 0;
+    margin: 0;
+    flex: none;
+  }
 }
 
 @media (max-width: 30rem) {
-  .exercise-grid .exercises-col {
-    flex: 0 0 100%;
-    max-width: 100%;
+  .exercise-grid ion-row {
+    grid-template-columns: 1fr;
+    gap: 1rem;
   }
 }
 
@@ -299,12 +525,13 @@ ion-content {
   }
 }
 
+/* Pagination */
 .pagination {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 0.25rem;
-  margin-top: 1rem;
+  margin-top: 1.5rem;
   flex-wrap: wrap;
 
   ion-button {

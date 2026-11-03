@@ -54,7 +54,6 @@ ion-toast.modern-toast {
   --border-radius: 0.875rem;
   --width: fit-content;
   --max-width: 30rem;
-  --min-width: 15rem;
   --highlight-height: 0.25rem;
   --box-shadow: 0 0.75rem 2rem rgba(0, 0, 0, 0.45);
   font-weight: 700;
@@ -62,6 +61,11 @@ ion-toast.modern-toast {
 
   &::part(icon) {
     font-size: 1.375rem;
+  }
+
+  &::part(message) {
+    user-select: text;
+    -webkit-user-select: text;
   }
 
   &--success {
@@ -86,7 +90,6 @@ ion-toast.modern-toast {
   }
 }
 
-/* Gold alert buttons (muscle body map confirmation) */
 ion-alert.alert-gold .alert-button {
   color: #E5B13A;
   font-weight: 600;
@@ -94,6 +97,21 @@ ion-alert.alert-gold .alert-button {
 
 ion-alert.alert-gold .alert-button-group {
   padding-top: 0;
+}
+
+ion-alert.alert-gold::part(message) {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* Remove default sharp borders from ion-button globally */
+ion-button,
+ion-button::part(native) {
+  border: none !important;
+  box-shadow: none !important;
+  --border-width: 0;
+  --border-color: transparent;
+  --box-shadow: none;
 }
 
 /* Multi-select popover: keep option text readable, only the checkmark changes */
@@ -116,7 +134,211 @@ ion-select-popover ion-checkbox {
   --checkbox-icon-color: var(--ion-color-tertiary-contrast, #1E1E2E);
 }
 
-/* First option is auto-focused by Ionic on popover open; hide the focus scrim so it does not look selected */
 ion-select-popover ion-item.ion-focused {
   --background-focused-opacity: 0;
+}
+
+@keyframes liftrovet-poly-drift {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  50% {
+    transform: rotate(180deg) scale(1.04);
+  }
+  100% {
+    transform: rotate(360deg) scale(1);
+  }
+}
+
+@keyframes liftrovet-poly-dots {
+  0% {
+    background-position: 0 0, 40px 40px;
+  }
+  100% {
+    background-position: 80px 80px, 120px 120px;
+  }
+}
+
+@keyframes liftrovet-poly-lines {
+  0%,
+  100% {
+    background-position: 0% 0%, 100% 100%, center center;
+  }
+  50% {
+    background-position: 100% 100%, 0% 0%, center center;
+  }
+}
+
+ion-app {
+  position: relative;
+  background: radial-gradient(ellipse at center, #1e1e2e 0%, #15151d 60%, #13131b 100%);
+  overflow: hidden;
+}
+
+ion-app::before,
+ion-app::after {
+  content: '';
+  position: fixed;
+  inset: -50vmax;
+  pointer-events: none;
+  z-index: 0;
+  transform-origin: center center;
+}
+
+ion-app::before {
+  background-image:
+    radial-gradient(circle, rgba(229, 177, 58, 0.32) 1px, transparent 1px),
+    radial-gradient(circle, rgba(229, 177, 58, 0.16) 1px, transparent 1px);
+  background-size: 60px 60px, 110px 110px;
+  background-position: center center, center center;
+  opacity: 0.16;
+  animation: liftrovet-poly-dots 85s linear infinite;
+  mask-image: radial-gradient(ellipse at center, black 40%, transparent 98%);
+  -webkit-mask-image: radial-gradient(ellipse at center, black 40%, transparent 98%);
+}
+
+ion-app::after {
+  background-image:
+    linear-gradient(120deg, transparent 0%, rgba(229, 177, 58, 0.14) 40%, transparent 100%),
+    linear-gradient(60deg, transparent 0%, rgba(229, 177, 58, 0.1) 60%, transparent 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-70 -100 1200 800'%3E%3Cg stroke='%23E5B13A' stroke-width='0.8' fill='none' opacity='0.55'%3E%3Cline x1='100' y1='80' x2='220' y2='60'/%3E%3Cline x1='220' y1='60' x2='340' y2='110'/%3E%3Cline x1='340' y1='110' x2='460' y2='80'/%3E%3Cline x1='460' y1='80' x2='580' y2='130'/%3E%3Cline x1='580' y1='130' x2='700' y2='90'/%3E%3Cline x1='700' y1='90' x2='820' y2='140'/%3E%3Cline x1='820' y1='140' x2='940' y2='110'/%3E%3Cline x1='100' y1='80' x2='80' y2='200'/%3E%3Cline x1='80' y1='200' x2='180' y2='260'/%3E%3Cline x1='180' y1='260' x2='320' y2='230'/%3E%3Cline x1='320' y1='230' x2='440' y2='270'/%3E%3Cline x1='440' y1='270' x2='580' y2='240'/%3E%3Cline x1='580' y1='240' x2='720' y2='280'/%3E%3Cline x1='720' y1='280' x2='860' y2='250'/%3E%3Cline x1='860' y1='250' x2='980' y2='290'/%3E%3Cline x1='220' y1='60' x2='180' y2='260'/%3E%3Cline x1='340' y1='110' x2='320' y2='230'/%3E%3Cline x1='460' y1='80' x2='440' y2='270'/%3E%3Cline x1='580' y1='130' x2='580' y2='240'/%3E%3Cline x1='700' y1='90' x2='720' y2='280'/%3E%3Cline x1='820' y1='140' x2='860' y2='250'/%3E%3Cline x1='180' y1='260' x2='200' y2='380'/%3E%3Cline x1='200' y1='380' x2='340' y2='350'/%3E%3Cline x1='340' y1='350' x2='480' y2='390'/%3E%3Cline x1='480' y1='390' x2='620' y2='360'/%3E%3Cline x1='620' y1='360' x2='760' y2='400'/%3E%3Cline x1='760' y1='400' x2='900' y2='370'/%3E%3Cline x1='320' y1='230' x2='340' y2='350'/%3E%3Cline x1='440' y1='270' x2='480' y2='390'/%3E%3Cline x1='580' y1='240' x2='620' y2='360'/%3E%3Cline x1='720' y1='280' x2='760' y2='400'/%3E%3Cline x1='860' y1='250' x2='900' y2='370'/%3E%3Cline x1='200' y1='380' x2='180' y2='520'/%3E%3Cline x1='180' y1='520' x2='320' y2='490'/%3E%3Cline x1='320' y1='490' x2='460' y2='530'/%3E%3Cline x1='460' y1='530' x2='600' y2='500'/%3E%3Cline x1='600' y1='500' x2='740' y2='540'/%3E%3Cline x1='740' y1='540' x2='880' y2='510'/%3E%3Cline x1='340' y1='350' x2='320' y2='490'/%3E%3Cline x1='480' y1='390' x2='460' y2='530'/%3E%3Cline x1='620' y1='360' x2='600' y2='500'/%3E%3Cline x1='760' y1='400' x2='740' y2='540'/%3E%3C/g%3E%3Cg fill='%23E5B13A'%3E%3Ccircle cx='100' cy='80' r='2'/%3E%3Ccircle cx='220' cy='60' r='2.2'/%3E%3Ccircle cx='340' cy='110' r='2'/%3E%3Ccircle cx='460' cy='80' r='2.2'/%3E%3Ccircle cx='580' cy='130' r='2'/%3E%3Ccircle cx='700' cy='90' r='2.2'/%3E%3Ccircle cx='820' cy='140' r='2'/%3E%3Ccircle cx='940' cy='110' r='2.2'/%3E%3Ccircle cx='80' cy='200' r='1.8'/%3E%3Ccircle cx='180' cy='260' r='2'/%3E%3Ccircle cx='320' cy='230' r='1.8'/%3E%3Ccircle cx='440' cy='270' r='2'/%3E%3Ccircle cx='580' cy='240' r='1.8'/%3E%3Ccircle cx='720' cy='280' r='2'/%3E%3Ccircle cx='860' cy='250' r='1.8'/%3E%3Ccircle cx='980' cy='290' r='2'/%3E%3Ccircle cx='200' cy='380' r='2'/%3E%3Ccircle cx='340' cy='350' r='1.8'/%3E%3Ccircle cx='480' cy='390' r='2'/%3E%3Ccircle cx='620' cy='360' r='1.8'/%3E%3Ccircle cx='760' cy='400' r='2'/%3E%3Ccircle cx='900' cy='370' r='1.8'/%3E%3Ccircle cx='180' cy='520' r='2'/%3E%3Ccircle cx='320' cy='490' r='1.8'/%3E%3Ccircle cx='460' cy='530' r='2'/%3E%3Ccircle cx='600' cy='500' r='1.8'/%3E%3Ccircle cx='740' cy='540' r='2'/%3E%3Ccircle cx='880' cy='510' r='1.8'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 200% 200%, 200% 200%, 220vmax 220vmax;
+  background-position: center center, center center, center center;
+  background-repeat: no-repeat, no-repeat, no-repeat;
+  opacity: 0.2;
+  transform-origin: center center;
+  animation: liftrovet-poly-lines 90s ease-in-out infinite, liftrovet-poly-drift 110s linear infinite;
+  mask-image: radial-gradient(ellipse at center, black 45%, transparent 98%);
+  -webkit-mask-image: radial-gradient(ellipse at center, black 45%, transparent 98%);
+}
+
+ion-content {
+  --background: transparent !important;
+  background: transparent !important;
+}
+
+ion-content::part(background) {
+  background: transparent !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ion-app::before,
+  ion-app::after {
+    animation: none;
+  }
+}
+
+/* ── Site footer: bottom of viewport when short; after content when long ── */
+
+html,
+body,
+ion-app {
+  height: 100%;
+}
+
+ion-router-outlet > *:has(> app-header) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  height: 100%;
+}
+
+ion-router-outlet > *:has(> app-header) > ion-content {
+  flex: 1 1 auto;
+}
+
+ion-content ion-router-outlet {
+  display: block;
+  min-height: 100%;
+  height: 100%;
+}
+
+ion-content ion-router-outlet > * {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  height: 100%;
+}
+
+ion-content ion-router-outlet > * > ion-content {
+  flex: 1 1 auto;
+}
+
+.page-footer-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.page-footer-shell__body {
+  flex: 1 0 auto;
+}
+
+/* Custom alert styling */
+ion-alert.custom-alert {
+  --background: #1E1E2E;
+  --backdrop-opacity: 0.8;
+  --ion-color-dark: #1E1E2E;
+}
+
+ion-alert.custom-alert .alert-wrapper {
+  background: #1E1E2E !important;
+  border-radius: 1.5rem;
+  border: 0.125rem solid rgba(229, 177, 58, 0.5);
+  box-shadow:
+    0 0.5rem 1.5rem rgba(0, 0, 0, 0.7),
+    0 0 1.5rem rgba(229, 177, 58, 0.3);
+  max-width: 28rem;
+}
+
+ion-alert.custom-alert .alert-header {
+  padding: 1.5rem 1.5rem 0.5rem;
+}
+
+ion-alert.custom-alert .alert-title {
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: #E5B13A !important;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+ion-alert.custom-alert .alert-message {
+  color: #e8e8ed !important;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  padding: 0.5rem 1.5rem 1.5rem;
+}
+
+ion-alert.custom-alert .alert-button-group {
+  padding: 0 1.5rem 1.5rem;
+}
+
+ion-alert.custom-alert .alert-button {
+  color: #E5B13A !important;
+  background: rgba(229, 177, 58, 0.15);
+  border: 0.0625rem solid rgba(229, 177, 58, 0.4);
+  border-radius: 0.75rem;
+  font-weight: 600;
+  font-size: 0.875rem;
+  margin: 0 0.25rem;
+  height: 2.75rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+ion-alert.custom-alert .alert-button:hover {
+  background: rgba(229, 177, 58, 0.25);
+  border-color: rgba(229, 177, 58, 0.6);
+  transform: translateY(-1px);
+  box-shadow: 0 0.25rem 0.5rem rgba(229, 177, 58, 0.2);
+}
+
+ion-alert.custom-alert .alert-button.ion-activated {
+  background: rgba(229, 177, 58, 0.3);
+  border-color: rgba(229, 177, 58, 0.6);
+}
+
+ion-alert.custom-alert ion-backdrop {
+  cursor: default !important;
 }

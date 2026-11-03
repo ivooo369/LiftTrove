@@ -1,215 +1,241 @@
 <app-header></app-header>
 
 <ion-content>
-  <div class="auth-center">
-    <div class="auth-card">
-      <div class="logo-mark">
-        <div class="logo-navy">LIFT</div>
-        <div class="logo-gold">TROVE</div>
-      </div>
-
-      <div class="verify-panel inbox-panel" *ngIf="verifyNotice">
-        <ion-icon name="mail-unread-outline" class="verify-icon"></ion-icon>
-        <h1>Check your inbox</h1>
-        <p class="verify-text">
-          We sent a confirmation link to <strong>{{ verifyNotice }}</strong>.
-          Click it - you'll be signed in automatically.
-        </p>
-      </div>
-
-      <div class="verify-panel account-inline" *ngIf="accountExists">
-        <ion-icon name="alert-circle-outline" class="verify-icon"></ion-icon>
-        <h1>Account already exists</h1>
-        <p class="verify-text">
-          An account with <strong>{{ email }}</strong> already exists. You may
-          have registered with it before, or signed in with Google.
-        </p>
-        <button type="button" class="panel-back" [disabled]="busy !== null" (click)="backToForm()">
-          Use a different email
-        </button>
-      </div>
-
-      <ng-container *ngIf="!verifyNotice && !accountExists">
-        <h1>Create your account</h1>
-        <p class="subtitle">Join the community and share your programs</p>
-
-        <div class="avatar-wrap">
-          <img
-            *ngIf="avatarPreview"
-            [src]="avatarPreview"
-            class="avatar"
-            alt="Profile picture preview"
-          />
-          <div *ngIf="!avatarPreview" class="avatar avatar-fallback">
-            <ion-icon name="person-outline"></ion-icon>
+  <div class="page-footer-shell">
+    <div class="page-footer-shell__body">
+      <div class="auth-center">
+        <div class="auth-card">
+          <div class="logo-mark">
+            <div class="logo-navy">LIFT</div>
+            <div class="logo-gold">TROVE</div>
           </div>
-        </div>
 
-        <div class="avatar-actions">
-          <button type="button" class="avatar-btn" (click)="fileInput.click()">
-            <ion-icon name="camera-outline"></ion-icon>
-            <span>{{ avatarPreview ? 'Change Photo' : 'Add Photo' }}</span>
-          </button>
-          <button
-            type="button"
-            class="avatar-btn avatar-btn-remove"
-            *ngIf="avatarPreview"
-            (click)="clearAvatar()"
-          >
-            <ion-icon name="trash-outline"></ion-icon>
-            <span>Remove</span>
-          </button>
-        </div>
-        <input
-          #fileInput
-          class="avatar-file-input"
-          type="file"
-          accept="image/*"
-          (change)="onFileSelected($event)"
-        />
-
-        <div class="field-row">
-          <div class="field-col">
-            <div class="field-label">First name</div>
-            <div class="field">
-              <ion-icon name="person-outline"></ion-icon>
-              <ion-input
-                autocomplete="given-name"
-                [(ngModel)]="firstName"
-                placeholder="First name"
-              ></ion-input>
+          @if (verifyNotice) {
+            <div class="verify-panel inbox-panel">
+              <ion-icon name="mail-unread-outline" class="verify-icon"></ion-icon>
+              <h1>Check your inbox</h1>
+              <p class="verify-text">
+                We sent a confirmation link to <strong>{{ verifyNotice }}</strong>.
+                Click it - you'll be signed in automatically.
+              </p>
             </div>
-          </div>
+          }
 
-          <div class="field-col">
-            <div class="field-label">Last name</div>
-            <div class="field">
-              <ion-icon name="person-outline"></ion-icon>
-              <ion-input
-                autocomplete="family-name"
-                [(ngModel)]="lastName"
-                placeholder="Last name"
-              ></ion-input>
-            </div>
-          </div>
-        </div>
-
-        <div class="field-label">Email</div>
-        <div class="field">
-          <ion-icon name="mail-outline"></ion-icon>
-          <ion-input
-            type="email"
-            autocomplete="email"
-            [(ngModel)]="email"
-            placeholder="you@example.com"
-          ></ion-input>
-        </div>
-
-        <div class="field-row">
-          <div class="field-col">
-            <div class="field-label">Password</div>
-            <div class="field has-eye">
-              <ion-icon name="lock-closed-outline"></ion-icon>
-              <ion-input [type]="showPassword ? 'text' : 'password'" autocomplete="new-password" clearOnEdit="false"
-                [(ngModel)]="password" placeholder="At least 8 characters"></ion-input>
-              <button type="button" class="eye-btn" (click)="showPassword = !showPassword"
-                aria-label="Toggle password visibility">
-                <ion-icon [name]="showPassword ? 'eye-outline' : 'eye-off-outline'"></ion-icon>
+          @if (accountExists) {
+            <div class="verify-panel account-inline">
+              <ion-icon name="alert-circle-outline" class="verify-icon"></ion-icon>
+              <h1>Account already exists</h1>
+              <p class="verify-text">
+                An account with <strong>{{ email }}</strong> already exists. You may
+                have registered with it before, or signed in with Google.
+              </p>
+              <button type="button" class="panel-back" [disabled]="busy !== null" (click)="backToForm()">
+                Use a different email
               </button>
             </div>
-          </div>
+          }
 
-          <div class="field-col">
-            <div class="field-label">Confirm</div>
-            <div class="field has-eye">
-              <ion-icon name="shield-checkmark-outline"></ion-icon>
-              <ion-input [type]="showConfirmPassword ? 'text' : 'password'" autocomplete="new-password"
-                clearOnEdit="false" [(ngModel)]="confirmPassword" placeholder="Confirm password"></ion-input>
-              <button type="button" class="eye-btn" (click)="showConfirmPassword = !showConfirmPassword"
-                aria-label="Toggle password visibility">
-                <ion-icon [name]="showConfirmPassword ? 'eye-outline' : 'eye-off-outline'"></ion-icon>
-              </button>
+          @if (!verifyNotice && !accountExists) {
+            <h1>Create your account</h1>
+            <p class="subtitle">Join the community and share your programs</p>
+            <div class="avatar-wrap">
+              @if (avatarPreview) {
+                <img [src]="avatarPreview" class="avatar" alt="Profile picture preview" />
+              }
+              @if (!avatarPreview) {
+                <div class="avatar avatar-fallback">
+                  <ion-icon name="person-outline"></ion-icon>
+                </div>
+              }
             </div>
-          </div>
-        </div>
-
-        <div class="field-row">
-          <div class="field-col">
-            <div class="field-label">Units</div>
-            <div class="field field-dropdown">
-              <ion-icon name="scale-outline"></ion-icon>
-              <button type="button" class="dropdown-trigger" [class.active]="activeDropdown === 'units'"
-                (click)="toggleDropdown('units')" aria-haspopup="listbox"
-                [attr.aria-expanded]="activeDropdown === 'units'">
-                <span class="dropdown-selected">{{ units }}</span>
-                <ion-icon class="dropdown-caret" name="chevron-down"></ion-icon>
+            <div class="avatar-actions">
+              <button type="button" class="avatar-btn" (click)="fileInput.click()">
+                <ion-icon name="camera-outline"></ion-icon>
+                <span>{{ avatarPreview ? 'Change Photo' : 'Add Photo' }}</span>
               </button>
-              <div class="dd-menu" *ngIf="activeDropdown === 'units'">
-                <div class="dd-option" *ngFor="let opt of unitOptions" (click)="selectUnits(opt.value)"
-                  [class.checked]="units === opt.value">
-                  <ion-checkbox [checked]="units === opt.value"></ion-checkbox>
-                  <span class="dd-option-label">{{ opt.label }}</span>
+              @if (avatarPreview) {
+                <button type="button" class="avatar-btn avatar-btn-remove" (click)="clearAvatar()">
+                  <ion-icon name="trash-outline"></ion-icon>
+                  <span>Remove</span>
+                </button>
+              }
+            </div>
+            <input #fileInput class="avatar-file-input" type="file" accept="image/*"
+              (change)="onFileSelected($event)" />
+              <div class="field-row">
+                <div class="field-col">
+                  <div class="field-label">First name</div>
+                  <div class="field">
+                    <ion-icon name="person-outline"></ion-icon>
+                    <ion-input autocomplete="given-name" [(ngModel)]="firstName" placeholder="First name"></ion-input>
+                  </div>
+                </div>
+                <div class="field-col">
+                  <div class="field-label">Last name</div>
+                  <div class="field">
+                    <ion-icon name="person-outline"></ion-icon>
+                    <ion-input autocomplete="family-name" [(ngModel)]="lastName" placeholder="Last name"></ion-input>
+                  </div>
                 </div>
               </div>
-            </div>
-          </div>
-
-          <div class="field-col">
-            <div class="field-label">Gender <span class="optional-tag">optional</span></div>
-            <div class="field field-dropdown">
-              <ion-icon name="person-outline"></ion-icon>
-              <button type="button" class="dropdown-trigger" [class.active]="activeDropdown === 'gender'"
-                (click)="toggleDropdown('gender')" aria-haspopup="listbox"
-                [attr.aria-expanded]="activeDropdown === 'gender'">
-                <span class="dropdown-selected" [class.placeholder]="!gender">{{ genderLabel }}</span>
-                <ion-icon class="dropdown-caret" name="chevron-down"></ion-icon>
-              </button>
-              <div class="dd-menu" *ngIf="activeDropdown === 'gender'">
-                <div class="dd-option" *ngFor="let opt of genderOptions" (click)="selectGender(opt.value)"
-                  [class.checked]="gender === opt.value">
-                  <ion-checkbox [checked]="gender === opt.value"></ion-checkbox>
-                  <span class="dd-option-label">{{ opt.label }}</span>
+              <div class="field-label">Email</div>
+              <div class="field">
+                <ion-icon name="mail-outline"></ion-icon>
+                <ion-input type="email" autocomplete="email" [(ngModel)]="email"
+                placeholder="you@example.com"></ion-input>
+              </div>
+              <div class="field-row">
+                <div class="field-col">
+                  <div class="field-label">Password</div>
+                  <div class="field has-eye">
+                    <ion-icon name="lock-closed-outline"></ion-icon>
+                    <ion-input [type]="showPassword ? 'text' : 'password'" autocomplete="new-password" clearOnEdit="false"
+                    [(ngModel)]="password" placeholder="At least 8 characters"></ion-input>
+                    <button type="button" class="eye-btn" (click)="showPassword = !showPassword"
+                      aria-label="Toggle password visibility">
+                      <ion-icon [name]="showPassword ? 'eye-outline' : 'eye-off-outline'"></ion-icon>
+                    </button>
+                  </div>
+                </div>
+                <div class="field-col">
+                  <div class="field-label">Confirm</div>
+                  <div class="field has-eye">
+                    <ion-icon name="shield-checkmark-outline"></ion-icon>
+                    <ion-input [type]="showConfirmPassword ? 'text' : 'password'" autocomplete="new-password"
+                    clearOnEdit="false" [(ngModel)]="confirmPassword" placeholder="Confirm password"></ion-input>
+                    <button type="button" class="eye-btn" (click)="showConfirmPassword = !showConfirmPassword"
+                      aria-label="Toggle password visibility">
+                      <ion-icon [name]="showConfirmPassword ? 'eye-outline' : 'eye-off-outline'"></ion-icon>
+                    </button>
+                  </div>
                 </div>
               </div>
+              <div class="field-row">
+                <div class="field-col">
+                  <div class="field-label">Units</div>
+                  <div class="field field-dropdown">
+                    <ion-icon name="scale-outline"></ion-icon>
+                    <button type="button" class="dropdown-trigger" [class.active]="activeDropdown === 'units'"
+                      (click)="toggleDropdown('units')" aria-haspopup="listbox"
+                      [attr.aria-expanded]="activeDropdown === 'units'">
+                      <span class="dropdown-selected">{{ units }}</span>
+                      <ion-icon class="dropdown-caret" name="chevron-down"></ion-icon>
+                    </button>
+                    @if (activeDropdown === 'units') {
+                      <div class="dd-menu">
+                        @for (opt of unitOptions; track opt) {
+                          <div class="dd-option" (click)="selectUnits(opt.value)"
+                            [class.checked]="units === opt.value">
+                            <ion-checkbox [checked]="units === opt.value"></ion-checkbox>
+                            <span class="dd-option-label">{{ opt.label }}</span>
+                          </div>
+                        }
+                      </div>
+                    }
+                  </div>
+                </div>
+                <div class="field-col">
+                  <div class="field-label">Gender <span class="optional-tag">optional</span></div>
+                  <div class="field field-dropdown">
+                    <ion-icon name="person-outline"></ion-icon>
+                    <button type="button" class="dropdown-trigger" [class.active]="activeDropdown === 'gender'"
+                      (click)="toggleDropdown('gender')" aria-haspopup="listbox"
+                      [attr.aria-expanded]="activeDropdown === 'gender'">
+                      <span class="dropdown-selected" [class.placeholder]="!gender">{{ genderLabel }}</span>
+                      <ion-icon class="dropdown-caret" name="chevron-down"></ion-icon>
+                    </button>
+                    @if (activeDropdown === 'gender') {
+                      <div class="dd-menu">
+                        @for (opt of genderOptions; track opt) {
+                          <div class="dd-option" (click)="selectGender(opt.value)"
+                            [class.checked]="gender === opt.value">
+                            <ion-checkbox [checked]="gender === opt.value"></ion-checkbox>
+                            <span class="dd-option-label">{{ opt.label }}</span>
+                          </div>
+                        }
+                      </div>
+                    }
+                  </div>
+                </div>
+              </div>
+              <!-- Equipment Selection -->
+              <section class="equipment-section">
+                <div class="field-label">Equipment <span class="optional-tag">optional</span></div>
+                <p class="equipment-hint">Select what you have access to. This helps us generate better programs.</p>
+                @for (cat of equipmentCategories; track cat) {
+                  <div class="equip-category" [class.primary]="cat.primary">
+                    <button type="button" class="equip-header" (click)="toggleCategory(cat.label)"
+                      [attr.aria-expanded]="isCategoryExpanded(cat.label)">
+                      <span class="equip-title">{{ cat.label }}</span>
+                      <ion-icon [name]="isCategoryExpanded(cat.label) ? 'chevron-up-outline' : 'chevron-down-outline'"
+                      class="category-toggle-icon"></ion-icon>
+                    </button>
+                    @if (isCategoryExpanded(cat.label)) {
+                      <div class="equip-grid" [class.expanded]="isCategoryExpanded(cat.label)"
+                        >
+                        @for (item of cat.items; track item) {
+                          <button type="button" class="equip-item"
+                            [class.active]="isEquipmentSelected(item)" [class.always]="item === 'bodyweight'"
+                            (click)="onEquipmentToggle(item)" [attr.aria-pressed]="isEquipmentSelected(item)"
+                            [disabled]="item === 'bodyweight'">
+                            <span class="equip-check" [class.checked]="isEquipmentSelected(item)" aria-hidden="true">
+                              @if (isEquipmentSelected(item)) {
+                                <ion-icon name="checkmark"></ion-icon>
+                              }
+                            </span>
+                            <span class="equip-name">{{ formatEquipmentName(item) }}</span>
+                          </button>
+                        }
+                      </div>
+                    }
+                  </div>
+                }
+              </section>
+              <ion-button expand="block" class="submit-btn" [disabled]="busy !== null" (click)="signUp()">
+                @if (busy === 'signup') {
+                  <ion-spinner name="crescent"></ion-spinner>
+                }
+                @if (busy !== 'signup') {
+                  <span>Sign Up</span>
+                }
+              </ion-button>
+            }
+
+            <div class="divider">
+              <span></span>
+              <span class="divider-text">or</span>
+              <span></span>
             </div>
-          </div>
-        </div>
 
-        <ion-button expand="block" class="submit-btn" [disabled]="busy !== null" (click)="signUp()">
-          <ion-spinner name="crescent" *ngIf="busy === 'signup'"></ion-spinner>
-          <span *ngIf="busy !== 'signup'">Sign Up</span>
-        </ion-button>
-      </ng-container>
+            <button type="button" class="google-btn" [disabled]="busy !== null" (click)="signInWithGoogle()">
+              <svg class="google-icon" viewBox="0 0 48 48" aria-hidden="true">
+                <path fill="#EA4335"
+                  d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+                  <path fill="#4285F4"
+                    d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+                    <path fill="#FBBC05"
+                      d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+                      <path fill="#34A853"
+                        d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+                      </svg>
+                      @if (busy === 'google') {
+                        <span>
+                          <ion-spinner name="crescent" class="google-spinner"></ion-spinner>
+                        </span>
+                      }
+                      @if (busy !== 'google') {
+                        <span>Continue with Google</span>
+                      }
+                    </button>
 
-      <div class="divider">
-        <span></span>
-        <span class="divider-text">or</span>
-        <span></span>
-      </div>
+                    <p class="footer-link">
+                      Already have an account?
+                      <a routerLink="/auth/sign-in">Sign In</a>
+                    </p>
+                  </div>
+                </div>
+              </div>
 
-      <button type="button" class="google-btn" [disabled]="busy !== null" (click)="signInWithGoogle()">
-        <svg class="google-icon" viewBox="0 0 48 48" aria-hidden="true">
-          <path fill="#EA4335"
-            d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-          <path fill="#4285F4"
-            d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
-          <path fill="#FBBC05"
-            d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
-          <path fill="#34A853"
-            d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
-        </svg>
-        <span *ngIf="busy === 'google'">
-          <ion-spinner name="crescent" class="google-spinner"></ion-spinner>
-        </span>
-        <span *ngIf="busy !== 'google'">Continue with Google</span>
-      </button>
-
-      <p class="footer-link">
-        Already have an account?
-        <a routerLink="/auth/sign-in">Sign In</a>
-      </p>
-    </div>
-  </div>
-</ion-content>
-
-<app-footer></app-footer>
+              <app-footer></app-footer>
+            </div>
+          </ion-content>

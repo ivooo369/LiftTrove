@@ -29,7 +29,7 @@ export class ResetPasswordPage implements OnInit, OnDestroy {
 
   ngOnInit() {
     // Token-hash recovery links (custom template) carry no PKCE session in the
-    // URL - verify the link immediately so it works from any browser. The SDK
+    // URL - verify the link immediately. The SDK
     // fires PASSWORD_RECOVERY on success, handled below via receiveRecovery().
     Promise.resolve(this.tryTokenHash()).then(() => {
       // The recovery session may have been detected during app boot (before

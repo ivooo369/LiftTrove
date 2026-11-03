@@ -1,0 +1,264 @@
+<app-header></app-header>
+
+<ion-content class="detail-page">
+  <div class="page-footer-shell">
+    <div class="page-footer-shell__body">
+      @if (!loading()) {
+        <div class="detail-container">
+          @if (error()) {
+            <div class="state-block">
+              <ion-icon name="cloud-offline-outline" size="large" color="danger"></ion-icon>
+              <p class="ion-text-medium">{{ error() }}</p>
+              <ion-button fill="outline" color="tertiary" (click)="back()">Go back</ion-button>
+            </div>
+          } @else if (program(); as program) {
+            <div class="detail-notebook">
+                    <div class="diary-spine" aria-hidden="true">
+                <div class="spiral-coil"><span class="punch-hole"></span><span class="wire-ring"></span></div>
+                <div class="spiral-coil"><span class="punch-hole"></span><span class="wire-ring"></span></div>
+                <div class="spiral-coil"><span class="punch-hole"></span><span class="wire-ring"></span></div>
+                <div class="spiral-coil"><span class="punch-hole"></span><span class="wire-ring"></span></div>
+                <div class="spiral-coil"><span class="punch-hole"></span><span class="wire-ring"></span></div>
+                <div class="spiral-coil"><span class="punch-hole"></span><span class="wire-ring"></span></div>
+                <div class="spiral-coil"><span class="punch-hole"></span><span class="wire-ring"></span></div>
+                <div class="spiral-coil"><span class="punch-hole"></span><span class="wire-ring"></span></div>
+              </div>
+
+                    <div class="diary-paper">
+                      <div class="diary-header">
+                  <div class="header-left">
+                    <button class="back-diary-btn" (click)="back()" aria-label="Go back" title="Go back">
+                      <ion-icon name="arrow-back-outline"></ion-icon>
+                    </button>
+                    <div class="diary-index-tab level-{{ program.difficulty }}">
+                      <span class="tab-bullet"></span>
+                      <span>{{ difficultyLabel(program.difficulty) }}</span>
+                    </div>
+                    <span class="diary-stamp-label">WORKOUT DIARY</span>
+                  </div>
+
+                  <div class="header-actions">
+                    <button class="action-btn" [class.bookmarked]="isBookmarked()" (click)="toggleBookmark()"
+                      [disabled]="!isSignedIn" [attr.aria-label]="isBookmarked() ? 'Remove bookmark' : 'Bookmark program'"
+                      [title]="isBookmarked() ? 'Remove bookmark' : 'Bookmark program'">
+                      <ion-icon [name]="isBookmarked() ? 'bookmark' : 'bookmark-outline'"></ion-icon>
+                    </button>
+                    <button class="action-btn" (click)="moreActions()" aria-label="More options" title="More options">
+                      <ion-icon name="ellipsis-vertical-outline"></ion-icon>
+                    </button>
+                  </div>
+                </div>
+
+                      <h1 class="program-name">{{ program.title }}</h1>
+
+                      <div class="diary-notes-box">
+                  <span class="notes-label">TRAINING NOTES & OBJECTIVES</span>
+                  <!-- Program notes and overview -->
+          @if (program.description) {
+                    <p class="notes-content">{{ program.description }}</p>
+                  } @else {
+                    <p class="notes-content placeholder">No notes provided for this program.</p>
+                  }
+                </div>
+
+                      @if ((program.goal_category || []).length > 0) {
+                  <div class="diary-tags">
+                    @for (goal of program.goal_category; track goal) {
+                      <span class="diary-tag">{{ goalLabel(goal) }}</span>
+                    }
+                  </div>
+                }
+
+                      <div class="diary-log-grid">
+                  <div class="diary-log-cell">
+                    <span class="log-cell-label">Schedule</span>
+                    <span class="log-cell-val">
+                      <ion-icon name="calendar-outline"></ion-icon>
+                      <span>{{ program.days.length }} days</span>
+                    </span>
+                  </div>
+                  <div class="diary-log-cell">
+                    <span class="log-cell-label">Total Volume</span>
+                    <span class="log-cell-val">
+                      <ion-icon name="barbell-outline"></ion-icon>
+                      <span>{{ totalExercises() }} exercises</span>
+                    </span>
+                  </div>
+                  <div class="diary-log-cell">
+                    <span class="log-cell-label">Est. Session</span>
+                    <span class="log-cell-val">
+                      <ion-icon name="time-outline"></ion-icon>
+                      <span>~{{ dayDuration(program.days[0]?.exercises || []) || 45 }} min</span>
+                    </span>
+                  </div>
+                  @if (program.clone_count > 0) {
+                    <div class="diary-log-cell">
+                      <span class="log-cell-label">Clones</span>
+                      <span class="log-cell-val">
+                        <ion-icon name="copy-outline"></ion-icon>
+                        <span>{{ program.clone_count }}</span>
+                      </span>
+                    </div>
+                  }
+                </div>
+
+                      <div class="author-sign-row">
+                  <div class="author-sign">
+                    <div class="author-avatar">
+                      <img [src]="getAuthorAvatar()" [alt]="program.author_name || 'Athlete'">
+                    </div>
+                    <div class="author-meta">
+                      <span class="author-prefix">LOGGED BY</span>
+                      <span class="author-name">{{ program.author_name || 'Community Athlete' }}</span>
+                    </div>
+                  </div>
+
+                  <div class="log-date-wrapper">
+                    <ion-icon name="calendar-clear-outline"></ion-icon>
+                    <span class="log-date">{{ program.created_at | date: 'MMM d, yyyy' }}</span>
+                  </div>
+                </div>
+
+                        <div class="days-section">
+                  <h2 class="days-title">
+                    <ion-icon name="journal-outline"></ion-icon>
+                    <span>Workout Plan</span>
+                  </h2>
+                  @if (totalDuration() > 0) {
+                    <p class="days-subtitle">
+                      Estimated total program duration: ~{{ totalDuration() }} minutes
+                    </p>
+                  }
+
+                  @for (day of program.days; track trackByDay(i, day); let i = $index) {
+                    <div class="day-block">
+                      <div class="day-header">
+                        <h3 class="day-name">
+                          <span class="day-number-badge">{{ i + 1 }}</span>
+                          <span>{{ day.day_name || ('Day ' + (i + 1)) }}</span>
+                        </h3>
+                        <div class="day-meta">
+                          <span class="day-exercise-count">
+                            <ion-icon name="barbell-outline"></ion-icon>
+                            {{ day.exercises.length }} {{ day.exercises.length === 1 ? 'exercise' : 'exercises' }}
+                          </span>
+                          @if (day.exercises.length > 0) {
+                            <span class="day-duration">
+                              <ion-icon name="time-outline"></ion-icon>
+                              ~{{ dayDuration(day.exercises) }} min
+                            </span>
+                          }
+                        </div>
+                      </div>
+
+                      @if (day.exercises.length > 0) {
+                        <div class="day-exercises">
+                          @for (exLink of day.exercises; track trackByExercise(j, exLink); let j = $index) {
+                            <div
+                              class="exercise-in-day"
+                              [appHoverAnim]="exLink.exercise?.images || []"
+                              (click)="openExerciseModal(exLink.exercise, $event)"
+                            >
+                              <div class="ex-left-col">
+                                <span class="ex-order">{{ j + 1 }}</span>
+
+                                <div class="ex-thumb" [class.has-hover]="(exLink.exercise?.images?.length || 0) > 1">
+                                  @if (exLink.exercise; as ex) {
+                                    @if (ex.images && ex.images.length > 0) {
+                                      <img
+                                        class="frame frame-0"
+                                        [src]="ex.images[0] || ex.gif_url || ''"
+                                        loading="lazy"
+                                        decoding="async"
+                                        [alt]="ex.name"
+                                      />
+                                      @if (ex.images.length > 1) {
+                                        <img
+                                          class="frame frame-1"
+                                          [src]="ex.images[1]"
+                                          loading="lazy"
+                                          decoding="async"
+                                          alt=""
+                                          aria-hidden="true"
+                                        />
+                                      }
+                                    } @else if (ex.gif_url) {
+                                      <img
+                                        class="frame frame-0"
+                                        [src]="ex.gif_url"
+                                        loading="lazy"
+                                        decoding="async"
+                                        [alt]="ex.name"
+                                      />
+                                    } @else {
+                                      <div class="frame frame-placeholder">
+                                        <ion-icon name="barbell-outline"></ion-icon>
+                                      </div>
+                                    }
+                                  } @else {
+                                    <div class="frame frame-placeholder">
+                                      <ion-icon name="barbell-outline"></ion-icon>
+                                    </div>
+                                  }
+                                </div>
+
+                                <div class="ex-details">
+                                  <span class="ex-name">{{ exLink.exercise?.name || 'Unknown exercise' }}</span>
+                                  @if (exLink.exercise && exLink.exercise.target_muscles && exLink.exercise.target_muscles.length > 0) {
+                                    <span class="ex-muscles">
+                                      {{ exLink.exercise.target_muscles.join(', ') }}
+                                    </span>
+                                  }
+                                </div>
+                              </div>
+
+                              <div class="ex-fields">
+                                <span class="ex-target-pill">
+                                  {{ exLink.sets }} sets × {{ exLink.reps || '8-12' }} reps
+                                </span>
+                                @if (exLink.rest_seconds > 0) {
+                                  <span class="ex-rest">
+                                    <ion-icon name="timer-outline"></ion-icon>
+                                    {{ exLink.rest_seconds }}s rest
+                                  </span>
+                                }
+                                @if (exLink.notes) {
+                                  <span class="ex-notes">
+                                    <ion-icon name="document-text-outline"></ion-icon>
+                                    {{ exLink.notes }}
+                                  </span>
+                                }
+                              </div>
+                            </div>
+                          }
+                        </div>
+                      } @else {
+                        <div class="empty-day">
+                          <ion-icon name="information-circle-outline"></ion-icon>
+                          <span>No exercises logged for this day.</span>
+                        </div>
+                      }
+                    </div>
+                  }
+                </div>
+              </div>
+            </div>
+          }
+        </div>
+      } @else {
+        <div class="state-block full-height">
+          <ion-spinner name="crescent" color="tertiary"></ion-spinner>
+          <p class="ion-text-medium">Loading program...</p>
+        </div>
+      }
+    </div>
+
+    <app-footer></app-footer>
+  </div>
+
+  <app-exercise-detail-modal
+    [isOpen]="exerciseDetailModalOpen()"
+    [exerciseId]="selectedExerciseId() || ''"
+    (onDismiss)="closeExerciseModal()"
+  ></app-exercise-detail-modal>
+</ion-content>

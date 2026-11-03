@@ -1,8 +1,8 @@
-// LiftTrove - equipment taxonomy mapping (from workoutshare-requirements.txt).
+// LiftTrove - maps exercise entries to equipment taxonomy tags.
 // Maps each free-exercise-db exercise to the detailed ~40-type taxonomy:
 //   - known equipment values (barbell, dumbbell, ...) map 1:1
 //   - "machine" and "other" exercises are mapped by name (explicit dicts)
-//   - body-only / null exercises get bodyweight, plus name-heuristic tags
+//   - body-only / null exercises get bodyweight, plus inferred tags
 //     (bench → flat-bench, dip → dip-station, pull-up/chin-up → pull-up-bar, ...)
 //   - niche strongman items (atlas-stone, tire, log, ...) are excluded → []
 
@@ -337,7 +337,7 @@ const EXTRAS = {
   'Cable Incline Pushdown': ['incline-bench'],
 };
 
-// full tag-set overrides for names the heuristics mis-tag (name → tags)
+// full tag-set overrides (name → tags)
 const OVERRIDES = {
   'Hanging Bar Good Morning': ['barbell'],
 };

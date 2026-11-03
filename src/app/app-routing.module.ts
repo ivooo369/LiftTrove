@@ -41,6 +41,14 @@ const routes: Routes = [
       ),
   },
   {
+    path: 'programs',
+    loadChildren: () =>
+      import('./pages/program-builder/program-builder.module').then(
+        (m) => m.ProgramBuilderPageModule
+      ),
+    data: { preload: true },
+  },
+  {
     path: 'tabs',
     loadChildren: () =>
       import('./pages/tabs/tabs.module').then((m) => m.TabsPageModule),
@@ -54,7 +62,10 @@ const routes: Routes = [
 
 @NgModule({
   imports: [
-    RouterModule.forRoot(routes, { preloadingStrategy: PreloadAllModules }),
+    RouterModule.forRoot(routes, {
+      preloadingStrategy: PreloadAllModules,
+      onSameUrlNavigation: 'reload',
+    }),
   ],
   exports: [RouterModule],
 })

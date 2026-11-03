@@ -1,7 +1,6 @@
 -- LiftTrove: extended filter options for the library page
 -- Recreates get_exercise_filters to also return force/level/mechanic/category
 -- and secondary muscles. Run once in the Supabase SQL editor.
--- Idempotent: safe to run multiple times.
 
 create or replace function public.get_exercise_filters()
 returns jsonb

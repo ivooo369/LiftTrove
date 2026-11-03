@@ -10,8 +10,8 @@
 </div>
 <div class="heatmap-readout" [class.active]="hovered()">
   @if (hovered(); as h) {
-  <span>{{ h.name }}</span>
+    <span>{{ h.name }}</span>
   } @else {
-  <span class="heatmap-readout-hint">Hover a muscle to see its name</span>
+    <span class="heatmap-readout-hint">Hover a muscle to see its name</span>
   }
 </div>
