@@ -1,6 +1,7 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { NavController } from '@ionic/angular';
 import { AuthService } from '../../services/auth.service';
+import { SupabaseService } from '../../services/supabase.service';
 import { ToastService } from '../../services/toast.service';
 @Component({
   selector: 'app-sign-up',
@@ -10,6 +11,7 @@ import { ToastService } from '../../services/toast.service';
 })
 export class SignUpPage implements OnInit, OnDestroy {
   email = '';
+  username = '';
   password = '';
   confirmPassword = '';
   firstName = '';
@@ -90,6 +92,7 @@ private onDocClick = (event: Event) => {
 
   constructor(
     private authService: AuthService,
+    private supabaseService: SupabaseService,
     private navCtrl: NavController,
     private toastService: ToastService
   ) {}
@@ -214,6 +217,39 @@ private onDocClick = (event: Event) => {
       return;
     }
 
+    const cleanUsername = this.username.trim().toLowerCase().replace(/^@/, '');
+    if (!cleanUsername) {
+      await this.toastService.error('Username is required.');
+      return;
+    }
+    if (cleanUsername.length < 3) {
+      await this.toastService.error('Username must be at least 3 characters.');
+      return;
+    }
+    if (cleanUsername.length > 30) {
+      await this.toastService.error('Username cannot exceed 30 characters.');
+      return;
+    }
+    if (!/^[a-zA-Z0-9_]+$/.test(cleanUsername)) {
+      await this.toastService.error('Username can only contain letters, numbers, and underscores.');
+      return;
+    }
+
+    try {
+      const { data: existingUser } = await this.supabaseService.supabase
+        .from('profiles')
+        .select('id')
+        .eq('username', cleanUsername)
+        .maybeSingle();
+
+      if (existingUser) {
+        await this.toastService.error(`Username @${cleanUsername} is already taken. Please choose another.`);
+        return;
+      }
+    } catch (err) {
+      console.warn('Could not check username uniqueness:', err);
+    }
+
     const fullName = `${first} ${last}`;
 
     this.busy = 'signup';
@@ -225,7 +261,8 @@ private onDocClick = (event: Event) => {
           fullName,
           this.units,
           this.gender,
-          this.equipment
+          this.equipment,
+          cleanUsername
         );
 
       // The email already owns an account (registered before or signed in via

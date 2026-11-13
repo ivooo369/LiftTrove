@@ -1,0 +1,669 @@
+import {
+  AfterViewInit,
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  ElementRef,
+  HostListener,
+  Input,
+  OnDestroy,
+  OnInit,
+  ViewChild,
+  computed,
+  signal,
+} from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { IonicModule, ModalController } from '@ionic/angular';
+import { Subject, Subscription } from 'rxjs';
+import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
+import { DbExercise } from '../../models/database.types';
+import { ExerciseService, ExerciseQuery } from '../../services/exercise.service';
+import {
+  InjuryArea,
+  InjuryRiskLevel,
+  evaluateExerciseForInjuries,
+  formatInjuryListLabel,
+  normalizeInjuryExclusions,
+} from '../../services/program-generator/selection/injury-rules';
+
+export interface ScoredExercise {
+  exercise: DbExercise;
+  score: number;
+  matchReason: string;
+  injuryRisk?: InjuryRiskLevel;
+}
+
+@Component({
+  selector: 'app-exercise-swap-modal',
+  templateUrl: './exercise-swap-modal.component.html',
+  styleUrls: ['./exercise-swap-modal.component.scss'],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  standalone: true,
+  imports: [CommonModule, FormsModule, IonicModule],
+})
+export class ExerciseSwapModalComponent implements OnInit, AfterViewInit, OnDestroy {
+  @Input({ required: true }) currentExercise!: DbExercise;
+  @Input() excludedMovements: string[] = [];
+
+  readonly loading = signal<boolean>(true);
+  readonly searching = signal<boolean>(false);
+  readonly error = signal<string | null>(null);
+  readonly allSubstitutes = signal<ScoredExercise[]>([]);
+  readonly activeInjuries = signal<InjuryArea[]>([]);
+  readonly hideInjuryExcluded = signal<boolean>(true);
+  readonly selectedEquipment = signal<string>('all');
+  readonly searchQuery = signal<string>('');
+  readonly selectedExercise = signal<DbExercise | null>(null);
+
+  readonly activeInjuryLabel = computed(() => formatInjuryListLabel(this.activeInjuries()));
+  readonly excludedCount = computed(() =>
+    this.allSubstitutes().filter(
+      (s) => s.exercise.id !== this.currentExercise.id && s.injuryRisk === 'excluded'
+    ).length
+  );
+  readonly visibleSubstitutes = computed(() => {
+    const list = this.allSubstitutes();
+    if (!this.activeInjuries().length || !this.hideInjuryExcluded()) {
+      return list;
+    }
+    return list.filter(
+      (item) => item.exercise.id === this.currentExercise.id || item.injuryRisk !== 'excluded'
+    );
+  });
+
+  private readonly searchSubject = new Subject<string>();
+  private searchSub?: Subscription;
+
+  readonly equipmentFilters = computed(() => {
+    const subs = this.visibleSubstitutes();
+    const counts = new Map<string, number>();
+    let totalAlternatives = 0;
+
+    for (const item of subs) {
+      if (item.exercise.id === this.currentExercise.id) continue;
+      totalAlternatives++;
+
+      const eqs = [
+        ...(item.exercise.equipments || []),
+        ...(item.exercise.equipment_tags || []),
+      ];
+      const uniqueForEx = new Set(
+        eqs.map((e) => e.toLowerCase().trim()).filter(Boolean)
+      );
+      for (const eq of uniqueForEx) {
+        counts.set(eq, (counts.get(eq) || 0) + 1);
+      }
+    }
+
+    const list: { label: string; value: string; count: number }[] = [
+      { label: 'All Equipment', value: 'all', count: totalAlternatives },
+    ];
+
+    const sortedKeys = Array.from(counts.keys()).sort((a, b) => {
+      const diff = (counts.get(b) || 0) - (counts.get(a) || 0);
+      return diff !== 0 ? diff : a.localeCompare(b);
+    });
+
+    for (const eq of sortedKeys) {
+      list.push({
+        label: this.formatEquipment(eq),
+        value: eq,
+        count: counts.get(eq) || 0,
+      });
+    }
+
+    return list;
+  });
+
+  readonly isCurrentSelected = computed(() => {
+    const sel = this.selectedExercise();
+    return !sel || sel.id === this.currentExercise.id;
+  });
+
+  readonly hasOverflow = signal<boolean>(false);
+  readonly canScrollLeft = signal<boolean>(false);
+  readonly canScrollRight = signal<boolean>(false);
+  readonly thumbLeft = signal<number>(0);
+  readonly thumbWidth = signal<number>(25);
+  readonly isDraggingThumb = signal<boolean>(false);
+
+  private filterStripEl?: HTMLElement;
+  private continuousScrollTimeout?: any;
+  private continuousScrollRaf?: number;
+  private isHoldingArrow = false;
+  @ViewChild('scrollTrack', { static: false }) scrollTrackRef?: ElementRef<HTMLElement>;
+
+  @ViewChild('filterStrip', { static: false })
+  set filterStripRef(ref: ElementRef<HTMLElement> | undefined) {
+    if (ref?.nativeElement) {
+      this.filterStripEl = ref.nativeElement;
+      this.filterStripEl.addEventListener(
+        'wheel',
+        (e: WheelEvent) => {
+          if (this.filterStripEl && this.filterStripEl.scrollWidth > this.filterStripEl.clientWidth) {
+            if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+              e.preventDefault();
+              this.filterStripEl.scrollLeft += e.deltaY;
+              this.updateScrollState();
+            }
+          }
+        },
+        { passive: false }
+      );
+      setTimeout(() => this.updateScrollState(), 80);
+    }
+  }
+
+  readonly filteredSubstitutes = computed(() => {
+    let list = this.visibleSubstitutes();
+    const eq = this.selectedEquipment().toLowerCase();
+    const query = this.searchQuery().trim().toLowerCase();
+
+    if (eq !== 'all') {
+      list = list.filter((item) => {
+        const eqs = [
+          ...(item.exercise.equipments || []),
+          ...(item.exercise.equipment_tags || []),
+        ].map((e) => e.toLowerCase().trim());
+
+        return eqs.some((e) => {
+          if (e === eq) return true;
+          const normE = e.replace(/[-_]/g, ' ').replace(/s$/, '');
+          const normEq = eq.replace(/[-_]/g, ' ').replace(/s$/, '');
+          return normE === normEq || normE.includes(normEq) || normEq.includes(normE);
+        });
+      });
+    }
+
+    if (query) {
+      list = list.filter((item) =>
+        item.exercise.name.toLowerCase().includes(query)
+      );
+    }
+
+    return list;
+  });
+
+  constructor(
+    private exerciseService: ExerciseService,
+    private modalCtrl: ModalController,
+    private cdr: ChangeDetectorRef
+  ) {}
+
+  async ngOnInit(): Promise<void> {
+    this.activeInjuries.set(normalizeInjuryExclusions(this.excludedMovements));
+    // Default the selected exercise to the one currently in the program
+    this.selectedExercise.set(this.currentExercise);
+
+    this.searchSub = this.searchSubject
+      .pipe(debounceTime(350), distinctUntilChanged())
+      .subscribe((query) => {
+        void this.handleRemoteSearch(query);
+      });
+
+    await this.loadSubstitutes();
+  }
+
+  ngAfterViewInit(): void {
+    setTimeout(() => this.updateScrollState(), 100);
+    setTimeout(() => this.updateScrollState(), 350);
+  }
+
+  @HostListener('window:resize')
+  onWindowResize(): void {
+    this.updateScrollState();
+  }
+
+  ngOnDestroy(): void {
+    this.searchSub?.unsubscribe();
+    this.stopContinuousScroll();
+  }
+
+  onSearchChange(value: string): void {
+    const q = value ?? '';
+    this.searchQuery.set(q);
+    this.searchSubject.next(q.trim());
+  }
+
+  toggleHideInjuryExcluded(): void {
+    this.hideInjuryExcluded.update((v) => !v);
+    setTimeout(() => this.updateScrollState(), 50);
+  }
+
+  async loadSubstitutes(): Promise<void> {
+    this.loading.set(true);
+    this.error.set(null);
+
+    try {
+      const primaryMuscles =
+        this.currentExercise.target_muscles && this.currentExercise.target_muscles.length > 0
+          ? this.currentExercise.target_muscles
+          : this.currentExercise.secondary_muscles || [];
+      const excludeId = this.currentExercise.id;
+
+      // 1. Fetch direct similar exercises for all target muscles
+      const directCandidates: DbExercise[] = [];
+      for (const m of primaryMuscles) {
+        try {
+          const sim = await this.exerciseService.getSimilarExercises(m, excludeId, 40);
+          directCandidates.push(...sim);
+        } catch (e) {
+          console.warn('[ExerciseSwap] Failed to fetch direct similar for muscle', m, e);
+        }
+      }
+
+      // 2. Fetch comprehensive candidate pool for all target muscles without artificial cap
+      const paged = await this.exerciseService.getExercises({
+        page: 1,
+        pageSize: 250,
+        search: '',
+        muscle: primaryMuscles,
+        secondaryMuscle: [],
+        equipment: [],
+        force: [],
+        level: [],
+        mechanic: [],
+        category: primaryMuscles.length === 0 && this.currentExercise.category ? [this.currentExercise.category] : [],
+        sortBy: 'popularity',
+        sortAsc: false,
+      });
+
+      // 3. If candidates pool is modest (< 60) and current exercise has secondary muscles,
+      // also fetch exercises where these are secondary muscles to broaden options
+      let secondaryCandidates: DbExercise[] = [];
+      if (paged.exercises.length < 60 && this.currentExercise.secondary_muscles?.length) {
+        try {
+          const secPaged = await this.exerciseService.getExercises({
+            page: 1,
+            pageSize: 100,
+            search: '',
+            muscle: [],
+            secondaryMuscle: this.currentExercise.secondary_muscles,
+            equipment: [],
+            force: [],
+            level: [],
+            mechanic: [],
+            category: [],
+            sortBy: 'popularity',
+            sortAsc: false,
+          });
+          secondaryCandidates = secPaged.exercises || [];
+        } catch (e) {
+          console.warn('[ExerciseSwap] Failed to fetch secondary muscle candidates', e);
+        }
+      }
+
+      const combined = [...directCandidates, ...(paged.exercises || []), ...secondaryCandidates];
+      const scored = this.scoreAndDeduplicate(combined, primaryMuscles, excludeId);
+      this.allSubstitutes.set(scored);
+      setTimeout(() => this.updateScrollState(), 100);
+
+      // Ensure the checkmark remains on current exercise by default
+      if (!this.selectedExercise()) {
+        this.selectedExercise.set(this.currentExercise);
+      }
+    } catch (err: any) {
+      this.error.set(err?.message || 'Failed to load exercise alternatives');
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  private async handleRemoteSearch(query: string): Promise<void> {
+    if (!query || query.length < 2) return;
+
+    this.searching.set(true);
+    try {
+      const paged = await this.exerciseService.getExercises({
+        page: 1,
+        pageSize: 100,
+        search: query,
+        muscle: [],
+        secondaryMuscle: [],
+        equipment: [],
+        force: [],
+        level: [],
+        mechanic: [],
+        category: [],
+        sortBy: 'popularity',
+        sortAsc: false,
+      });
+
+      if (paged.exercises && paged.exercises.length > 0) {
+        const primaryMuscles = this.currentExercise.target_muscles || [];
+        const existing = this.allSubstitutes()
+          .map((s) => s.exercise)
+          .filter((e) => e.id !== this.currentExercise.id);
+        const combined = [...existing, ...paged.exercises];
+        const scored = this.scoreAndDeduplicate(combined, primaryMuscles, this.currentExercise.id);
+        this.allSubstitutes.set(scored);
+      }
+    } catch (e) {
+      console.warn('[ExerciseSwap] Remote search error:', e);
+    } finally {
+      this.searching.set(false);
+    }
+  }
+
+  private scoreAndDeduplicate(
+    exercises: DbExercise[],
+    primaryMuscles: string[],
+    excludeId: string
+  ): ScoredExercise[] {
+    const map = new Map<string, DbExercise>();
+    for (const ex of exercises) {
+      if (ex.id !== excludeId && !map.has(ex.id)) {
+        map.set(ex.id, ex);
+      }
+    }
+
+    const injuries = this.activeInjuries();
+    const scored: ScoredExercise[] = Array.from(map.values()).map((ex) => {
+      let score = 0;
+      const reasons: string[] = [];
+
+      const injuryEval = evaluateExerciseForInjuries(ex, injuries);
+      score += injuryEval.scoreDelta;
+
+      // Primary target muscle match (12 pts per matching target muscle)
+      const sharedTarget = (ex.target_muscles || []).filter((m) =>
+        primaryMuscles.includes(m)
+      );
+      if (sharedTarget.length > 0) {
+        score += sharedTarget.length * 12;
+        reasons.push(`Target: ${sharedTarget.map((m) => this.capitalize(m)).join(', ')}`);
+      }
+
+      // Secondary muscle match (4 pts)
+      const currentSecondary = this.currentExercise.secondary_muscles || [];
+      const sharedSecondary = (ex.secondary_muscles || []).filter((m) =>
+        primaryMuscles.includes(m) || currentSecondary.includes(m)
+      );
+      if (sharedSecondary.length > 0) {
+        score += sharedSecondary.length * 4;
+      }
+
+      // Mechanic match (compound vs isolation: 8 pts)
+      if (this.currentExercise.mechanic && ex.mechanic === this.currentExercise.mechanic) {
+        score += 8;
+        reasons.push(this.capitalize(ex.mechanic));
+      }
+
+      // Force match (push / pull: 5 pts)
+      if (this.currentExercise.force && ex.force === this.currentExercise.force) {
+        score += 5;
+      }
+
+      // Category match (3 pts)
+      if (this.currentExercise.category && ex.category === this.currentExercise.category) {
+        score += 3;
+      }
+
+      // Popularity boost
+      score += Math.min(10, Math.floor((ex.popularity || 0) / 10));
+
+      // Match Reason presentation
+      let primaryReason = 'Alternative Movement';
+      const currEquip = (this.currentExercise.equipments || [])[0];
+      const newEquip = (ex.equipments || [])[0];
+
+      if (currEquip && newEquip && currEquip.toLowerCase() !== newEquip.toLowerCase()) {
+        primaryReason = `${this.formatEquipment(newEquip)} Variation`;
+      } else if (ex.mechanic === this.currentExercise.mechanic && sharedTarget.length > 0) {
+        primaryReason = 'Direct Biomechanical Substitute';
+      } else if (sharedTarget.length > 0) {
+        primaryReason = 'Same Target Muscles';
+      }
+
+      return {
+        exercise: ex,
+        score,
+        matchReason: primaryReason,
+        injuryRisk: injuryEval.risk,
+      };
+    });
+
+    scored.sort((a, b) => b.score - a.score);
+
+    // Prepend the current exercise at the very top as the first entry
+    const currentRisk = evaluateExerciseForInjuries(this.currentExercise, injuries).risk;
+    const currentScored: ScoredExercise = {
+      exercise: this.currentExercise,
+      score: 99999,
+      matchReason: 'Current in Program',
+      injuryRisk: currentRisk,
+    };
+
+    return [currentScored, ...scored];
+  }
+
+  updateScrollState(): void {
+    if (!this.filterStripEl) return;
+    const { scrollLeft, scrollWidth, clientWidth } = this.filterStripEl;
+    const overflow = scrollWidth > clientWidth + 2;
+    this.hasOverflow.set(overflow);
+
+    this.canScrollLeft.set(scrollLeft > 2);
+    this.canScrollRight.set(scrollLeft + clientWidth < scrollWidth - 2);
+
+    if (overflow) {
+      const maxScroll = Math.max(1, scrollWidth - clientWidth);
+      const ratio = clientWidth / scrollWidth;
+      const widthPercent = Math.max(12, Math.min(88, ratio * 100));
+      const scrollRatio = Math.max(0, Math.min(1, scrollLeft / maxScroll));
+      const leftPercent = scrollRatio * (100 - widthPercent);
+
+      this.thumbWidth.set(widthPercent);
+      this.thumbLeft.set(leftPercent);
+    } else {
+      this.thumbWidth.set(100);
+      this.thumbLeft.set(0);
+    }
+
+    this.cdr.markForCheck();
+  }
+
+  startContinuousScroll(direction: number, event: PointerEvent): void {
+    if (event.button !== undefined && event.button !== 0) return;
+    event.preventDefault();
+
+    this.stopContinuousScroll();
+    this.isHoldingArrow = true;
+
+    // 1. Instant step on initial press
+    this.stepScroll(direction * 160);
+
+    // 2. Continuous smooth glide when held longer than 220ms
+    this.continuousScrollTimeout = setTimeout(() => {
+      if (!this.isHoldingArrow || !this.filterStripEl) return;
+
+      this.filterStripEl.style.scrollBehavior = 'auto';
+      let lastTime = performance.now();
+      const speed = 550; // pixels per second
+
+      const scrollLoop = (now: number) => {
+        if (!this.isHoldingArrow || !this.filterStripEl) return;
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        const maxScroll = this.filterStripEl.scrollWidth - this.filterStripEl.clientWidth;
+        this.filterStripEl.scrollLeft = Math.max(
+          0,
+          Math.min(maxScroll, this.filterStripEl.scrollLeft + direction * speed * dt)
+        );
+        this.updateScrollState();
+
+        if (
+          (direction < 0 && this.filterStripEl.scrollLeft <= 0) ||
+          (direction > 0 && this.filterStripEl.scrollLeft >= maxScroll)
+        ) {
+          this.stopContinuousScroll();
+          return;
+        }
+
+        this.continuousScrollRaf = requestAnimationFrame(scrollLoop);
+      };
+
+      this.continuousScrollRaf = requestAnimationFrame(scrollLoop);
+    }, 220);
+  }
+
+  stopContinuousScroll(): void {
+    this.isHoldingArrow = false;
+    if (this.continuousScrollTimeout) {
+      clearTimeout(this.continuousScrollTimeout);
+      this.continuousScrollTimeout = undefined;
+    }
+    if (this.continuousScrollRaf) {
+      cancelAnimationFrame(this.continuousScrollRaf);
+      this.continuousScrollRaf = undefined;
+    }
+    if (this.filterStripEl && !this.isDraggingThumb()) {
+      this.filterStripEl.style.scrollBehavior = '';
+    }
+    this.updateScrollState();
+  }
+
+  stepScroll(amount: number): void {
+    if (!this.filterStripEl) return;
+    this.filterStripEl.scrollBy({ left: amount, behavior: 'smooth' });
+    setTimeout(() => this.updateScrollState(), 200);
+  }
+
+  onTrackClick(e: MouseEvent): void {
+    if (!this.filterStripEl || !this.scrollTrackRef) return;
+    if ((e.target as HTMLElement).classList.contains('custom-scrollbar-thumb')) return;
+
+    const track = this.scrollTrackRef.nativeElement;
+    const rect = track.getBoundingClientRect();
+    const clickX = e.clientX - rect.left;
+    const trackWidth = rect.width;
+    const thumbW = (this.thumbWidth() / 100) * trackWidth;
+    const targetThumbLeft = clickX - thumbW / 2;
+    const effectiveTrack = Math.max(1, trackWidth - thumbW);
+    const ratio = Math.max(0, Math.min(1, targetThumbLeft / effectiveTrack));
+
+    const maxScroll = this.filterStripEl.scrollWidth - this.filterStripEl.clientWidth;
+    this.filterStripEl.scrollTo({
+      left: ratio * maxScroll,
+      behavior: 'smooth',
+    });
+    setTimeout(() => this.updateScrollState(), 200);
+  }
+
+  startThumbDrag(e: PointerEvent): void {
+    if (e.button !== undefined && e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!this.filterStripEl || !this.scrollTrackRef) return;
+
+    const target = e.currentTarget as HTMLElement;
+    try {
+      target.setPointerCapture(e.pointerId);
+    } catch {}
+
+    this.isDraggingThumb.set(true);
+    // Instant 1:1 tracking without smooth-scroll lag during drag
+    this.filterStripEl.style.scrollBehavior = 'auto';
+
+    const startX = e.clientX;
+    const startScrollLeft = this.filterStripEl.scrollLeft;
+    const trackWidth = this.scrollTrackRef.nativeElement.clientWidth;
+    const maxScroll = this.filterStripEl.scrollWidth - this.filterStripEl.clientWidth;
+    const thumbW = (this.thumbWidth() / 100) * trackWidth;
+    const effectiveTrack = Math.max(1, trackWidth - thumbW);
+
+    let rafId: number | null = null;
+
+    const onPointerMove = (moveEv: PointerEvent) => {
+      moveEv.preventDefault();
+      if (!this.filterStripEl || effectiveTrack <= 0) return;
+
+      const deltaX = moveEv.clientX - startX;
+      const scrollChange = (deltaX / effectiveTrack) * maxScroll;
+      const targetScroll = Math.max(0, Math.min(maxScroll, startScrollLeft + scrollChange));
+
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        if (this.filterStripEl) {
+          this.filterStripEl.scrollLeft = targetScroll;
+          this.updateScrollState();
+        }
+      });
+    };
+
+    const onPointerUp = (upEv: PointerEvent) => {
+      if (rafId) cancelAnimationFrame(rafId);
+      try {
+        target.releasePointerCapture(upEv.pointerId);
+      } catch {}
+      this.isDraggingThumb.set(false);
+      if (this.filterStripEl && !this.isHoldingArrow) {
+        this.filterStripEl.style.scrollBehavior = '';
+      }
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+      this.updateScrollState();
+    };
+
+    window.addEventListener('pointermove', onPointerMove, { passive: false });
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+  }
+
+  setEquipmentFilter(filter: string): void {
+    this.selectedEquipment.set(filter);
+    setTimeout(() => this.updateScrollState(), 50);
+  }
+
+  selectExercise(exercise: DbExercise): void {
+    this.selectedExercise.set(exercise);
+  }
+
+  confirmSwap(): void {
+    const selected = this.selectedExercise();
+    if (!selected || selected.id === this.currentExercise.id) return;
+
+    void this.modalCtrl.dismiss({
+      swappedExercise: selected,
+    });
+  }
+
+  dismiss(): void {
+    void this.modalCtrl.dismiss();
+  }
+
+  getThumbUrl(ex: DbExercise): string {
+    if (ex.images && ex.images.length > 0) return ex.images[0];
+    if (ex.gif_url) return ex.gif_url;
+    return '';
+  }
+
+  formatMuscles(muscles?: string[]): string {
+    if (!muscles || muscles.length === 0) return 'Any Target';
+    return muscles
+      .map((m) => this.capitalize(m.replace(/[-_]/g, ' ')))
+      .join(', ');
+  }
+
+  formatEquipment(equipments?: string[] | string): string {
+    if (!equipments) return 'Bodyweight';
+    if (typeof equipments === 'string') {
+      return this.capitalize(equipments.replace(/[-_]/g, ' '));
+    }
+    if (equipments.length === 0) return 'Bodyweight';
+    return equipments
+      .map((e) => this.capitalize(e.replace(/[-_]/g, ' ')))
+      .join(', ');
+  }
+
+  capitalize(s: string): string {
+    if (!s) return '';
+    return s
+      .split(' ')
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+      .join(' ');
+  }
+}

@@ -334,3 +334,19 @@ ion-content {
 .similar-grid > app-exercise-card {
   min-width: 0;
 }
+
+.partner-meta {
+  color: #f59e0b;
+  font-weight: 700;
+  background: rgba(245, 158, 11, 0.15);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  padding: 0.15rem 0.5rem;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+
+  ion-icon {
+    font-size: 0.95rem;
+  }
+}

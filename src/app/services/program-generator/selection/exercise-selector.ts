@@ -15,6 +15,10 @@ import {
 import { DbExercise } from '../../../models/database.types';
 import { FallbackChainService } from './fallback-chain.service';
 import { PhasePlannerService } from '../phase/phase-planner.service';
+import {
+  getSafeAdjacentCategories,
+  normalizeInjuryExclusions,
+} from './injury-rules';
 
 @Injectable({ providedIn: 'root' })
 export class ExerciseSelector {
@@ -209,6 +213,18 @@ export class ExerciseSelector {
       picked = [...picked, ...fallbackPicked];
     }
 
+    if (picked.length < slot.count) {
+      const adjacentPicked = this.pickFromSafeAdjacentCategories(
+        slot.category,
+        pool,
+        settings,
+        new Set([...usedIds, ...picked.map((p) => p.exercise.id)]),
+        slot.count - picked.length,
+        weekUsedIds
+      );
+      picked = [...picked, ...adjacentPicked];
+    }
+
     return picked.map((entry) =>
       this.createProgramExercise(entry, slot, settings, dayIndex, daysPerWeek, weekIndex, dayName)
     );
@@ -276,37 +292,7 @@ export class ExerciseSelector {
 
     scored.sort((a, b) => b.score - a.score);
 
-    const picked: ExercisePoolEntry[] = [];
-    const usedPatterns = new Set<string>();
-
-    for (const { entry } of scored) {
-      if (picked.length >= count) break;
-      const pattern = entry.exercise.movement_pattern ?? 'unknown';
-      
-      // Only skip duplicate pattern if we have other high-scoring options with different patterns
-      const hasOtherPatterns = scored.some(s => 
-        !usedPatterns.has(s.entry.exercise.movement_pattern ?? 'unknown') &&
-        s.entry.exercise.id !== entry.exercise.id &&
-        !picked.some(p => p.exercise.id === s.entry.exercise.id)
-      );
-      
-      if (usedPatterns.has(pattern) && hasOtherPatterns && picked.length + 1 < count) {
-        continue;
-      }
-      picked.push(entry);
-      usedPatterns.add(pattern);
-    }
-
-    if (picked.length < count) {
-      for (const { entry } of scored) {
-        if (picked.length >= count) break;
-        if (!picked.some((p) => p.exercise.id === entry.exercise.id)) {
-          picked.push(entry);
-        }
-      }
-    }
-
-    return picked;
+    return scored.slice(0, count).map((s) => s.entry);
   }
 
   private scoreCandidate(
@@ -319,7 +305,7 @@ export class ExerciseSelector {
       focusMuscles: string[];
     }
   ): number {
-    let score = (entry.popularity ?? 0);
+    let score = (entry.popularity ?? 0) + (entry.injury_score_delta ?? 0);
 
     if (entry.is_compound) score += 15;
     if (entry.is_strength_category) {
@@ -396,6 +382,51 @@ export class ExerciseSelector {
     }
 
     return result;
+  }
+
+  /**
+   * Falls back to biomechanically safer adjacent categories when injury exclusions
+   * leave a slot unfilled after normal equipment fallbacks.
+   */
+  private pickFromSafeAdjacentCategories(
+    category: MovementCategory,
+    pool: Map<MovementCategory, ExercisePoolEntry[]>,
+    settings: GeneratorSettings,
+    usedIds: Set<string>,
+    needed: number,
+    weekUsedIds: Set<string>
+  ): ExercisePoolEntry[] {
+    const activeInjuries = normalizeInjuryExclusions(settings.excluded_movements);
+    if (!activeInjuries.length || needed <= 0) return [];
+
+    const adjacentCategories = getSafeAdjacentCategories(category, activeInjuries);
+    if (!adjacentCategories.length) return [];
+
+    const picked: ExercisePoolEntry[] = [];
+    const takenIds = new Set(usedIds);
+
+    for (const allowCaution of [false, true]) {
+      for (const adjCategory of adjacentCategories) {
+        if (picked.length >= needed) break;
+        const entries = pool.get(adjCategory) ?? [];
+        const candidates = entries.filter(
+          (entry) =>
+            !takenIds.has(entry.exercise.id) &&
+            (allowCaution || entry.injury_risk !== 'caution') &&
+            exerciseFitsEquipment(entry.exercise.equipment_tags, entry.exercise.equipments, settings.equipment)
+        );
+        if (!candidates.length) continue;
+
+        const chosen = this.pickBest(candidates, needed - picked.length, settings, undefined, weekUsedIds);
+        for (const entry of chosen) {
+          takenIds.add(entry.exercise.id);
+          picked.push(entry);
+        }
+      }
+      if (picked.length >= needed) break;
+    }
+
+    return picked;
   }
 
   private createProgramExercise(

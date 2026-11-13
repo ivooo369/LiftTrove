@@ -1,8 +1,10 @@
 import { Component, signal, OnInit, inject, computed } from '@angular/core';
 import { Router, NavigationEnd } from '@angular/router';
+import { ModalController } from '@ionic/angular';
 import { ProgramService, DbWorkoutProgramWithStats } from '../../services/program.service';
 import { AuthService } from '../../services/auth.service';
 import { ToastService } from '../../services/toast.service';
+import { generatePagination, promptGoToPage } from '../../shared/pagination.utils';
 import { filter } from 'rxjs/operators';
 
 @Component({
@@ -15,6 +17,7 @@ export class MyProgramsPage implements OnInit {
   private programService = inject(ProgramService);
   private authService = inject(AuthService);
   private toastService = inject(ToastService);
+  private modalCtrl = inject(ModalController);
   private router = inject(Router);
 
   readonly pageSize = 12;
@@ -65,6 +68,14 @@ export class MyProgramsPage implements OnInit {
     return pages;
   });
 
+  createdPaginationItems = computed(() =>
+    generatePagination(this.createdPage(), this.totalCreatedPages())
+  );
+
+  savedPaginationItems = computed(() =>
+    generatePagination(this.savedPage(), this.totalSavedPages())
+  );
+
   pagedCreatedPrograms = computed(() => {
     const start = (this.createdPage() - 1) * this.pageSize;
     return this.createdPrograms().slice(start, start + this.pageSize);
@@ -108,6 +119,26 @@ export class MyProgramsPage implements OnInit {
     this.savedPage.set(page);
   }
 
+  openCreatedJumpPrompt(suggested?: number) {
+    promptGoToPage(
+      this.modalCtrl,
+      this.totalCreatedPages(),
+      this.createdPage(),
+      suggested,
+      (p) => this.setCreatedPage(p)
+    );
+  }
+
+  openSavedJumpPrompt(suggested?: number) {
+    promptGoToPage(
+      this.modalCtrl,
+      this.totalSavedPages(),
+      this.savedPage(),
+      suggested,
+      (p) => this.setSavedPage(p)
+    );
+  }
+
   async loadData() {
     this.loading.set(true);
     this.error.set(null);
@@ -120,15 +151,19 @@ export class MyProgramsPage implements OnInit {
       const currentAvatar =
         this.authService.avatarUrl$.value ||
         (currentUser?.user_metadata?.['avatar_url'] as string | undefined);
+      const rawUser = (currentUser?.user_metadata?.['username'] as string | undefined) || null;
+      const currentUsername = rawUser ? rawUser.replace(/^@/, '') : null;
       const currentName =
-        (currentUser?.user_metadata?.['full_name'] as string | undefined) ||
-        (currentUser?.user_metadata?.['username'] as string | undefined) ||
-        currentUser?.email?.split('@')[0] ||
-        'You';
+        currentUsername
+          ? `@${currentUsername}`
+          : (currentUser?.user_metadata?.['full_name'] as string | undefined) ||
+            currentUser?.email?.split('@')[0] ||
+            'You';
 
       const enrichedCreated = (created ?? []).map((p) => ({
         ...p,
         author_name: p.author_name || currentName,
+        author_username: p.author_username || currentUsername,
         author_avatar: p.author_avatar || currentAvatar || null,
       }));
 
@@ -200,6 +235,14 @@ export class MyProgramsPage implements OnInit {
       const cloned = await this.programService.cloneProgram(program.id);
       await this.toastService.success('Program duplicated');
 
+      const currentUser = this.authService.user;
+      const rawUser = (currentUser?.user_metadata?.['username'] as string | undefined) || null;
+      const currentUsername = rawUser ? rawUser.replace(/^@/, '') : null;
+      const currentName = currentUsername
+        ? `@${currentUsername}`
+        : (currentUser?.user_metadata?.['full_name'] as string | undefined) || 'You';
+      const currentAvatar = this.authService.avatarUrl$.value || (currentUser?.user_metadata?.['avatar_url'] as string | undefined) || null;
+
       // Add the new program to the list with initial stats
       const newProgram: DbWorkoutProgramWithStats = {
         ...cloned,
@@ -207,8 +250,9 @@ export class MyProgramsPage implements OnInit {
         day_count: program.day_count,
         clone_count: 0,
         bookmark_count: 0,
-        author_name: program.author_name,
-        author_avatar: program.author_avatar,
+        author_name: currentName,
+        author_username: currentUsername,
+        author_avatar: currentAvatar,
       };
 
       this.createdPrograms.update(list => [newProgram, ...list]);

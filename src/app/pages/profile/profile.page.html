@@ -30,8 +30,26 @@
            </button>
         </div>
 
-        <h1>{{ displayName || 'Lifter' }}</h1>
-        <p class="hero-email">{{ email }}</p>
+        <h1>{{ displayName }}</h1>
+        @if (username) {
+          <div class="hero-username-badge">
+            <span class="at">&#64;</span><span>{{ username }}</span>
+          </div>
+        } @else {
+          <div class="hero-username-badge unset">
+            <ion-icon name="at-outline"></ion-icon>
+            <span>No @username claimed</span>
+          </div>
+        }
+        <p class="hero-email">
+          <ion-icon name="mail-outline"></ion-icon>
+          <span>{{ email }}</span>
+        </p>
+
+        <button type="button" class="view-public-profile-btn" (click)="viewPublicProfile()">
+          <ion-icon name="open-outline"></ion-icon>
+          <span>View Public Profile</span>
+        </button>
 
         <input
           #fileInput
@@ -42,75 +60,154 @@
         />
       </div>
 
+      <section class="profile-card history-shortcut-card" routerLink="/tabs/history">
+        <div class="history-shortcut-content">
+          <div class="shortcut-icon-wrap">
+            <ion-icon name="trending-up-outline"></ion-icon>
+          </div>
+          <div class="shortcut-texts">
+            <h3 class="shortcut-title">Training Logbook & Analytics</h3>
+            <p class="shortcut-sub">Strength curves, all-time PR trophy shelf, and data exports.</p>
+          </div>
+          <ion-icon name="chevron-forward-outline" class="shortcut-arrow"></ion-icon>
+        </div>
+      </section>
+
       <section class="profile-card">
         <div class="card-title">
           <ion-icon name="person-outline"></ion-icon>
           Personal Information
         </div>
 
+        @if (pendingEmail) {
+          <div class="pending-email-card">
+            <div class="pending-badge">
+              <ion-icon name="time-outline"></ion-icon>
+              <span>Email Confirmation Pending</span>
+            </div>
+            <p class="pending-msg">
+              A change was requested to: <strong class="pending-target">{{ pendingEmail }}</strong>
+            </p>
+            <p class="pending-hint">
+              <ion-icon name="information-circle-outline"></ion-icon>
+              <span>
+                <strong>Did you click the link?</strong> By default, Supabase sends confirmation links to <strong>both</strong> your current email (<em>{{ email }}</em>) and your new email (<em>{{ pendingEmail }}</em>). Both must be confirmed to complete the change.
+              </span>
+            </p>
+            <div class="pending-actions">
+              <button type="button" class="pending-action-btn check" (click)="checkEmailStatus()">
+                <ion-icon name="refresh-outline"></ion-icon>
+                <span>Check Confirmation Status</span>
+              </button>
+              <button type="button" class="pending-action-btn cancel" (click)="cancelPendingEmail()">
+                <ion-icon name="close-circle-outline"></ion-icon>
+                <span>Cancel Request</span>
+              </button>
+            </div>
+          </div>
+        }
+
+        <!-- Row 1: Username & Email -->
+        <div class="field-row">
+          <div class="field-col">
+            <div class="field-label">Username</div>
+            <div class="field">
+              <span class="field-at-sign">&#64;</span>
+              <ion-input [(ngModel)]="username" placeholder="username" autocomplete="username"></ion-input>
+            </div>
+          </div>
+
+          <div class="field-col">
+            <div class="field-label">Email Address</div>
+            <div class="field">
+              <ion-icon name="mail-outline"></ion-icon>
+              <ion-input [(ngModel)]="emailInput" type="email" placeholder="athlete@example.com" autocomplete="email"></ion-input>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 2: First Name & Last Name -->
         <div class="field-row">
           <div class="field-col">
             <div class="field-label">First name</div>
             <div class="field">
               <ion-icon name="person-outline"></ion-icon>
-              <ion-input [(ngModel)]="firstName" placeholder="First name"></ion-input>
+              <ion-input [(ngModel)]="firstName" placeholder="First name" autocomplete="given-name"></ion-input>
             </div>
           </div>
 
           <div class="field-col">
-            <div class="field-label">Last name</div>
+            <div class="field-label">Last name <span class="optional-tag">optional</span></div>
             <div class="field">
               <ion-icon name="person-outline"></ion-icon>
-              <ion-input [(ngModel)]="lastName" placeholder="Last name"></ion-input>
+              <ion-input [(ngModel)]="lastName" placeholder="Last name" autocomplete="family-name"></ion-input>
             </div>
           </div>
         </div>
 
-<div class="field-row">
-            <div class="field-col">
-              <div class="field-label">Units</div>
-              <div class="field field-dropdown">
-                <ion-icon name="scale-outline"></ion-icon>
-                <button type="button" class="dropdown-trigger" [class.active]="activeDropdown === 'units'"
-                  (click)="toggleDropdown('units')" aria-haspopup="listbox"
-                  [attr.aria-expanded]="activeDropdown === 'units'">
-                  <span class="dropdown-selected">{{ units }}</span>
-                  <ion-icon class="dropdown-caret" name="chevron-down"></ion-icon>
-                </button>
-                 <div class="dd-menu" *ngIf="activeDropdown === 'units'">
-                  @for (opt of unitOptions; track opt) {
-                    <div class="dd-option" (click)="selectUnits(opt.value)"
-                      [class.checked]="units === opt.value">
-                      <ion-checkbox [checked]="units === opt.value"></ion-checkbox>
-                      <span class="dd-option-label">{{ opt.label }}</span>
-                    </div>
-                  }
-                </div>
-              </div>
-            </div>
-
-            <div class="field-col">
-              <div class="field-label">Gender <span class="optional-tag">optional</span></div>
-              <div class="field field-dropdown">
-                <ion-icon name="person-outline"></ion-icon>
-                <button type="button" class="dropdown-trigger" [class.active]="activeDropdown === 'gender'"
-                  (click)="toggleDropdown('gender')" aria-haspopup="listbox"
-                  [attr.aria-expanded]="activeDropdown === 'gender'">
-                  <span class="dropdown-selected" [class.placeholder]="!gender">{{ genderLabel }}</span>
-                  <ion-icon class="dropdown-caret" name="chevron-down"></ion-icon>
-                 </button>
-                 <div class="dd-menu" *ngIf="activeDropdown === 'gender'">
-                  @for (opt of genderOptions; track opt) {
-                    <div class="dd-option" (click)="selectGender(opt.value)"
-                      [class.checked]="gender === opt.value">
-                      <ion-checkbox [checked]="gender === opt.value"></ion-checkbox>
-                      <span class="dd-option-label">{{ opt.label }}</span>
-                    </div>
-                  }
-                </div>
+        <!-- Row 3: Units & Gender -->
+        <div class="field-row">
+          <div class="field-col">
+            <div class="field-label">Units</div>
+            <div class="field field-dropdown">
+              <ion-icon name="scale-outline"></ion-icon>
+              <button type="button" class="dropdown-trigger" [class.active]="activeDropdown === 'units'"
+                (click)="toggleDropdown('units')" aria-haspopup="listbox"
+                [attr.aria-expanded]="activeDropdown === 'units'">
+                <span class="dropdown-selected">{{ units }}</span>
+                <ion-icon class="dropdown-caret" name="chevron-down"></ion-icon>
+              </button>
+              <div class="dd-menu" *ngIf="activeDropdown === 'units'">
+                @for (opt of unitOptions; track opt) {
+                  <div class="dd-option" (click)="selectUnits(opt.value)"
+                    [class.checked]="units === opt.value">
+                    <ion-checkbox [checked]="units === opt.value"></ion-checkbox>
+                    <span class="dd-option-label">{{ opt.label }}</span>
+                  </div>
+                }
               </div>
             </div>
           </div>
+
+          <div class="field-col">
+            <div class="field-label">Gender <span class="optional-tag">optional</span></div>
+            <div class="field field-dropdown">
+              <ion-icon name="person-outline"></ion-icon>
+              <button type="button" class="dropdown-trigger" [class.active]="activeDropdown === 'gender'"
+                (click)="toggleDropdown('gender')" aria-haspopup="listbox"
+                [attr.aria-expanded]="activeDropdown === 'gender'">
+                <span class="dropdown-selected" [class.placeholder]="!gender">{{ genderLabel }}</span>
+                <ion-icon class="dropdown-caret" name="chevron-down"></ion-icon>
+              </button>
+              <div class="dd-menu" *ngIf="activeDropdown === 'gender'">
+                @for (opt of genderOptions; track opt) {
+                  <div class="dd-option" (click)="selectGender(opt.value)"
+                    [class.checked]="gender === opt.value">
+                    <ion-checkbox [checked]="gender === opt.value"></ion-checkbox>
+                    <span class="dd-option-label">{{ opt.label }}</span>
+                  </div>
+                }
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 4: Bio -->
+        <div class="field-row single-col">
+          <div class="field-col full-width">
+            <div class="field-label">Bio <span class="optional-tag">optional</span></div>
+            <div class="field field-textarea">
+              <ion-textarea
+                [(ngModel)]="bio"
+                placeholder="Tell other athletes about your training goals, favorite lifts, or athletic background..."
+                [autoGrow]="true"
+                rows="3"
+                maxlength="300"
+              ></ion-textarea>
+            </div>
+            <div class="char-count">{{ bio.length }}/300</div>
+          </div>
+        </div>
 
           <!-- Equipment Selection -->
           <section class="equipment-section">
@@ -269,6 +366,30 @@
           <span>Member since</span>
           <strong>{{ memberSince || '-' }}</strong>
         </div>
+      </section>
+
+      <!-- Danger Zone: Delete Account -->
+      <section class="profile-card danger-card">
+        <div class="card-title card-title--danger">
+          <ion-icon name="warning-outline"></ion-icon>
+          Danger Zone
+        </div>
+        <p class="card-sub danger-sub">
+          Permanently delete your account, published workout programs, and profile. This action cannot be reversed.
+        </p>
+        <button
+          type="button"
+          class="delete-account-btn"
+          [disabled]="busy !== null"
+          (click)="confirmDeleteAccount()"
+        >
+          @if (busy === 'delete') {
+            <ion-spinner name="crescent"></ion-spinner>
+          } @else {
+            <ion-icon name="trash-outline"></ion-icon>
+            <span>Delete Account & Profile</span>
+          }
+        </button>
       </section>
 
         <ion-button

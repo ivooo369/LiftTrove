@@ -13,8 +13,8 @@ export interface DbExercise {
   force: string | null;
   category: string | null;
   movement_category: string | null;
-  movement_pattern: string | null;
   popularity: number;
+  requires_partner?: boolean;
 }
 
 export interface ExerciseFilterOptions {
@@ -66,12 +66,14 @@ export interface GeneratorSettings {
   swap_exercises?: boolean;
   tempo?: boolean;
   excluded_movements?: string[];
+  has_partner?: boolean;
   program_tags?: string[];
   schedule_days?: string[];
 }
 
 export interface DbWorkoutProgramWithStats extends DbWorkoutProgram {
   author_name: string | null;
+  author_username?: string | null;
   author_avatar: string | null;
   day_count: number;
   exercise_count: number;
@@ -116,4 +118,111 @@ export interface DbReport {
   program_id: string;
   reason: string;
   created_at: string;
+}
+
+
+export interface DbProfile {
+  id: string;
+  username: string | null;
+  full_name: string | null;
+  avatar_url: string | null;
+  bio: string | null;
+  units: string | null;
+  gender: string | null;
+  equipment?: string[];
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface DbProfileWithStats extends DbProfile {
+  followers_count: number;
+  following_count: number;
+  programs_count: number;
+  total_clone_count: number;
+  is_following?: boolean;
+}
+
+export interface DbFollow {
+  follower_id: string;
+  following_id: string;
+  created_at: string;
+}
+
+export interface DbWorkoutLoggedSet {
+  set_number: number;
+  set_type: 'warmup' | 'normal' | 'drop' | 'failure';
+  weight: number;
+  reps: number;
+  rpe?: number;
+  e1rm: number;
+  completed: boolean;
+}
+
+export interface DbWorkoutLoggedExercise {
+  exercise_id: string;
+  exercise_name: string;
+  target_muscles?: string[];
+  sets: DbWorkoutLoggedSet[];
+}
+
+export interface DbWorkoutLog {
+  id: string;
+  user_id: string;
+  program_id: string | null;
+  program_title: string;
+  day_name: string;
+  duration_seconds: number;
+  total_volume: number;
+  completed_sets: number;
+  total_sets: number;
+  unit: 'kg' | 'lbs';
+  notes?: string | null;
+  rating?: number | null;
+  sets: DbWorkoutLoggedExercise[];
+  started_at: string;
+  completed_at: string;
+  created_at?: string;
+}
+
+export interface DbUserExercisePr {
+  id?: string;
+  user_id: string;
+  exercise_id: string;
+  exercise_name: string;
+  best_weight: number;
+  best_weight_reps: number;
+  best_weight_date: string;
+  best_e1rm: number;
+  best_e1rm_weight: number;
+  best_e1rm_reps: number;
+  best_e1rm_date: string;
+  best_volume_set: number;
+  unit: 'kg' | 'lbs';
+  updated_at?: string;
+}
+
+export interface DbExerciseProgressionPoint {
+  date: string;
+  formattedDate: string;
+  workoutLogId: string;
+  programTitle: string;
+  maxWeight: number;
+  repsAtMax: number;
+  bestE1rm: number;
+  totalVolume: number;
+  completedSets: number;
+}
+
+export interface DbWorkoutHistoryExport {
+  version: number;
+  exported_at: string;
+  user_id: string;
+  summary: {
+    total_workouts: number;
+    total_volume: number;
+    total_sets: number;
+    total_prs: number;
+  };
+  prs: DbUserExercisePr[];
+  workouts: DbWorkoutLog[];
 }

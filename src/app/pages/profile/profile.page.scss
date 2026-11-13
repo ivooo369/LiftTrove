@@ -25,11 +25,47 @@ ion-content {
     text-align: center;
   }
 
+  .hero-username-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.9375rem;
+    font-weight: 700;
+    color: #e5b13a;
+    background: rgba(229, 177, 58, 0.12);
+    border: 1px solid rgba(229, 177, 58, 0.3);
+    padding: 0.25rem 0.75rem;
+    border-radius: 9999px;
+    margin: 0.25rem 0 0.5rem;
+
+    .at {
+      opacity: 0.85;
+      font-weight: 800;
+    }
+
+    &.unset {
+      color: #8a8aa3;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px dashed rgba(255, 255, 255, 0.15);
+      font-size: 0.8125rem;
+    }
+  }
+
   .hero-email {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
     color: #8a8aa3;
+    font-size: 0.875rem;
     margin: 0 0 1rem;
     text-align: center;
     word-break: break-word;
+
+    ion-icon {
+      color: #e5b13a;
+      font-size: 0.9375rem;
+      opacity: 0.8;
+    }
   }
 }
 
@@ -116,7 +152,74 @@ ion-content {
   display: none;
 }
 
-/* ----- Cards ----- */
+.history-shortcut-card {
+  cursor: pointer;
+  background: linear-gradient(135deg, rgba(43, 45, 66, 0.7) 0%, rgba(30, 30, 46, 0.8) 100%);
+  border-color: rgba(229, 177, 58, 0.35);
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+
+  &:hover {
+    transform: translateY(-2px);
+    border-color: #e5b13a;
+    box-shadow: 0 0.5rem 1.25rem rgba(0, 0, 0, 0.35), 0 0 1rem rgba(229, 177, 58, 0.2);
+
+    .shortcut-icon-wrap {
+      background: #e5b13a;
+      color: #12131c;
+      transform: scale(1.05);
+    }
+
+    .shortcut-arrow {
+      color: #e5b13a;
+      transform: translateX(3px);
+    }
+  }
+}
+
+.history-shortcut-content {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.shortcut-icon-wrap {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.625rem;
+  background: rgba(229, 177, 58, 0.15);
+  border: 1px solid rgba(229, 177, 58, 0.3);
+  color: #e5b13a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  flex-shrink: 0;
+  transition: all 0.2s ease;
+}
+
+.shortcut-texts {
+  flex: 1;
+  min-width: 0;
+}
+
+.shortcut-title {
+  font-size: 1rem;
+  font-weight: 800;
+  color: #ffffff;
+  margin: 0 0 0.2rem;
+}
+
+.shortcut-sub {
+  font-size: 0.78125rem;
+  color: #9898ad;
+  margin: 0;
+}
+
+.shortcut-arrow {
+  font-size: 1.25rem;
+  color: #7b7b92;
+  transition: all 0.2s ease;
+}
 .profile-card {
   background: rgba(43, 45, 66, 0.55);
   backdrop-filter: blur(0.875rem);
@@ -269,6 +372,19 @@ ion-content {
     pointer-events: none;
   }
 
+  .field-at-sign {
+    position: absolute;
+    left: 1rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #E5B13A;
+    font-size: 1.125rem;
+    font-weight: 700;
+    z-index: 2;
+    pointer-events: none;
+    line-height: 1;
+  }
+
   ion-input {
     --background: rgba(30, 30, 46, 0.6);
     --padding-start: 2.875rem;
@@ -279,9 +395,34 @@ ion-content {
     --color: #f0f0f5;
     --placeholder-color: #6f6f8b;
     --placeholder-opacity: 1;
+    min-height: 3.125rem;
+    box-sizing: border-box;
     border: 0.125rem solid rgba(255, 255, 255, 0.08);
     border-radius: 0.75rem;
     transition: border-color 0.2s ease;
+
+    &:focus-within {
+      border-color: rgba(229, 177, 58, 0.5);
+    }
+  }
+
+  ion-textarea {
+    --background: rgba(30, 30, 46, 0.6);
+    --padding-start: 1rem;
+    --padding-end: 1rem;
+    --padding-top: 0.875rem;
+    --padding-bottom: 0.875rem;
+    --border-radius: 0.75rem;
+    --color: #f0f0f5;
+    --placeholder-color: #6f6f8b;
+    --placeholder-opacity: 1;
+    min-height: 5.5rem;
+    box-sizing: border-box;
+    border: 0.125rem solid rgba(255, 255, 255, 0.08);
+    border-radius: 0.75rem;
+    transition: border-color 0.2s ease;
+    font-size: 0.9375rem;
+    line-height: 1.45;
 
     &:focus-within {
       border-color: rgba(229, 177, 58, 0.5);
@@ -327,11 +468,21 @@ ion-content {
 
 .field-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9.375rem, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 0.75rem;
+
+  &.single-col {
+    grid-template-columns: 1fr;
+  }
 
   .field-col {
     min-width: 0;
+  }
+}
+
+@media (max-width: 540px) {
+  .field-row {
+    grid-template-columns: 1fr;
   }
 }
 
@@ -580,4 +731,192 @@ ion-content {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+
+/* Public Profile & Additional Fields */
+.view-public-profile-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  background: rgba(229, 177, 58, 0.12);
+  border: 1px solid rgba(229, 177, 58, 0.35);
+  color: #E5B13A;
+  padding: 0.375rem 0.875rem;
+  border-radius: 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  margin-bottom: 1rem;
+  transition: all 0.2s ease;
+
+  &:hover {
+    background: rgba(229, 177, 58, 0.22);
+    border-color: #E5B13A;
+    transform: translateY(-1px);
+  }
+}
+
+.field-col.full-width {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+
+.char-count {
+  font-size: 0.6875rem;
+  color: #8a8aa3;
+  text-align: right;
+  margin-top: 0.25rem;
+}
+
+/* Pending Email Card */
+.pending-email-card {
+  background: rgba(229, 177, 58, 0.08);
+  border: 1px solid rgba(229, 177, 58, 0.35);
+  border-radius: 0.875rem;
+  padding: 1rem 1.125rem;
+  margin-bottom: 1.25rem;
+  animation: fadeUp 0.25s ease both;
+
+  .pending-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.0625rem;
+    color: #e5b13a;
+    margin-bottom: 0.5rem;
+
+    ion-icon {
+      font-size: 1rem;
+    }
+  }
+
+  .pending-msg {
+    color: #f0f0f5;
+    font-size: 0.9375rem;
+    margin: 0 0 0.5rem;
+
+    .pending-target {
+      color: #e5b13a;
+      text-decoration: underline;
+    }
+  }
+
+  .pending-hint {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    color: #a4a4b8;
+    font-size: 0.8125rem;
+    line-height: 1.45;
+    background: rgba(0, 0, 0, 0.2);
+    padding: 0.625rem 0.75rem;
+    border-radius: 0.5rem;
+    margin: 0.5rem 0 0.875rem;
+
+    ion-icon {
+      color: #e5b13a;
+      font-size: 1.125rem;
+      flex-shrink: 0;
+      margin-top: 0.125rem;
+    }
+
+    em {
+      color: #ffffff;
+      font-style: normal;
+      font-weight: 600;
+    }
+  }
+
+  .pending-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.625rem;
+
+    .pending-action-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.375rem;
+      padding: 0.5rem 0.875rem;
+      border-radius: 0.5rem;
+      font-size: 0.8125rem;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.15s ease;
+
+      &.check {
+        background: #e5b13a;
+        color: #12121c;
+        border: none;
+
+        &:hover {
+          background: #f0c25a;
+        }
+      }
+
+      &.cancel {
+        background: transparent;
+        color: #ff7675;
+        border: 1px solid rgba(255, 118, 117, 0.35);
+
+        &:hover {
+          background: rgba(255, 118, 117, 0.1);
+          border-color: #ff7675;
+        }
+      }
+    }
+  }
+}
+
+/* Danger Zone */
+.danger-card {
+  border: 1px solid rgba(235, 77, 75, 0.3);
+  background: rgba(235, 77, 75, 0.04);
+}
+
+.card-title--danger {
+  color: #ff7675;
+
+  ion-icon {
+    color: #ff7675;
+  }
+}
+
+.danger-sub {
+  color: rgba(255, 118, 117, 0.8);
+  font-size: 0.8125rem;
+  margin-bottom: 1rem;
+}
+
+.delete-account-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  background: rgba(235, 77, 75, 0.15);
+  border: 1px solid rgba(235, 77, 75, 0.4);
+  color: #ff7675;
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+
+  &:hover:not([disabled]) {
+    background: #eb4d4b;
+    border-color: #eb4d4b;
+    color: #ffffff;
+    box-shadow: 0 0.25rem 0.75rem rgba(235, 77, 75, 0.3);
+  }
+
+  &[disabled] {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
 }

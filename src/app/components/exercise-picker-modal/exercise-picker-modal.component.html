@@ -1,85 +1,284 @@
-<ion-header>
-  <ion-toolbar color="dark">
-    <ion-title>Select Exercise</ion-title>
+<ion-header class="ion-no-border modal-header">
+  <ion-toolbar class="modal-toolbar">
+    <ion-title>
+      <div class="modal-title-wrap">
+        <ion-icon name="add-circle-outline" class="title-icon"></ion-icon>
+        <span>ADD EXERCISE</span>
+      </div>
+    </ion-title>
     <ion-buttons slot="end">
-      <ion-button (click)="cancel()">Close</ion-button>
+      <button type="button" class="close-btn" (click)="cancel()" aria-label="Close" title="Close">
+        <ion-icon name="close-outline"></ion-icon>
+      </button>
     </ion-buttons>
   </ion-toolbar>
 </ion-header>
 
-<ion-content>
-  <div class="picker-toolbar">
-    <ion-searchbar placeholder="Search exercises..." [value]="search()" (ionInput)="onSearch($event.detail.value)"
-    animated></ion-searchbar>
+<ion-content class="picker-content">
+  <div class="picker-container">
+    <!-- Filter Controls: Search + Equipment & Muscle Menus -->
+    <div class="filters-panel">
+      <div class="search-box">
+        <ion-icon name="search-outline"></ion-icon>
+        <input
+          type="text"
+          class="search-input"
+          placeholder="Search exercises by name..."
+          [ngModel]="search()"
+          (ngModelChange)="onSearch($event)"
+        />
+        @if (search()) {
+          <button type="button" class="clear-search-btn" (click)="clearSearch()" aria-label="Clear search">
+            <ion-icon name="close-circle"></ion-icon>
+          </button>
+        }
+      </div>
 
-    @if (filterOptions().muscles.length > 0) {
-      <div class="quick-filters">
-        <div class="filter-chips">
-          @for (m of filterOptions().muscles; track m) {
-            <ion-chip [color]="selectedMuscle() === m ? 'tertiary' : 'medium'"
-              (click)="selectMuscle(m)">
-              {{ m }}
-            </ion-chip>
+      <div class="filter-menus-row">
+        <!-- Equipment Dropdown Menu -->
+        <div class="menu-control" (click)="$event.stopPropagation()">
+          <button
+            type="button"
+            class="filter-menu-btn"
+            [class.active]="selectedEquipment() !== null"
+            [class.open]="openMenu() === 'equipment'"
+            (click)="toggleMenu('equipment', $event)"
+          >
+            <span class="menu-btn-left">
+              <ion-icon name="barbell-outline"></ion-icon>
+              <span class="menu-btn-label">
+                {{ selectedEquipment() ? formatLabel(selectedEquipment()!) : 'All Equipment' }}
+              </span>
+            </span>
+            <ion-icon class="menu-chevron" [name]="openMenu() === 'equipment' ? 'chevron-up' : 'chevron-down'"></ion-icon>
+          </button>
+
+          @if (openMenu() === 'equipment') {
+            <div class="menu-dropdown" role="listbox" aria-label="Equipment filter menu">
+              <button
+                type="button"
+                class="menu-option"
+                [class.selected]="selectedEquipment() === null"
+                (click)="selectEquipment(null, $event)"
+              >
+                <span>All Equipment</span>
+                @if (selectedEquipment() === null) {
+                  <ion-icon name="checkmark"></ion-icon>
+                }
+              </button>
+              @for (eq of equipmentOptions(); track eq) {
+                <button
+                  type="button"
+                  class="menu-option"
+                  [class.selected]="selectedEquipment() === eq"
+                  (click)="selectEquipment(eq, $event)"
+                >
+                  <span>{{ formatLabel(eq) }}</span>
+                  @if (selectedEquipment() === eq) {
+                    <ion-icon name="checkmark"></ion-icon>
+                  }
+                </button>
+              }
+            </div>
           }
         </div>
-        @if (filterOptions().equipment.length > 0) {
-          <div class="filter-chips">
-            @for (eq of filterOptions().equipment; track eq) {
-              <ion-chip
-                [color]="selectedEquipment() === eq ? 'tertiary' : 'medium'" (click)="selectEquipment(eq)">
-                {{ eq }}
-              </ion-chip>
-            }
-          </div>
+
+        <!-- Muscle Dropdown Menu -->
+        <div class="menu-control" (click)="$event.stopPropagation()">
+          <button
+            type="button"
+            class="filter-menu-btn"
+            [class.active]="selectedMuscle() !== null"
+            [class.open]="openMenu() === 'muscle'"
+            (click)="toggleMenu('muscle', $event)"
+          >
+            <span class="menu-btn-left">
+              <ion-icon name="body-outline"></ion-icon>
+              <span class="menu-btn-label">
+                {{ selectedMuscle() ? formatLabel(selectedMuscle()!) : 'All Muscles' }}
+              </span>
+            </span>
+            <ion-icon class="menu-chevron" [name]="openMenu() === 'muscle' ? 'chevron-up' : 'chevron-down'"></ion-icon>
+          </button>
+
+          @if (openMenu() === 'muscle') {
+            <div class="menu-dropdown" role="listbox" aria-label="Muscle filter menu">
+              <button
+                type="button"
+                class="menu-option"
+                [class.selected]="selectedMuscle() === null"
+                (click)="selectMuscle(null, $event)"
+              >
+                <span>All Muscles</span>
+                @if (selectedMuscle() === null) {
+                  <ion-icon name="checkmark"></ion-icon>
+                }
+              </button>
+              @for (m of muscleOptions(); track m) {
+                <button
+                  type="button"
+                  class="menu-option"
+                  [class.selected]="selectedMuscle() === m"
+                  (click)="selectMuscle(m, $event)"
+                >
+                  <span>{{ formatLabel(m) }}</span>
+                  @if (selectedMuscle() === m) {
+                    <ion-icon name="checkmark"></ion-icon>
+                  }
+                </button>
+              }
+            </div>
+          }
+        </div>
+
+        <!-- Sort Toggle -->
+        <button
+          type="button"
+          class="sort-toggle-btn"
+          (click)="toggleSort()"
+          [title]="sort() === 'popularity_desc' ? 'Sorted by popularity' : 'Sorted A-Z'"
+        >
+          <ion-icon name="swap-vertical-outline"></ion-icon>
+          <span>{{ sort() === 'popularity_desc' ? 'Popular' : 'A-Z' }}</span>
+        </button>
+
+        @if (hasActiveFilters()) {
+          <button type="button" class="reset-filters-btn" (click)="clearAllFilters()" title="Reset all filters">
+            <ion-icon name="refresh-outline"></ion-icon>
+            <span>Reset</span>
+          </button>
+        }
+      </div>
+    </div>
+
+    <!-- Active Injury Protection Banner -->
+    @if (activeInjuries().length > 0) {
+      <div class="injury-filter-bar">
+        <div class="injury-filter-info">
+          <ion-icon name="shield-checkmark-outline"></ion-icon>
+          <span>Injury Filter: <strong>{{ activeInjuryLabel() }}</strong></span>
+          @if (hiddenCount() > 0 && hideInjuryExcluded()) {
+            <span class="injury-hidden-count">({{ hiddenCount() }} risky hidden)</span>
+          }
+        </div>
+        @if (hiddenCount() > 0) {
+          <button type="button" class="injury-toggle-btn" (click)="toggleHideInjuryExcluded()">
+            {{ hideInjuryExcluded() ? 'Show All' : 'Hide Risky' }}
+          </button>
         }
       </div>
     }
 
-    @if (hasActiveFilters) {
-      <div class="clear-filters">
-        <ion-button fill="clear" size="small" (click)="clearAllFilters()">
-          <ion-icon slot="start" name="close-outline"></ion-icon>
-          Clear filters
-        </ion-button>
-      </div>
-    }
-  </div>
+    <!-- Exercise List -->
+    <div class="picker-list-section">
+      @if (loading()) {
+        <div class="state-block">
+          <ion-spinner name="crescent" color="tertiary"></ion-spinner>
+          <p>Loading exercise library...</p>
+        </div>
+      } @else if (error()) {
+        <div class="state-block state-block--error">
+          <ion-icon name="alert-circle-outline"></ion-icon>
+          <p>{{ error() }}</p>
+          <button type="button" class="retry-btn" (click)="load(1)">Retry</button>
+        </div>
+      } @else if (exercises().length === 0) {
+        <div class="state-block">
+          <ion-icon name="search-outline"></ion-icon>
+          <p>No exercises match your current filters.</p>
+          @if (hasActiveFilters()) {
+            <button type="button" class="retry-btn" (click)="clearAllFilters()">Clear Filters</button>
+          }
+        </div>
+      } @else {
+        <div class="exercise-list">
+          @for (ex of exercises(); track trackById($index, ex)) {
+            @let isSelected = selectedExercise()?.id === ex.id;
+            @let risk = injuryRisks()[ex.id];
+            <div
+              class="exercise-option-card"
+              [class.selected]="isSelected"
+              (click)="selectExercise(ex)"
+              (dblclick)="pickImmediate(ex)"
+              role="button"
+              tabindex="0"
+            >
+              <div class="ex-radio-wrap">
+                <div class="custom-radio" [class.checked]="isSelected">
+                  @if (isSelected) {
+                    <ion-icon name="checkmark"></ion-icon>
+                  }
+                </div>
+              </div>
 
-  @if (loading()) {
-    <div class="state-block">
-      <ion-spinner name="crescent"></ion-spinner>
-      <p class="ion-text-medium">Loading exercises...</p>
-    </div>
-  }
+              <div class="ex-thumb">
+                @if (getThumbUrl(ex); as thumb) {
+                  <img [src]="thumb" [alt]="ex.name" loading="lazy" />
+                } @else {
+                  <ion-icon name="barbell-outline"></ion-icon>
+                }
+              </div>
 
-  @if (!loading() && error()) {
-    <div class="state-block">
-      <ion-icon name="cloud-offline-outline" size="large" color="danger"></ion-icon>
-      <p class="ion-text-medium">{{ error() }}</p>
-    </div>
-  }
+              <div class="ex-info">
+                <div class="ex-badge-row">
+                  <span class="ex-category-badge">{{ formatLabel(ex.category || 'Strength') }}</span>
+                  @if (activeInjuries().length > 0 && risk === 'caution') {
+                    <span class="injury-risk-badge injury-risk-badge--caution">Use Caution</span>
+                  } @else if (activeInjuries().length > 0 && risk === 'excluded') {
+                    <span class="injury-risk-badge injury-risk-badge--excluded">Avoid (Injury)</span>
+                  }
+                </div>
+                <h4 class="ex-name">{{ ex.name }}</h4>
+                <div class="ex-chips">
+                  <span class="ex-chip">{{ formatList(ex.target_muscles, 'Any Target') }}</span>
+                  <span class="ex-chip ex-chip--equip">{{ formatList(ex.equipments, 'Bodyweight') }}</span>
+                  @if (ex.mechanic) {
+                    <span class="ex-chip ex-chip--mech">{{ ex.mechanic | titlecase }}</span>
+                  }
+                </div>
+              </div>
+            </div>
+          }
+        </div>
 
-  @if (!loading() && !error() && exercises().length === 0) {
-    <div class="state-block">
-      <ion-icon name="search-outline" size="large" color="medium"></ion-icon>
-      <p class="ion-text-medium">No exercises match your filters.</p>
-    </div>
-  }
-
-  @if (!loading() && !error() && exercises().length > 0) {
-    <div class="picker-grid">
-      @for (ex of exercises(); track trackById($index, ex)) {
-        <app-exercise-card [exercise]="ex"
-        (opened)="pick($event)"></app-exercise-card>
+        <div class="list-footer-meta">
+          <span class="count-summary">Showing {{ exercises().length }} of {{ total() }} exercises</span>
+          @if (canLoadMore()) {
+            <button type="button" class="load-more-btn" [disabled]="loadingMore()" (click)="loadMore()">
+              @if (loadingMore()) {
+                <ion-spinner name="crescent" style="width: 0.9rem; height: 0.9rem;"></ion-spinner>
+                <span>Loading...</span>
+              } @else {
+                <span>Load More</span>
+              }
+            </button>
+          }
+        </div>
       }
     </div>
-  }
-
-  @if (total() > pageSize) {
-    <div class="picker-pagination">
-      <p class="ion-text-center ion-text-medium">
-        Showing {{ exercises().length }} of {{ total() }} exercises.
-      </p>
-    </div>
-  }
+  </div>
 </ion-content>
+
+<ion-footer class="ion-no-border modal-footer-bar">
+  <div class="picker-footer-wrap">
+    <div class="picker-footer">
+      <div class="chosen-preview">
+        <span class="chosen-label">SELECTED EXERCISE:</span>
+        <span class="chosen-name">{{ selectedExercise()?.name || 'Tap an exercise above' }}</span>
+      </div>
+      <div class="footer-buttons">
+        <button type="button" class="cancel-picker-btn" (click)="cancel()">Close</button>
+        <button
+          type="button"
+          class="confirm-picker-btn"
+          [disabled]="!selectedExercise()"
+          [class.disabled]="!selectedExercise()"
+          (click)="confirmSelection()"
+        >
+          <ion-icon name="add-circle-outline"></ion-icon>
+          <span>{{ selectedExercise() ? 'Add Selected Exercise' : 'Select an Exercise' }}</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</ion-footer>

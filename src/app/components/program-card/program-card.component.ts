@@ -1,5 +1,6 @@
-import { Component, Input, Output, EventEmitter, ChangeDetectionStrategy, NgModule, signal, computed } from '@angular/core';
+import { Component, Input, Output, EventEmitter, ChangeDetectionStrategy, NgModule, signal, computed, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { Router } from '@angular/router';
 import { IonicModule } from '@ionic/angular';
 import { DifficultyLabelPipe, DifficultyLabelPipeModule } from './difficulty-label.pipe';
 import { DbWorkoutProgramWithStats } from '../../models/database.types';
@@ -121,17 +122,17 @@ import { DbWorkoutProgramWithStats } from '../../models/database.types';
 
         <!-- Card footer: author and date -->
         <div class="diary-footer">
-          <div class="author-sign">
-            <div class="author-avatar" [attr.aria-label]="program.author_name || 'Athlete'">
+          <div class="author-sign" (click)="$event.stopPropagation(); navigateToAuthor(program.author_id)" [style.cursor]="program.author_id ? 'pointer' : 'default'">
+            <div class="author-avatar" [attr.aria-label]="authorDisplayName()">
               @if (authorAvatarUrl()) {
-                <img [src]="authorAvatarUrl()" [alt]="program.author_name || 'Athlete'" (error)="onAvatarError()">
+                <img [src]="authorAvatarUrl()" [alt]="authorDisplayName()" (error)="onAvatarError()">
               } @else {
                 <span class="author-initials">{{ authorInitials() }}</span>
               }
             </div>
             <div class="author-meta">
               <span class="author-prefix">LOGGED BY</span>
-              <span class="author-name">{{ program.author_name || 'Athlete' }}</span>
+              <span class="author-name" [title]="authorDisplayName()">{{ authorDisplayName() }}</span>
             </div>
           </div>
 
@@ -505,7 +506,7 @@ import { DbWorkoutProgramWithStats } from '../../models/database.types';
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      max-width: 6.5rem;
+      max-width: 8.5rem;
     }
 
     .log-date-wrapper {
@@ -528,6 +529,8 @@ import { DbWorkoutProgramWithStats } from '../../models/database.types';
 })
 
 export class ProgramCardComponent {
+  private router = inject(Router);
+
   @Input({ required: true }) program!: DbWorkoutProgramWithStats;
   @Input({ required: true }) isOwner!: boolean;
   @Input() isBookmarked = false;
@@ -541,23 +544,53 @@ export class ProgramCardComponent {
 
   avatarFailed = signal(false);
 
+  authorDisplayName = computed(() => {
+    const rawUsername = this.program?.author_username;
+    if (rawUsername && rawUsername.trim()) {
+      const clean = rawUsername.trim().replace(/^@/, '');
+      return `@${clean}`;
+    }
+    const rawName = this.program?.author_name;
+    if (rawName && rawName.trim()) {
+      const trimmed = rawName.trim();
+      if (trimmed.startsWith('@')) {
+        return trimmed;
+      }
+      if (!trimmed.includes(' ') && trimmed.toLowerCase() !== 'athlete' && trimmed.toLowerCase() !== 'you') {
+        return `@${trimmed}`;
+      }
+      return trimmed;
+    }
+    return 'Athlete';
+  });
+
   authorAvatarUrl = computed(() => {
     if (this.avatarFailed()) return '';
     if (this.program?.author_avatar && this.program.author_avatar.trim()) {
       return this.program.author_avatar;
     }
-    const name = this.program?.author_name || 'Athlete';
+    const name = (this.program?.author_username || this.program?.author_name || 'Athlete')
+      .replace(/^@/, '')
+      .trim();
     return `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=1E1E2E&color=E5B13A&bold=true&size=128&rounded=true`;
   });
 
   authorInitials = computed(() => {
-    const name = (this.program?.author_name || 'A').trim();
+    const name = (this.program?.author_username || this.program?.author_name || 'A')
+      .replace(/^@/, '')
+      .trim();
     const parts = name.split(/\s+/);
     if (parts.length >= 2) {
       return (parts[0][0] + parts[1][0]).toUpperCase();
     }
     return name.slice(0, 2).toUpperCase();
   });
+
+  navigateToAuthor(authorId?: string | null) {
+    if (authorId) {
+      void this.router.navigate(['/profile', authorId]);
+    }
+  }
 
   onAvatarError() {
     this.avatarFailed.set(true);

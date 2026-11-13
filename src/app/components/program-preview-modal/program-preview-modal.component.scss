@@ -483,28 +483,30 @@
   display: block;
   height: 100%;
 
-  .exercise-card {
-    border: none !important;
-    border-radius: 0 !important;
-    box-shadow: none !important;
-    height: 100% !important;
-  }
+  ::ng-deep {
+    .exercise-card {
+      border: none;
+      border-radius: 0;
+      box-shadow: none;
+      height: 100%;
+    }
 
-  .exercise-card:hover {
-    transform: none !important;
-  }
+    .exercise-card:hover {
+      transform: none;
+    }
 
-  .exercise-card:hover .frame,
-  .exercise-media .frame {
-    transform: none !important;
-  }
+    .exercise-card:hover .frame,
+    .exercise-media .frame {
+      transform: none;
+    }
 
-  .exercise-media {
-    aspect-ratio: 4 / 3 !important;
-  }
+    .exercise-media {
+      aspect-ratio: 4 / 3;
+    }
 
-  .exercise-name {
-    font-size: 0.95rem !important;
+    .exercise-name {
+      font-size: 0.95rem;
+    }
   }
 }
 
@@ -519,6 +521,32 @@
   margin-top: auto;
   background: linear-gradient(135deg, rgba(229, 177, 58, 0.1) 0%, rgba(229, 177, 58, 0.04) 100%);
   border-top: 1px solid rgba(229, 177, 58, 0.15);
+}
+
+.program-preview-sheet .preview-swap-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  background: rgba(229, 177, 58, 0.12);
+  border: 1px solid rgba(229, 177, 58, 0.3);
+  border-radius: 9999px;
+  color: var(--ion-color-tertiary, #e5b13a);
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+
+  ion-icon {
+    font-size: 0.875rem;
+  }
+
+  &:hover {
+    background: #e5b13a;
+    color: #12131c;
+    border-color: #e5b13a;
+    box-shadow: 0 2px 8px rgba(229, 177, 58, 0.35);
+  }
 }
 
 /* Make the swap class on parent container affect the child exercise card frames */

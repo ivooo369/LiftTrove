@@ -3,6 +3,11 @@
     @if (exercise.level) {
       <span class="level-badge level-{{ exercise.level }}">{{ exercise.level }}</span>
     }
+    @if (exercise.requires_partner) {
+      <span class="partner-badge" title="Partner Required">
+        <ion-icon name="people"></ion-icon> Partner
+      </span>
+    }
     <img class="frame frame-0" [src]="exercise.images[0] || exercise.gif_url || ''" loading="lazy" fetchpriority="high"
       decoding="async" alt="{{ exercise.name }}" (load)="onFrameLoad()" (error)="onFrameLoad()" />
     @if (exercise.images[1]) {
@@ -16,14 +21,14 @@
 
     <div class="exercise-tags" appTruncateChips [appTruncateChips]="exercise">
       @for (m of exercise.target_muscles.slice(0, 3); track m) {
-        <span class="tag tag-muscle">{{ m }}</span>
+        <span class="tag tag-muscle">{{ capitalizeWords(m) }}</span>
       }
       @if (exercise.target_muscles.length > 3) {
         <span class="tag tag-more"
         [title]="hiddenMuscles(exercise.target_muscles.slice(3))">+{{ exercise.target_muscles.length - 3 }}</span>
       }
       @for (s of exercise.secondary_muscles; track s) {
-        <span class="tag tag-secondary">{{ s }}</span>
+        <span class="tag tag-secondary">{{ capitalizeWords(s) }}</span>
       }
       <span class="tag tag-more tag-counter"></span>
     </div>

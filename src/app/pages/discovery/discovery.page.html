@@ -16,13 +16,8 @@
         } @else {
         <!-- Search Bar -->
         <div class="search-row">
-          <ion-searchbar
-            class="discovery-search"
-            placeholder="Search programs by name or description..."
-            [value]="searchTerm()"
-            (ionInput)="onSearchChange($event.detail.value)"
-            [debounce]="300"
-            animated>
+          <ion-searchbar class="discovery-search" placeholder="Search programs by name or description..."
+            [value]="searchTerm()" (ionInput)="onSearchChange($event.detail.value)" [debounce]="300" animated>
           </ion-searchbar>
         </div>
 
@@ -30,10 +25,7 @@
         <div class="programs-tabs">
           <div class="tab-header">
             @for (tab of goalTabs; track tab.value) {
-            <button
-              class="tab-button"
-              [class.active]="activeGoal() === tab.value"
-              (click)="setGoal(tab.value)">
+            <button class="tab-button" [class.active]="activeGoal() === tab.value" (click)="setGoal(tab.value)">
               <ion-icon [name]="tab.icon"></ion-icon>
               <span>{{ tab.label }}</span>
             </button>
@@ -45,9 +37,7 @@
         <div class="filter-subbar">
           <div class="chip-group">
             @for (d of difficultyFilters; track d.value) {
-            <button
-              class="filter-chip"
-              [class.active]="selectedDifficulty() === d.value"
+            <button class="filter-chip" [class.active]="selectedDifficulty() === d.value"
               (click)="setDifficulty(d.value)">
               {{ d.label }}
             </button>
@@ -57,10 +47,7 @@
           <div class="sort-group">
             <span class="sort-label">Sort:</span>
             @for (s of sortOptions; track s.value) {
-            <button
-              class="sort-chip"
-              [class.active]="selectedSort() === s.value"
-              (click)="setSort(s.value)">
+            <button class="sort-chip" [class.active]="selectedSort() === s.value" (click)="setSort(s.value)">
               {{ s.label }}
             </button>
             }
@@ -85,15 +72,10 @@
           <ion-row>
             @for (program of programs(); track program.id) {
             <ion-col class="programs-col">
-              <app-program-card
-                [program]="program"
-                [isOwner]="isOwner(program)"
-                [isBookmarked]="isBookmarked(program.id)"
-                (open)="openProgram($event)"
-                (duplicate)="duplicateProgram($event)"
-                (togglePublic)="togglePublic($event)"
-                (delete)="deleteProgram($event)"
-                (bookmark)="bookmarkProgram($event)"
+              <app-program-card [program]="program" [isOwner]="isOwner(program)"
+                [isBookmarked]="isBookmarked(program.id)" (open)="openProgram($event)"
+                (duplicate)="duplicateProgram($event)" (togglePublic)="togglePublic($event)"
+                (delete)="deleteProgram($event)" (bookmark)="bookmarkProgram($event)"
                 (unbookmark)="unbookmarkProgram($event)">
               </app-program-card>
             </ion-col>
@@ -103,50 +85,36 @@
 
         @if (totalPages() > 1) {
         <div class="pagination">
-          <ion-button
-            fill="clear"
-            size="small"
-            [disabled]="page() === 1"
-            (click)="setPage(1)"
-            aria-label="First page">
+          <ion-button fill="clear" size="small" [disabled]="page() === 1" (click)="setPage(1)" aria-label="First page">
             <ion-icon name="play-back"></ion-icon>
           </ion-button>
-          <ion-button
-            fill="clear"
-            size="small"
-            [disabled]="page() === 1"
-            (click)="setPage(page() - 1)">
+          <ion-button fill="clear" size="small" [disabled]="page() === 1" (click)="setPage(page() - 1)">
             <ion-icon slot="start" name="chevron-back"></ion-icon>
             Prev
           </ion-button>
-          @for (p of pages(); track p) {
-          <ion-button
-            fill="clear"
-            size="small"
-            [class.page-active]="p === page()"
-            (click)="setPage(p)">
-            {{ p }}
+          @for (item of paginationItems(); track item.key) {
+          @if (item.type === 'page') {
+          <ion-button fill="clear" size="small" [class.page-active]="item.page === page()" (click)="setPage(item.page)">
+            {{ item.page }}
+          </ion-button>
+          } @else {
+          <ion-button fill="clear" size="small" class="page-ellipsis" (click)="openJumpPrompt(item.suggestedPage)"
+            title="Go to page..." aria-label="Go to page">
+            ...
           </ion-button>
           }
-          <ion-button
-            fill="clear"
-            size="small"
-            [disabled]="page() === totalPages()"
-            (click)="setPage(page() + 1)">
+          }
+          <ion-button fill="clear" size="small" [disabled]="page() === totalPages()" (click)="setPage(page() + 1)">
             Next
             <ion-icon slot="end" name="chevron-forward"></ion-icon>
           </ion-button>
-          <ion-button
-            fill="clear"
-            size="small"
-            [disabled]="page() === totalPages()"
-            (click)="setPage(totalPages())"
+          <ion-button fill="clear" size="small" [disabled]="page() === totalPages()" (click)="setPage(totalPages())"
             aria-label="Last page">
             <ion-icon name="play-forward"></ion-icon>
           </ion-button>
         </div>
         <p class="page-info">
-          Showing {{ rangeStart() }}–{{ rangeEnd() }} of {{ totalPrograms() }} programs
+          Showing {{ rangeStart() }}-{{ rangeEnd() }} of {{ totalPrograms() }} programs
         </p>
         }
         }

@@ -1,7 +1,9 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
-import { NavController } from '@ionic/angular';
+import { NavController, AlertController } from '@ionic/angular';
 import { Subscription } from 'rxjs';
 import { AuthService } from '../../services/auth.service';
+import { ProfileService } from '../../services/profile.service';
+import { SupabaseService } from '../../services/supabase.service';
 import { ToastService } from '../../services/toast.service';
 import { equipmentIcon } from '../../shared/equipment-icons';
 
@@ -20,10 +22,14 @@ export class ProfilePage implements OnInit, OnDestroy {
     | 'password'
     | 'reset'
     | 'signout'
+    | 'delete'
     | null = null;
 
   firstName = '';
   lastName = '';
+  username = '';
+  emailInput = '';
+  bio = '';
   units = 'kg';
   gender = '';
   equipment: string[] = ['bodyweight'];
@@ -94,7 +100,7 @@ export class ProfilePage implements OnInit, OnDestroy {
   expandedCategories = new Set<string>(['Essentials', 'Common Additions']);
 
   private avatarSub?: Subscription;
-  private loaded = { first: '', last: '', units: 'kg', gender: '', equipment: ['bodyweight'] };
+  private loaded = { first: '', last: '', username: '', email: '', bio: '', units: 'kg', gender: '', equipment: ['bodyweight'] };
 
   private onDocClick = (event: Event) => {
     const target = event.target as HTMLElement | null;
@@ -106,16 +112,73 @@ export class ProfilePage implements OnInit, OnDestroy {
 
   constructor(
     private authService: AuthService,
+    private profileService: ProfileService,
+    private supabaseService: SupabaseService,
     private navCtrl: NavController,
+    private alertCtrl: AlertController,
     private toastService: ToastService
   ) {}
 
-  ngOnInit() {
+  async ngOnInit() {
     document.addEventListener('click', this.onDocClick);
     this.avatarSub = this.authService.avatarUrl$.subscribe((url) => {
       this.avatarUrl = url;
     });
-    this.loadProfile();
+    await this.handleAuthUrlParams();
+    await this.loadProfile();
+  }
+
+  async ionViewWillEnter() {
+    await this.handleAuthUrlParams();
+    await this.loadProfile();
+  }
+
+  async handleAuthUrlParams() {
+    const search = window.location.search;
+    const hash = window.location.hash;
+
+    const params = new URLSearchParams(search);
+    const code = params.get('code');
+    const tokenHash = params.get('token_hash');
+    const type = params.get('type');
+
+    let handled = false;
+
+    if (code) {
+      try {
+        const { error } = await this.supabaseService.supabase.auth.exchangeCodeForSession(code);
+        if (!error) {
+          handled = true;
+        } else {
+          console.warn('exchangeCodeForSession error:', error.message);
+        }
+      } catch (err) {
+        console.warn('exchangeCodeForSession failed:', err);
+      }
+    } else if (tokenHash) {
+      try {
+        const otpType = (type as any) || 'email_change';
+        const { error } = await this.supabaseService.supabase.auth.verifyOtp({
+          token_hash: tokenHash,
+          type: otpType,
+        });
+        if (!error) {
+          handled = true;
+        } else {
+          console.warn('verifyOtp error:', error.message);
+        }
+      } catch (err) {
+        console.warn('verifyOtp failed:', err);
+      }
+    } else if (hash && (hash.includes('access_token') || hash.includes('type=email_change'))) {
+      handled = true;
+    }
+
+    if (handled) {
+      // Clean query params / hash from address bar without reloading
+      window.history.replaceState({}, document.title, window.location.origin + window.location.pathname);
+      await this.toastService.success('Email confirmation processed!');
+    }
   }
 
   ngOnDestroy() {
@@ -131,10 +194,16 @@ export class ProfilePage implements OnInit, OnDestroy {
     return this.user?.email ?? '';
   }
 
+  get pendingEmail(): string | null {
+    return this.authService.pendingEmail;
+  }
+
   get displayName() {
     const meta = this.user?.user_metadata;
     const name = meta?.['full_name'] ?? meta?.['username'] ?? '';
-    return typeof name === 'string' ? name : '';
+    if (typeof name === 'string' && name.trim()) return name.trim();
+    if (this.username) return this.username;
+    return 'Lifter';
   }
 
   get isLoggedIn() {
@@ -177,13 +246,18 @@ export class ProfilePage implements OnInit, OnDestroy {
     return (
       this.loaded.first !== this.firstName.trim() ||
       this.loaded.last !== this.lastName.trim() ||
+      this.loaded.username !== this.username.trim() ||
+      this.loaded.email !== this.emailInput.trim() ||
+      this.loaded.bio !== this.bio.trim() ||
       this.loaded.units !== this.units ||
       this.loaded.gender !== this.gender ||
       JSON.stringify(this.loaded.equipment.sort()) !== JSON.stringify(this.equipment.sort())
     );
   }
 
-  loadProfile() {
+  async loadProfile() {
+    await this.authService.refreshSession();
+
     const meta = (this.user?.user_metadata ?? {}) as Record<string, unknown>;
     const fullName = String(meta?.['full_name'] ?? '');
     const parts = fullName.trim().split(/\s+/).filter(Boolean);
@@ -191,11 +265,46 @@ export class ProfilePage implements OnInit, OnDestroy {
     const last = parts.slice(1).join(' ');
     this.firstName = first;
     this.lastName = last;
+    this.username = String(meta?.['username'] ?? '');
+    this.bio = String(meta?.['bio'] ?? '');
+    this.emailInput = this.email;
     this.units = meta?.['units'] === 'lbs' ? 'lbs' : 'kg';
     this.gender =
       typeof meta?.['gender'] === 'string' ? (meta['gender'] as string) : '';
     this.equipment = (meta?.['equipment'] as string[]) ?? ['bodyweight'];
-    this.loaded = { first, last, units: this.units, gender: this.gender, equipment: this.equipment };
+
+    // Also load freshest profile from database
+    const userId = this.user?.id;
+    if (userId) {
+      try {
+        const prof = await this.profileService.getProfileWithStats(userId);
+        if (prof) {
+          if (prof.username) this.username = prof.username;
+          if (prof.bio) this.bio = prof.bio;
+        }
+      } catch (err) {
+        console.warn('Could not fetch DB profile:', err);
+      }
+    }
+
+    // If user has no username set yet, provide a clean handle suggestion from email prefix
+    if (!this.username && this.email) {
+      const suggested = this.email.split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g, '');
+      if (suggested && suggested.length >= 3) {
+        this.username = suggested;
+      }
+    }
+
+    this.loaded = {
+      first,
+      last,
+      username: this.username,
+      email: this.email,
+      bio: this.bio,
+      units: this.units,
+      gender: this.gender,
+      equipment: [...this.equipment],
+    };
   }
 
   toggleDropdown(name: 'units' | 'gender') {
@@ -244,6 +353,13 @@ export class ProfilePage implements OnInit, OnDestroy {
       .join(' ');
   }
 
+  viewPublicProfile() {
+    const id = this.user?.id;
+    if (id) {
+      this.navCtrl.navigateForward(['/profile', id]);
+    }
+  }
+
   async saveProfile() {
     if (this.busy) {
       return;
@@ -251,29 +367,147 @@ export class ProfilePage implements OnInit, OnDestroy {
     const first = this.firstName.trim();
     const last = this.lastName.trim();
     if (first.length < 2 || !/\p{L}/u.test(first)) {
-      await this.toastService.error('Name must be at least 2 characters.');
+      await this.toastService.error('First name must be at least 2 characters.');
       return;
     }
     if (last && (last.length < 2 || !/\p{L}/u.test(last))) {
-      await this.toastService.error('Name must be at least 2 characters.');
+      await this.toastService.error('Last name must be at least 2 characters.');
+      return;
+    }
+
+    const cleanUsername = this.username.trim();
+    if (cleanUsername) {
+      if (cleanUsername.length < 3) {
+        await this.toastService.error('Username must be at least 3 characters.');
+        return;
+      }
+      if (!/^[a-zA-Z0-9_]+$/.test(cleanUsername)) {
+        await this.toastService.error('Username can only contain letters, numbers, and underscores.');
+        return;
+      }
+    }
+
+    const cleanEmail = this.emailInput.trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      await this.toastService.error('Please enter a valid email address.');
       return;
     }
 
     this.busy = 'save';
     try {
+      let emailNotice = '';
+      if (cleanEmail !== this.loaded.email.toLowerCase()) {
+        const { data: emailData, error: emailErr } = await this.authService.updateEmail(cleanEmail);
+        if (emailErr) {
+          await this.toastService.error(emailErr.message);
+          return;
+        }
+        if (emailData?.user?.new_email) {
+          emailNotice = ` Confirmation link sent to ${cleanEmail}. Please check both your new and current email inboxes to confirm.`;
+        } else {
+          emailNotice = ' Email updated.';
+        }
+      }
+
       const fullName = last ? `${first} ${last}` : first;
-      const { error } = await this.authService.updateProfile({
+      const { error } = await this.profileService.updateProfile({
         full_name: fullName,
+        username: cleanUsername,
+        bio: this.bio.trim(),
         units: this.units,
-        gender: this.gender || null,
+        gender: this.gender || undefined,
         equipment: this.equipment,
       });
+
       if (error) {
         await this.toastService.error(error.message);
         return;
       }
-      this.loadProfile();
-      await this.toastService.success('Profile updated.');
+
+      await this.loadProfile();
+      await this.toastService.success('Profile and account updated.' + emailNotice);
+    } finally {
+      this.busy = null;
+    }
+  }
+
+  async checkEmailStatus() {
+    this.busy = 'save';
+    try {
+      await this.authService.refreshSession();
+      await this.loadProfile();
+      if (!this.pendingEmail) {
+        await this.toastService.success(`Email is confirmed and active: ${this.email}`);
+      } else {
+        await this.toastService.info(
+          `Confirmation still pending for ${this.pendingEmail}. If your account requires double confirmation, check both ${this.email} and ${this.pendingEmail}.`
+        );
+      }
+    } finally {
+      this.busy = null;
+    }
+  }
+
+  async cancelPendingEmail() {
+    if (!this.pendingEmail) return;
+    const alert = await this.alertCtrl.create({
+      header: 'Cancel Email Change?',
+      message: `Cancel the pending request to change your email to "${this.pendingEmail}"? Your email will stay "${this.email}".`,
+      buttons: [
+        { text: 'Keep Pending', role: 'cancel' },
+        {
+          text: 'Yes, Cancel Change',
+          role: 'destructive',
+          handler: async () => {
+            const { error } = await this.authService.cancelEmailChange();
+            if (error) {
+              await this.toastService.error(error.message);
+            } else {
+              await this.toastService.success('Email change request cancelled.');
+              await this.loadProfile();
+            }
+          },
+        },
+      ],
+    });
+    await alert.present();
+  }
+
+  async confirmDeleteAccount() {
+    if (this.busy) return;
+
+    const alert = await this.alertCtrl.create({
+      header: 'Delete Account Permanently?',
+      subHeader: 'Warning: This cannot be undone',
+      message:
+        'Your profile, published workout programs, and all associated community data will be permanently deleted.',
+      cssClass: 'custom-alert',
+      buttons: [
+        {
+          text: 'Cancel',
+          role: 'cancel',
+        },
+        {
+          text: 'Delete My Account',
+          cssClass: 'alert-danger',
+          handler: () => {
+            void this.doDeleteAccount();
+          },
+        },
+      ],
+    });
+
+    await alert.present();
+  }
+
+  private async doDeleteAccount() {
+    this.busy = 'delete';
+    try {
+      await this.profileService.deleteAccount();
+      await this.toastService.success('Your account has been deleted.');
+      this.navCtrl.navigateRoot('/auth/sign-in');
+    } catch (err: any) {
+      await this.toastService.error(err?.message || 'Failed to delete account.');
     } finally {
       this.busy = null;
     }

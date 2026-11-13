@@ -1,0 +1,10 @@
+# Allow search engines to index web pages and descriptions for SEO
+User-agent: *
+Allow: /
+
+# Disallow image indexing bots
+User-agent: Googlebot-Image
+Disallow: /
+
+User-agent: msnbot-media
+Disallow: /

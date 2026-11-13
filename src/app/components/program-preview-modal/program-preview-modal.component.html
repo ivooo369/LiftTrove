@@ -225,6 +225,15 @@
                       <ion-icon name="git-compare-outline"></ion-icon>Superset {{ ex.superset_group }}
                     </ion-badge>
                     }
+                    <button
+                      type="button"
+                      class="preview-swap-btn"
+                      title="Swap biomechanically equivalent exercise"
+                      (click)="openExerciseSwap($event, dayIndex, exIndex, ex.exercise)"
+                    >
+                      <ion-icon name="swap-horizontal-outline"></ion-icon>
+                      <span>Swap</span>
+                    </button>
                   </div>
                 </div>
               </div>
@@ -288,6 +297,11 @@
 
     @if (program) {
     <ion-footer class="preview-footer">
+      <button type="button" class="preview-btn preview-btn-ghost" (click)="exportPdf()"
+        [disabled]="generating || saving" title="Export as PDF">
+        <ion-icon name="document-text-outline"></ion-icon>
+        Export PDF
+      </button>
       <button type="button" class="preview-btn preview-btn-ghost" (click)="regenerate()"
         [disabled]="generating || saving">
         <ion-icon name="refresh-outline"></ion-icon>

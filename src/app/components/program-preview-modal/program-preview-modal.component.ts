@@ -1,8 +1,10 @@
 import {
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
   EventEmitter,
   Input,
+  NgZone,
   OnChanges,
   OnInit,
   Output,
@@ -15,8 +17,12 @@ import { GeneratedProgram, GeneratedProgramDay, GeneratedProgramExercise, Genera
 import { equipmentIcon } from '../../shared/equipment-icons';
 import { ExerciseCardComponent } from '../exercise-card/exercise-card.component';
 import { ExerciseDetailModalComponent } from '../exercise-detail-modal/exercise-detail-modal.component';
+import { ExerciseSwapModalComponent } from '../exercise-swap-modal/exercise-swap-modal.component';
+import { DbExercise } from '../../models/database.types';
 import { HoverAnimDirective } from '../hover-anim/hover-anim.directive';
 import { addIcons } from 'ionicons';
+import { PdfExportService } from '../../services/pdf-export.service';
+import { ToastService } from '../../services/toast.service';
 
 const MUSCLE_META: Record<string, { label: string; icon: string; color: string }> = {
   chest: { label: 'Chest', icon: 'heart-outline', color: '#ff6b6b' },
@@ -80,6 +86,7 @@ export class ProgramPreviewModalComponent implements OnInit, OnChanges {
   @Output() onConfirm = new EventEmitter<void>();
   @Output() onRegenerate = new EventEmitter<void>();
   @Output() onEditInBuilder = new EventEmitter<void>();
+  @Output() programChange = new EventEmitter<GeneratedProgram>();
 
   expandedDays: Set<number> = new Set();
   uniqueEquipment: string[] = [];
@@ -95,8 +102,81 @@ export class ProgramPreviewModalComponent implements OnInit, OnChanges {
     'quads', 'hamstrings', 'glutes', 'calves', 'abs'
   ];
 
-  constructor() {
+  constructor(
+    private pdfExportService: PdfExportService,
+    private toastService: ToastService,
+    private modalCtrl: ModalController,
+    private cdr: ChangeDetectorRef,
+    private ngZone: NgZone,
+  ) {
     addIcons({ 'bench-outline': 'assets/icons/bench-outline.svg' });
+  }
+
+  async openExerciseSwap(event: Event, dayIndex: number, exIndex: number, currentEx: DbExercise) {
+    event.stopPropagation();
+    const modal = await this.modalCtrl.create({
+      component: ExerciseSwapModalComponent,
+      componentProps: {
+        currentExercise: currentEx,
+        excludedMovements: this.program?.generator_settings?.excluded_movements ?? [],
+      },
+      cssClass: 'exercise-swap-modal-sheet',
+    });
+    await modal.present();
+
+    const { data } = await modal.onWillDismiss();
+    if (data?.swappedExercise && this.program?.days[dayIndex]?.exercises[exIndex]) {
+      const swapped: DbExercise = data.swappedExercise;
+      this.ngZone.run(() => {
+        if (!this.program?.days[dayIndex]?.exercises[exIndex]) return;
+
+        // Immutably clone exercises array with the swapped item
+        const updatedExercises = this.program.days[dayIndex].exercises.map((item, idx) => {
+          if (idx === exIndex) {
+            return {
+              ...item,
+              exercise: swapped,
+            };
+          }
+          return item;
+        });
+
+        // Immutably clone days array
+        const updatedDays = this.program.days.map((day, dIdx) => {
+          if (dIdx === dayIndex) {
+            return {
+              ...day,
+              exercises: updatedExercises,
+            };
+          }
+          return day;
+        });
+
+        // Reassign program reference
+        this.program = {
+          ...this.program,
+          days: updatedDays,
+        };
+
+        this.syncDerived();
+        this.programChange.emit(this.program);
+        this.cdr.markForCheck();
+        this.cdr.detectChanges();
+        void this.toastService.success(`Swapped to ${swapped.name}`);
+      });
+    }
+  }
+
+  exportPdf() {
+    if (!this.program) return;
+    try {
+      this.pdfExportService.exportGeneratedProgram(this.program);
+      void this.toastService.success('PDF exported successfully!');
+    } catch (err) {
+      void this.toastService.error(
+        err instanceof Error ? err.message : 'Failed to export PDF.'
+      );
+    }
   }
 
   ngOnInit() {
@@ -264,8 +344,8 @@ export class ProgramPreviewModalComponent implements OnInit, OnChanges {
     return day.day_name;
   }
 
-  trackByExercise(_index: number, exercise: GeneratedProgramExercise): string {
-    return exercise.exercise.id;
+  trackByExercise(index: number, exercise: GeneratedProgramExercise): string {
+    return `${index}_${exercise.exercise.id}`;
   }
 
   openExercise(exercise: any) {

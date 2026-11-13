@@ -1,0 +1,187 @@
+<ion-header class="ion-no-border modal-header">
+  <ion-toolbar class="modal-toolbar">
+    <ion-title>
+      <div class="modal-title-wrap">
+        <ion-icon name="barbell-outline" class="title-icon"></ion-icon>
+        <span>BARBELL PLATE CALCULATOR</span>
+      </div>
+    </ion-title>
+    <ion-buttons slot="end">
+      <button class="close-btn" (click)="dismiss()" aria-label="Close calculator" title="Close calculator">
+        <ion-icon name="close-outline"></ion-icon>
+      </button>
+    </ion-buttons>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content class="calc-content">
+  <div class="calc-container">
+    <!-- Unit Selector & Bar Type Strip -->
+    <div class="top-controls">
+      <div class="unit-toggle-group">
+        <button
+          type="button"
+          class="unit-btn"
+          [class.active]="selectedUnit() === 'kg'"
+          (click)="setUnit('kg')"
+        >
+          KG
+        </button>
+        <button
+          type="button"
+          class="unit-btn"
+          [class.active]="selectedUnit() === 'lbs'"
+          (click)="setUnit('lbs')"
+        >
+          LBS
+        </button>
+      </div>
+
+      <div class="bar-select-wrap">
+        <span class="bar-label">BARBELL:</span>
+        <div class="bar-pills">
+          @for (bar of barOptions; track bar.label) {
+            @let bWeight = selectedUnit() === 'kg' ? bar.weightKg : bar.weightLbs;
+            <button
+              type="button"
+              class="bar-pill"
+              [class.active]="selectedBar() === bWeight"
+              (click)="setBar(bWeight)"
+            >
+              {{ bWeight }}{{ selectedUnit() }}
+            </button>
+          }
+        </div>
+      </div>
+    </div>
+
+    <!-- Weight Input & Quick Steppers -->
+    <div class="weight-input-card">
+      <span class="field-caption">TARGET TOTAL WEIGHT</span>
+      <div class="input-row">
+        <button type="button" class="stepper-btn" (click)="adjustWeight(selectedUnit() === 'kg' ? -5 : -10)">
+          {{ selectedUnit() === 'kg' ? '-5' : '-10' }}
+        </button>
+        <button type="button" class="stepper-btn stepper-btn--minor" (click)="adjustWeight(selectedUnit() === 'kg' ? -2.5 : -5)">
+          {{ selectedUnit() === 'kg' ? '-2.5' : '-5' }}
+        </button>
+
+        <div class="input-box">
+          <input
+            type="number"
+            class="weight-input"
+            [value]="targetWeight()"
+            (input)="onWeightInput($event)"
+            step="1"
+            min="0"
+          />
+          <span class="unit-suffix">{{ selectedUnit() }}</span>
+        </div>
+
+        <button type="button" class="stepper-btn stepper-btn--minor" (click)="adjustWeight(selectedUnit() === 'kg' ? +2.5 : +5)">
+          {{ selectedUnit() === 'kg' ? '+2.5' : '+5' }}
+        </button>
+        <button type="button" class="stepper-btn" (click)="adjustWeight(selectedUnit() === 'kg' ? +5 : +10)">
+          {{ selectedUnit() === 'kg' ? '+5' : '+10' }}
+        </button>
+      </div>
+    </div>
+
+    <!-- VISUAL BARBELL SLEEVE GRAPHIC -->
+    <div class="barbell-graphic-card">
+      <div class="graphic-header">
+        <span class="graphic-label">LOAD PER SIDE</span>
+        <span class="per-side-val">
+          <strong>{{ calculation().weightPerSide }} {{ selectedUnit() }}</strong> on each side
+        </span>
+      </div>
+
+      <div class="barbell-stage">
+        <!-- Center Barbell Shaft -->
+        <div class="bar-shaft">
+          <div class="knurl-pattern"></div>
+          <span class="bar-text">{{ selectedBar() }}{{ selectedUnit() }} BAR</span>
+        </div>
+
+        <!-- Collar Stopper -->
+        <div class="bar-collar"></div>
+
+        <!-- Loaded Plates Stack -->
+        <div class="bar-sleeve">
+          <div class="sleeve-rail"></div>
+
+          @if (calculation().flatPlateList.length > 0) {
+            <div class="plates-stack">
+              @for (plate of calculation().flatPlateList; track $index) {
+                <div
+                  class="visual-plate"
+                  [style.background]="plate.color"
+                  [style.color]="plate.textColor"
+                  [style.height.%]="plate.heightPercent"
+                >
+                  <span class="plate-text">{{ plate.weight }}</span>
+                </div>
+              }
+            </div>
+            <!-- Collar Clamp -->
+            <div class="barbell-clamp" title="Spring Collar Clamp"></div>
+          } @else {
+            <div class="empty-sleeve-hint">
+              <span>Barbell Only (No Plates Needed)</span>
+            </div>
+          }
+        </div>
+      </div>
+    </div>
+
+    <!-- Plate Breakdown List -->
+    <div class="breakdown-card">
+      <div class="breakdown-title">
+        <ion-icon name="layers-outline"></ion-icon>
+        <span>Plates Required (Per Side)</span>
+      </div>
+
+      @if (calculation().platesPerSide.length > 0) {
+        <div class="plates-summary-grid">
+          @for (p of calculation().platesPerSide; track p.weight) {
+            <div class="plate-chip" [style.border-left-color]="p.color">
+              <span class="plate-dot" [style.background]="p.color"></span>
+              <span class="plate-qty">{{ p.count }} ×</span>
+              <span class="plate-weight-num">{{ p.weight }} {{ selectedUnit() }}</span>
+            </div>
+          }
+        </div>
+      } @else {
+        <p class="empty-plates-text">No plates needed. Just lift the empty barbell!</p>
+      }
+
+      @if (calculation().remainder > 0) {
+        <div class="remainder-banner">
+          <ion-icon name="alert-circle-outline"></ion-icon>
+          <span>
+            Target weight cannot be loaded exactly. Closest total:
+            <strong>{{ calculation().actualTotal }} {{ selectedUnit() }}</strong> ({{ calculation().remainder }} {{ selectedUnit() }} unachievable with available plates).
+          </span>
+        </div>
+      }
+    </div>
+
+    <!-- Total Summary & Action Buttons -->
+    <div class="calc-footer">
+      <div class="summary-line">
+        <span class="summary-label">Total Weight:</span>
+        <span class="summary-val">{{ calculation().actualTotal }} {{ selectedUnit() }}</span>
+      </div>
+
+      <div class="action-row">
+        <button type="button" class="cancel-btn" (click)="dismiss()">
+          Cancel
+        </button>
+        <button type="button" class="apply-btn" (click)="applyAndClose()">
+          <ion-icon name="checkmark-circle"></ion-icon>
+          <span>Apply to Set ({{ calculation().actualTotal }} {{ selectedUnit() }})</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</ion-content>

@@ -1,0 +1,256 @@
+<ion-header class="ion-no-border modal-header">
+  <ion-toolbar class="modal-toolbar">
+    <ion-title>
+      <div class="modal-title-wrap">
+        <ion-icon name="repeat-outline" class="title-icon"></ion-icon>
+        <span>SWAP EXERCISE</span>
+      </div>
+    </ion-title>
+    <ion-buttons slot="end">
+      <button class="close-btn" (click)="dismiss()" aria-label="Close" title="Close">
+        <ion-icon name="close-outline"></ion-icon>
+      </button>
+    </ion-buttons>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content class="swap-content">
+  <div class="swap-container">
+    <!-- Current Exercise Card Being Replaced -->
+    <div class="current-exercise-banner">
+      <span class="banner-tag">CURRENT EXERCISE BEING REPLACED</span>
+      <div class="current-ex-body">
+        <div class="current-ex-meta">
+          <h3 class="current-ex-name">{{ currentExercise.name }}</h3>
+          <div class="current-ex-chips">
+            <span class="chip-item chip-item--muscle">
+              {{ formatMuscles(currentExercise.target_muscles) }}
+            </span>
+            @if (currentExercise.equipments && currentExercise.equipments.length > 0) {
+              <span class="chip-item chip-item--equip">
+                {{ formatEquipment(currentExercise.equipments) }}
+              </span>
+            }
+            @if (currentExercise.mechanic) {
+              <span class="chip-item chip-item--mech">
+                {{ currentExercise.mechanic | titlecase }}
+              </span>
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Equipment Filter Section with Continuous Nav Arrows & Butter-Smooth Gold Scroll Line -->
+    <div class="filter-strip-section">
+      <div class="filter-strip-wrapper">
+        <button
+          type="button"
+          class="strip-nav-btn strip-nav-btn--left"
+          [class.disabled-arrow]="!canScrollLeft()"
+          (pointerdown)="startContinuousScroll(-1, $event)"
+          (pointerup)="stopContinuousScroll()"
+          (pointerleave)="stopContinuousScroll()"
+          (pointercancel)="stopContinuousScroll()"
+          aria-label="Scroll equipments left"
+          title="Scroll left (hold to scroll continuously)"
+        >
+          <ion-icon name="chevron-back"></ion-icon>
+        </button>
+
+        <div
+          #filterStrip
+          class="filter-strip"
+          [class.dragging]="isDraggingThumb()"
+          (scroll)="updateScrollState()"
+        >
+          @for (eq of equipmentFilters(); track eq.value) {
+            <button
+              type="button"
+              class="filter-pill"
+              [class.active]="selectedEquipment() === eq.value"
+              (click)="setEquipmentFilter(eq.value)"
+            >
+              <span>{{ eq.label }}</span>
+              <span class="pill-count">{{ eq.count }}</span>
+            </button>
+          }
+        </div>
+
+        <button
+          type="button"
+          class="strip-nav-btn strip-nav-btn--right"
+          [class.disabled-arrow]="!canScrollRight()"
+          (pointerdown)="startContinuousScroll(1, $event)"
+          (pointerup)="stopContinuousScroll()"
+          (pointerleave)="stopContinuousScroll()"
+          (pointercancel)="stopContinuousScroll()"
+          aria-label="Scroll equipments right"
+          title="Scroll right (hold to scroll continuously)"
+        >
+          <ion-icon name="chevron-forward"></ion-icon>
+        </button>
+      </div>
+
+      <!-- Custom Interactive Gold Scrollbar Track & Thumb -->
+      @if (hasOverflow()) {
+        <div class="custom-scrollbar-row">
+          <div
+            #scrollTrack
+            class="custom-scrollbar-track"
+            (click)="onTrackClick($event)"
+            title="Click or drag to scroll equipments"
+          >
+            <div
+              class="custom-scrollbar-thumb"
+              [class.dragging]="isDraggingThumb()"
+              [style.left.%]="thumbLeft()"
+              [style.width.%]="thumbWidth()"
+              (pointerdown)="startThumbDrag($event)"
+            ></div>
+          </div>
+        </div>
+      }
+    </div>
+
+    <!-- Search Input -->
+    <div class="search-box">
+      <ion-icon name="search-outline"></ion-icon>
+      <input
+        type="text"
+        placeholder="Search alternatives by name..."
+        [ngModel]="searchQuery()"
+        (ngModelChange)="onSearchChange($event)"
+        class="search-input"
+      />
+      @if (searching()) {
+        <ion-spinner name="crescent" color="tertiary" style="width: 1rem; height: 1rem;"></ion-spinner>
+      }
+      @if (searchQuery()) {
+        <button type="button" class="clear-search-btn" (click)="onSearchChange('')">
+          <ion-icon name="close-circle"></ion-icon>
+        </button>
+      }
+    </div>
+
+    @if (activeInjuries().length > 0) {
+      <div class="injury-filter-bar">
+        <div class="injury-filter-info">
+          <ion-icon name="shield-checkmark-outline"></ion-icon>
+          <span>Injury Filter: <strong>{{ activeInjuryLabel() }}</strong></span>
+          @if (excludedCount() > 0 && hideInjuryExcluded()) {
+            <span class="injury-hidden-count">({{ excludedCount() }} risky hidden)</span>
+          }
+        </div>
+        @if (excludedCount() > 0) {
+          <button type="button" class="injury-toggle-btn" (click)="toggleHideInjuryExcluded()">
+            {{ hideInjuryExcluded() ? 'Show All' : 'Hide Risky' }}
+          </button>
+        }
+      </div>
+    }
+
+    <!-- Substitutes List -->
+    <div class="substitutes-list-section">
+      @if (loading()) {
+        <div class="state-block">
+          <ion-spinner name="crescent" color="tertiary"></ion-spinner>
+          <p>Analyzing biomechanical substitutes...</p>
+        </div>
+      } @else if (error()) {
+        <div class="state-block state-block--error">
+          <ion-icon name="alert-circle-outline"></ion-icon>
+          <p>{{ error() }}</p>
+          <button type="button" class="retry-btn" (click)="loadSubstitutes()">Retry</button>
+        </div>
+      } @else if (filteredSubstitutes().length === 0) {
+        <div class="state-block">
+          <ion-icon name="help-circle-outline"></ion-icon>
+          <p>No matching exercises found for this equipment filter.</p>
+        </div>
+      } @else {
+        <div class="substitutes-grid">
+          @for (item of filteredSubstitutes(); track item.exercise.id) {
+            @let isSelected = selectedExercise()?.id === item.exercise.id;
+            @let isCurrent = item.exercise.id === currentExercise.id;
+            <div
+              class="substitute-card"
+              [class.selected]="isSelected"
+              [class.current-card]="isCurrent"
+              (click)="selectExercise(item.exercise)"
+              role="button"
+              tabindex="0"
+            >
+              <div class="sub-radio-wrap">
+                <div class="custom-radio" [class.checked]="isSelected" [class.current-checked]="isCurrent && isSelected">
+                  @if (isSelected) {
+                    <ion-icon name="checkmark"></ion-icon>
+                  }
+                </div>
+              </div>
+
+              <div class="sub-thumb">
+                @if (getThumbUrl(item.exercise); as thumb) {
+                  <img [src]="thumb" [alt]="item.exercise.name" loading="lazy" />
+                } @else {
+                  <ion-icon name="barbell-outline"></ion-icon>
+                }
+              </div>
+
+              <div class="sub-info">
+                <div class="sub-badge-row">
+                  <div class="sub-reason-badge" [class.sub-reason-badge--current]="isCurrent">
+                    <ion-icon [name]="isCurrent ? 'bookmark-outline' : 'sparkles-outline'"></ion-icon>
+                    <span>{{ item.matchReason }}</span>
+                  </div>
+                  @if (activeInjuries().length > 0 && item.injuryRisk === 'caution') {
+                    <span class="injury-risk-badge injury-risk-badge--caution">Use Caution</span>
+                  } @else if (activeInjuries().length > 0 && item.injuryRisk === 'excluded') {
+                    <span class="injury-risk-badge injury-risk-badge--excluded">Avoid (Injury)</span>
+                  }
+                </div>
+                <h4 class="sub-name">{{ item.exercise.name }}</h4>
+                <div class="sub-chips">
+                  <span class="sub-chip">{{ formatMuscles(item.exercise.target_muscles) }}</span>
+                  <span class="sub-chip sub-chip--equip">{{ formatEquipment(item.exercise.equipments) }}</span>
+                  @if (item.exercise.mechanic) {
+                    <span class="sub-chip sub-chip--mech">{{ item.exercise.mechanic | titlecase }}</span>
+                  }
+                </div>
+              </div>
+            </div>
+          }
+        </div>
+      }
+    </div>
+  </div>
+</ion-content>
+
+<!-- Docked Footer Action Bar (Flush against bottom border, zero awkward empty distance) -->
+<ion-footer class="ion-no-border modal-footer-bar">
+  <div class="swap-footer-wrap">
+    <div class="swap-footer">
+      <div class="chosen-preview">
+        <span class="chosen-label">
+          {{ isCurrentSelected() ? 'CURRENT IN PROGRAM:' : 'SELECTED REPLACEMENT:' }}
+        </span>
+        <span class="chosen-name">{{ selectedExercise()?.name }}</span>
+      </div>
+      <div class="footer-buttons">
+        <button type="button" class="cancel-swap-btn" (click)="dismiss()">
+          Close
+        </button>
+        <button
+          type="button"
+          class="confirm-swap-btn"
+          [disabled]="isCurrentSelected()"
+          [class.disabled]="isCurrentSelected()"
+          (click)="confirmSwap()"
+        >
+          <ion-icon [name]="isCurrentSelected() ? 'hand-right-outline' : 'checkmark-done-circle'"></ion-icon>
+          <span>{{ isCurrentSelected() ? 'Select Alternative to Swap' : 'Confirm & Swap Exercise' }}</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</ion-footer>

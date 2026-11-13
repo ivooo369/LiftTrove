@@ -1,7 +1,9 @@
-import { ChangeDetectionStrategy, Component, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, NgZone, OnDestroy, OnInit } from '@angular/core';
 import { FormBuilder, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ModalController, NavController } from '@ionic/angular';
+import { Subject } from 'rxjs';
+import { takeUntil } from 'rxjs/operators';
 import { ProgramService, NewProgramData } from '../../services/program.service';
 import { ToastService } from '../../services/toast.service';
 import {
@@ -10,6 +12,14 @@ import {
   DbWorkoutProgram,
 } from '../../models/database.types';
 import { ExercisePickerModalComponent } from '../../components/exercise-picker-modal/exercise-picker-modal.component';
+import { ExerciseSwapModalComponent } from '../../components/exercise-swap-modal/exercise-swap-modal.component';
+import { GeneratedProgram, GeneratedProgramDay } from '../../services/program-generator/models/generator.types';
+import {
+  INJURY_PROFILE_OPTIONS,
+  InjuryArea,
+  InjuryProfileOption,
+  normalizeInjuryExclusions,
+} from '../../services/program-generator/selection/injury-rules';
 
 export interface ManualDay {
   id?: string;
@@ -26,17 +36,6 @@ export interface ManualDay {
   is_superset: Record<string, boolean>;
   superset_group: Record<string, number>;
 }
-
-const COVER_COLORS = [
-  '#6c5ce7',
-  '#00cec9',
-  '#fdcb6e',
-  '#e17055',
-  '#a29bfe',
-  '#00b893',
-  '#fd79a8',
-  '#0984e3',
-];
 
 const DEFAULT_DIFFICULTY = ['beginner', 'intermediate', 'expert'] as const;
 
@@ -57,11 +56,10 @@ const DEFAULT_GOALS = [
   changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: false,
 })
-export class ManualBuilderPage implements OnInit {
+export class ManualBuilderPage implements OnInit, OnDestroy {
   form = this.fb.group({
     title: ['', [Validators.required, Validators.maxLength(100)]],
     description: [''],
-    cover_color: ['#6c5ce7'],
     difficulty: ['intermediate' as (typeof DEFAULT_DIFFICULTY)[number]],
     goal_category: [[] as string[]],
     is_public: [true],
@@ -82,7 +80,6 @@ export class ManualBuilderPage implements OnInit {
 
   days: ManualDay[] = [];
 
-  readonly coverColors = COVER_COLORS;
   readonly difficulties = DEFAULT_DIFFICULTY;
   readonly goals = DEFAULT_GOALS;
   readonly exerciseTypes = ['all', 'compound', 'isolation'] as const;
@@ -92,15 +89,14 @@ export class ManualBuilderPage implements OnInit {
     'chest', 'back', 'shoulders', 'biceps', 'triceps',
     'quadriceps', 'hamstrings', 'glutes', 'calves', 'abs', 'forearms'
   ] as const;
-  readonly movementPatterns = [
-    'horizontal-push', 'vertical-push', 'horizontal-pull', 'vertical-pull',
-    'knee-dominant', 'hip-dominant', 'carry', 'core', 'rotation', 'anti-rotation'
-  ] as const;
+  readonly injuryOptions = INJURY_PROFILE_OPTIONS;
 
   loading = false;
   saving = false;
   isEditMode = false;
   programId: string | null = null;
+
+  private destroy$ = new Subject<void>();
 
   constructor(
     private fb: FormBuilder,
@@ -109,16 +105,62 @@ export class ManualBuilderPage implements OnInit {
     private route: ActivatedRoute,
     private navCtrl: NavController,
     private modalCtrl: ModalController,
-    private toastService: ToastService
+    private toastService: ToastService,
+    private cdr: ChangeDetectorRef,
+    private ngZone: NgZone
   ) {}
 
   ngOnInit() {
+    this.form.valueChanges
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(() => {
+        this.cdr.markForCheck();
+      });
+
     const id = this.route.snapshot.paramMap.get('id');
     const urlSegment = this.route.snapshot.url.toString();
 
+    const navState = history.state as
+      | { generatedProgram?: GeneratedProgram; formValue?: Record<string, any> }
+      | undefined;
+
+    if (navState?.generatedProgram) {
+      this.isEditMode = false;
+      const gen = navState.generatedProgram;
+      const fv = navState.formValue;
+      const gs = gen.generator_settings as Record<string, any> | undefined;
+
+      this.form.patchValue({
+        title: gen.title || fv?.['title'] || '',
+        description: gen.description || fv?.['description'] || '',
+        difficulty: fv?.['difficulty'] || gs?.['difficulty'] || 'intermediate',
+        goal_category: fv?.['goal_category'] || (gs?.['goal_category'] ? [gs['goal_category']] : ['hypertrophy']),
+        session_time_minutes: fv?.['session_time_minutes'] || gs?.['session_time_minutes'] || 60,
+        default_rest_seconds: fv?.['default_rest_seconds'] || gs?.['default_rest_seconds'] || 90,
+        supersets_enabled: !!(fv?.['supersets_enabled'] ?? gs?.['supersets']),
+        rpe_targets_enabled: !!(fv?.['rpe_targets_enabled'] ?? gs?.['rpe_targets']),
+        tempo_enabled: !!(fv?.['tempo_enabled'] ?? gs?.['tempo']),
+        exercise_type: fv?.['exercise_type'] || gs?.['exercise_type'] || 'all',
+        push_pull_balance: fv?.['push_pull_balance'] || gs?.['push_pull_balance'] || 'balanced',
+        focus_muscles: fv?.['focus_muscles'] || gs?.['focus_muscles'] || [],
+        volume_targets: fv?.['volume_targets'] || gs?.['volume_targets'] || {},
+        excluded_movements: normalizeInjuryExclusions(fv?.['excluded_movements'] || gs?.['excluded_movements']),
+        program_tags: fv?.['program_tags'] || gs?.['program_tags'] || [],
+        schedule_days: fv?.['schedule_days'] || gs?.['schedule_days'] || [],
+      });
+
+      this.days = gen.days.map((day) => this.buildDayFromGenerated(day));
+      if (this.days.length === 0) {
+        this.addDay('Day 1');
+      }
+      this.cdr.markForCheck();
+      return;
+    }
+
     if (urlSegment === 'manually') {
       this.isEditMode = false;
-      void this.addDay('Day 1');
+      this.addDay('Day 1');
+      this.cdr.markForCheck();
       return;
     }
 
@@ -129,15 +171,20 @@ export class ManualBuilderPage implements OnInit {
     }
   }
 
+  ngOnDestroy() {
+    this.destroy$.next();
+    this.destroy$.complete();
+  }
+
   async loadProgram(id: string) {
     this.loading = true;
+    this.cdr.markForCheck();
     try {
       const program = await this.programService.getProgramById(id);
 
       this.form.patchValue({
         title: program.title,
         description: program.description,
-        cover_color: program.cover_color,
         difficulty: program.difficulty,
         goal_category: program.goal_category,
         is_public: program.is_public,
@@ -150,7 +197,7 @@ export class ManualBuilderPage implements OnInit {
         push_pull_balance: program.generator_settings?.push_pull_balance || 'balanced',
         focus_muscles: program.generator_settings?.focus_muscles || [],
         volume_targets: (program.generator_settings?.volume_targets as unknown as Record<string, number>) ?? {},
-        excluded_movements: program.generator_settings?.excluded_movements || [],
+        excluded_movements: normalizeInjuryExclusions(program.generator_settings?.excluded_movements),
         program_tags: (program as any).tags || [],
         schedule_days: (program as any).schedule_days || [],
       });
@@ -163,6 +210,7 @@ export class ManualBuilderPage implements OnInit {
       this.navCtrl.back();
     } finally {
       this.loading = false;
+      this.cdr.markForCheck();
     }
   }
 
@@ -185,17 +233,71 @@ export class ManualBuilderPage implements OnInit {
         sets[dbEx.id] = ex.sets || 3;
         reps[dbEx.id] = ex.reps || '8-12';
         rest_seconds[dbEx.id] = ex.rest_seconds || 90;
-        rpe[dbEx.id] = ex.notes?.includes('RPE') ? ex.notes.split('RPE')[1]?.trim() || '' : '';
-        tempo[dbEx.id] = '';
         notes[dbEx.id] = ex.notes || '';
         equipment.push(...(dbEx.equipment_tags || []));
-        is_superset[dbEx.id] = false;
-        superset_group[dbEx.id] = 0;
+
+        if (ex.notes) {
+          const rpeMatch = ex.notes.match(/RPE\s*([0-9.]+)/i);
+          if (rpeMatch) rpe[dbEx.id] = rpeMatch[1];
+
+          const tempoMatch = ex.notes.match(/Tempo\s*([0-9-]+)/i);
+          if (tempoMatch) tempo[dbEx.id] = tempoMatch[1];
+
+          const supersetMatch = ex.notes.match(/Superset Group\s*([0-9]+)/i);
+          if (supersetMatch) {
+            is_superset[dbEx.id] = true;
+            superset_group[dbEx.id] = parseInt(supersetMatch[1], 10) || 1;
+          }
+        }
       }
     }
 
     return {
       id: day.id,
+      day_name: day.day_name,
+      day_notes: (day as any).day_notes || '',
+      exercises,
+      sets,
+      reps,
+      rest_seconds,
+      rpe,
+      tempo,
+      notes,
+      equipment: [...new Set(equipment)],
+      is_superset,
+      superset_group,
+    };
+  }
+
+  private buildDayFromGenerated(day: GeneratedProgramDay): ManualDay {
+    const exercises: DbExercise[] = [];
+    const sets: Record<string, number> = {};
+    const reps: Record<string, string> = {};
+    const rest_seconds: Record<string, number> = {};
+    const rpe: Record<string, string> = {};
+    const tempo: Record<string, string> = {};
+    const notes: Record<string, string> = {};
+    const equipment: string[] = [];
+    const is_superset: Record<string, boolean> = {};
+    const superset_group: Record<string, number> = {};
+
+    for (const item of day.exercises || []) {
+      const dbEx = item.exercise;
+      if (dbEx) {
+        exercises.push(dbEx);
+        sets[dbEx.id] = Math.max(1, Math.round(item.sets || 3));
+        reps[dbEx.id] = item.reps || '8-12';
+        rest_seconds[dbEx.id] = Math.max(15, Math.round(item.rest_seconds || 90));
+        notes[dbEx.id] = item.notes || '';
+        equipment.push(...(dbEx.equipment_tags || []));
+        rpe[dbEx.id] = item.rpe ? String(item.rpe) : '';
+        tempo[dbEx.id] = item.tempo || '';
+        is_superset[dbEx.id] = !!item.superset_group;
+        superset_group[dbEx.id] = item.superset_group || 0;
+      }
+    }
+
+    return {
       day_name: day.day_name,
       day_notes: '',
       exercises,
@@ -230,6 +332,7 @@ export class ManualBuilderPage implements OnInit {
         superset_group: {},
       },
     ];
+    this.cdr.markForCheck();
   }
 
   updateDay(dayIndex: number, newName: string | null | undefined) {
@@ -237,10 +340,12 @@ export class ManualBuilderPage implements OnInit {
     this.days = this.days.map((day, i) =>
       i === dayIndex ? { ...day, day_name: newName ?? day.day_name } : day
     );
+    this.cdr.markForCheck();
   }
 
   removeDay(dayIndex: number) {
     this.days = this.days.filter((_, i) => i !== dayIndex);
+    this.cdr.markForCheck();
   }
 
   moveDayUp(dayIndex: number) {
@@ -248,6 +353,7 @@ export class ManualBuilderPage implements OnInit {
     const updated = [...this.days];
     [updated[dayIndex - 1], updated[dayIndex]] = [updated[dayIndex], updated[dayIndex - 1]];
     this.days = updated;
+    this.cdr.markForCheck();
   }
 
   moveDayDown(dayIndex: number) {
@@ -255,6 +361,7 @@ export class ManualBuilderPage implements OnInit {
     const updated = [...this.days];
     [updated[dayIndex], updated[dayIndex + 1]] = [updated[dayIndex + 1], updated[dayIndex]];
     this.days = updated;
+    this.cdr.markForCheck();
   }
 
   async openExercisePicker(dayIndex: number) {
@@ -269,21 +376,23 @@ export class ManualBuilderPage implements OnInit {
       component: ExercisePickerModalComponent,
       componentProps: {
         excludeIds: Array.from(usedIds),
+        excludedMovements: normalizeInjuryExclusions(this.form.value.excluded_movements as string[] | null),
       },
       cssClass: 'exercise-picker-modal',
     });
 
-    modal.onDidDismiss().then((result) => {
-      if (result?.data?.selected) {
-        const selected: DbExercise = result.data.selected;
-        void this.addExerciseToDay(dayIndex, selected);
-      }
-    });
-
     await modal.present();
+
+    const { data } = await modal.onDidDismiss();
+    if (data?.selected) {
+      const selected: DbExercise = data.selected;
+      this.addExerciseToDay(dayIndex, selected);
+      this.cdr.markForCheck();
+      this.cdr.detectChanges();
+    }
   }
 
-  private async addExerciseToDay(dayIndex: number, exercise: DbExercise) {
+  private addExerciseToDay(dayIndex: number, exercise: DbExercise) {
     if (this.days[dayIndex].exercises.some((ex) => ex.id === exercise.id)) {
       return;
     }
@@ -303,6 +412,87 @@ export class ManualBuilderPage implements OnInit {
         equipment: [...new Set([...day.equipment, ...(exercise.equipment_tags || [])])],
       };
     });
+    this.cdr.markForCheck();
+  }
+
+  async openExerciseSwap(dayIndex: number, exIndex: number, currentEx: DbExercise) {
+    const modal = await this.modalCtrl.create({
+      component: ExerciseSwapModalComponent,
+      componentProps: {
+        currentExercise: currentEx,
+        excludedMovements: normalizeInjuryExclusions(this.form.value.excluded_movements as string[] | null),
+      },
+      cssClass: 'exercise-swap-modal-sheet',
+    });
+    await modal.present();
+
+    const { data } = await modal.onWillDismiss();
+    if (data?.swappedExercise) {
+      this.ngZone.run(() => {
+        this.swapExerciseInDay(dayIndex, exIndex, currentEx, data.swappedExercise);
+        this.cdr.markForCheck();
+        this.cdr.detectChanges();
+      });
+    }
+  }
+
+  private swapExerciseInDay(dayIndex: number, exIndex: number, oldEx: DbExercise, newEx: DbExercise) {
+    if (oldEx.id === newEx.id) return;
+
+    this.days = this.days.map((day, i) => {
+      if (i !== dayIndex) return day;
+
+      const updatedExercises = [...day.exercises];
+      updatedExercises[exIndex] = newEx;
+
+      const sets = { ...day.sets, [newEx.id]: day.sets[oldEx.id] ?? 3 };
+      const reps = { ...day.reps, [newEx.id]: day.reps[oldEx.id] ?? '8-12' };
+      const rest_seconds = { ...day.rest_seconds, [newEx.id]: day.rest_seconds[oldEx.id] ?? 90 };
+      const rpe = { ...day.rpe, [newEx.id]: day.rpe[oldEx.id] ?? '' };
+      const tempo = { ...day.tempo, [newEx.id]: day.tempo[oldEx.id] ?? '' };
+      const notes = { ...day.notes, [newEx.id]: day.notes[oldEx.id] ?? '' };
+      const is_superset = { ...day.is_superset, [newEx.id]: day.is_superset[oldEx.id] ?? false };
+      const superset_group = { ...day.superset_group, [newEx.id]: day.superset_group[oldEx.id] ?? 0 };
+
+      const oldStillUsed = updatedExercises.some((e, idx) => idx !== exIndex && e.id === oldEx.id);
+      if (!oldStillUsed) {
+        delete sets[oldEx.id];
+        delete reps[oldEx.id];
+        delete rest_seconds[oldEx.id];
+        delete rpe[oldEx.id];
+        delete tempo[oldEx.id];
+        delete notes[oldEx.id];
+        delete is_superset[oldEx.id];
+        delete superset_group[oldEx.id];
+      }
+
+      const updatedEquipment = [
+        ...new Set([...day.equipment, ...(newEx.equipment_tags || []), ...(newEx.equipments || [])]),
+      ];
+
+      return {
+        ...day,
+        exercises: updatedExercises,
+        sets,
+        reps,
+        rest_seconds,
+        rpe,
+        tempo,
+        notes,
+        is_superset,
+        superset_group,
+        equipment: updatedEquipment,
+      };
+    });
+
+    this.cdr.markForCheck();
+    this.cdr.detectChanges();
+    void this.toastService.success(`Swapped to ${newEx.name}`);
+  }
+
+  capitalizeMuscle(muscle: string): string {
+    if (!muscle) return '';
+    return muscle.replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
   }
 
   removeExercise(dayIndex: number, exerciseId: string) {
@@ -339,6 +529,8 @@ export class ManualBuilderPage implements OnInit {
         superset_group: newSupersetGroup,
       };
     });
+    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   }
 
   moveExerciseUp(dayIndex: number, exIndex: number) {
@@ -349,6 +541,8 @@ export class ManualBuilderPage implements OnInit {
       [updated[exIndex - 1], updated[exIndex]] = [updated[exIndex], updated[exIndex - 1]];
       return { ...day, exercises: updated };
     });
+    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   }
 
   moveExerciseDown(dayIndex: number, exIndex: number) {
@@ -359,11 +553,13 @@ export class ManualBuilderPage implements OnInit {
       [updated[exIndex], updated[exIndex + 1]] = [updated[exIndex + 1], updated[exIndex]];
       return { ...day, exercises: updated };
     });
+    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   }
 
   calculateDayDuration(dayIndex: number): number {
     const day = this.days[dayIndex];
-    if (!day.exercises.length) return 0;
+    if (!day || !day.exercises.length) return 0;
 
     let totalSeconds = 0;
     for (const ex of day.exercises) {
@@ -413,6 +609,7 @@ export class ManualBuilderPage implements OnInit {
       }
       return updated;
     });
+    this.cdr.markForCheck();
   }
 
   onNotesChange(event: Event, dayIndex: number, exerciseId: string) {
@@ -460,11 +657,12 @@ export class ManualBuilderPage implements OnInit {
   }
 
   canSave(): boolean {
-    return this.form.valid && this.days.length > 0;
+    const title = this.form.controls.title.value;
+    return this.form.valid && !!title && title.trim().length > 0 && this.days.length > 0;
   }
 
-  trackByDay(_index: number, day: ManualDay): string {
-    return day.day_name + Date.now().toString();
+  trackByDay(index: number, day: ManualDay): string {
+    return day.id || `${day.day_name}_${index}`;
   }
 
   trackByExercise(_index: number, exercise: DbExercise): string {
@@ -484,6 +682,19 @@ export class ManualBuilderPage implements OnInit {
     return labels[goal] ?? goal;
   }
 
+  goalDesc(goal: string): string {
+    const descs: Record<string, string> = {
+      strength: 'Heavy compound loads & maximal force',
+      hypertrophy: 'Muscle growth & optimal training volume',
+      'fat-loss': 'Metabolic conditioning & energy expenditure',
+      endurance: 'Cardiovascular stamina & higher rep capacity',
+      flexibility: 'Joint mobility, range of motion & recovery',
+      power: 'Explosive rate of force & athletic speed',
+      'general-fitness': 'Balanced functional health & overall wellness',
+    };
+    return descs[goal] ?? '';
+  }
+
   goalIcon(goal: string): string {
     const icons: Record<string, string> = {
       strength: 'barbell-outline',
@@ -495,6 +706,15 @@ export class ManualBuilderPage implements OnInit {
       'general-fitness': 'pulse-outline',
     };
     return icons[goal] ?? 'fitness-outline';
+  }
+
+  isInjurySelected(id: InjuryArea): boolean {
+    return normalizeInjuryExclusions(this.form.value.excluded_movements as string[] | null).includes(id);
+  }
+
+  get selectedInjuryOptions(): readonly InjuryProfileOption[] {
+    const active = new Set(normalizeInjuryExclusions(this.form.value.excluded_movements as string[] | null));
+    return this.injuryOptions.filter((opt) => active.has(opt.id));
   }
 
   calculateDayTotalSets(dayIndex: number): number {
@@ -512,10 +732,6 @@ export class ManualBuilderPage implements OnInit {
     return diff.charAt(0).toUpperCase() + diff.slice(1);
   }
 
-  selectCoverColor(color: string) {
-    this.form.patchValue({ cover_color: color });
-  }
-
   onGoalToggle(goal: string) {
     const current = this.form.get('goal_category')?.value as string[] | null;
     const arr = current ?? [];
@@ -524,6 +740,7 @@ export class ManualBuilderPage implements OnInit {
     } else if (arr.length < 3) {
       this.form.patchValue({ goal_category: [...arr, goal] });
     }
+    this.cdr.markForCheck();
   }
 
   isSelectedGoal(goal: string): boolean {
@@ -560,39 +777,46 @@ export class ManualBuilderPage implements OnInit {
     const value = (event.target as HTMLInputElement).value;
     const tags = value.split(',').map(t => t.trim()).filter(t => t);
     this.form.patchValue({ program_tags: tags });
+    this.cdr.markForCheck();
   }
 
   onScheduleDayToggle(day: string) {
     const current = this.form.value.schedule_days as string[] || [];
     const updated = current.includes(day) ? current.filter(d => d !== day) : [...current, day];
     this.form.patchValue({ schedule_days: updated });
+    this.cdr.markForCheck();
   }
 
   onFocusMuscleToggle(muscle: string) {
     const current = this.form.value.focus_muscles as string[] || [];
     const updated = current.includes(muscle) ? current.filter(m => m !== muscle) : [...current, muscle];
     this.form.patchValue({ focus_muscles: updated });
+    this.cdr.markForCheck();
   }
 
   onVolumeTargetChange(muscle: string, value: number) {
     const current = (this.form.value.volume_targets as unknown as Record<string, number>) || {};
     this.form.patchValue({ volume_targets: { ...current, [muscle]: value } });
+    this.cdr.markForCheck();
   }
 
-  onExcludedMovementToggle(pattern: string) {
-    const current = this.form.value.excluded_movements as string[] || [];
-    const updated = current.includes(pattern) ? current.filter(p => p !== pattern) : [...current, pattern];
+  onExcludedMovementToggle(id: InjuryArea) {
+    const current = normalizeInjuryExclusions(this.form.value.excluded_movements as string[] | null);
+    const updated = current.includes(id) ? current.filter((p) => p !== id) : [...current, id];
     this.form.patchValue({ excluded_movements: updated });
+    this.cdr.markForCheck();
   }
 
   onDayNotesChange(event: Event, dayIndex: number) {
     const value = (event.target as HTMLTextAreaElement).value;
     this.days = this.days.map((d, i) => i === dayIndex ? { ...d, day_notes: value } : d);
+    this.cdr.markForCheck();
   }
 
   async saveProgram() {
-    if (this.form.invalid) {
-      void this.toastService.error('Please fill in all required fields.');
+    const title = this.form.controls.title.value;
+    if (!title || !title.trim()) {
+      void this.toastService.error('Please enter a program title.');
       return;
     }
 
@@ -602,13 +826,14 @@ export class ManualBuilderPage implements OnInit {
     }
 
     this.saving = true;
+    this.cdr.markForCheck();
     try {
       const formValue = this.form.value;
 
       const programData: NewProgramData = {
-        title: formValue.title ?? '',
-        description: formValue.description ?? null,
-        cover_color: formValue.cover_color ?? '#6c5ce7',
+        title: formValue.title?.trim() ?? '',
+        description: formValue.description?.trim() ?? null,
+        cover_color: '#6c5ce7',
         difficulty: formValue.difficulty ?? 'intermediate',
         goal_category: (formValue.goal_category as string[]) ?? [],
         is_public: !!formValue.is_public,
@@ -622,7 +847,7 @@ export class ManualBuilderPage implements OnInit {
           push_pull_balance: formValue.push_pull_balance ?? 'balanced',
           focus_muscles: formValue.focus_muscles ?? [],
           volume_targets: (formValue.volume_targets as unknown as Record<string, number>) ?? {},
-          excluded_movements: formValue.excluded_movements ?? [],
+          excluded_movements: normalizeInjuryExclusions(formValue.excluded_movements),
           program_tags: formValue.program_tags ?? [],
           schedule_days: formValue.schedule_days ?? [],
         },
@@ -635,7 +860,7 @@ export class ManualBuilderPage implements OnInit {
         program = await this.programService.updateProgram(this.programId, programData);
         await this.syncAllWithDb(this.programId);
       } else {
-        program = await this.programService.createProgram(programData);
+        program = await this.programService.createProgram({ ...programData, days: [] });
         await this.syncAllWithDb(program.id);
       }
 
@@ -644,9 +869,11 @@ export class ManualBuilderPage implements OnInit {
       );
       this.router.navigate(['/programs', program.id]);
     } catch (err) {
+      console.error('[ManualBuilder] Save error:', err);
       await this.toastService.error(err instanceof Error ? err.message : 'Failed to save program.');
     } finally {
       this.saving = false;
+      this.cdr.markForCheck();
     }
   }
 
@@ -658,13 +885,13 @@ export class ManualBuilderPage implements OnInit {
       let dayId = builderDay.id;
 
       if (!dayId) {
-        const newDay = await this.programService.addDay(programId, builderDay.day_name);
+        const newDay = await this.programService.addDay(programId, builderDay.day_name, builderDay.day_notes);
         dayId = newDay.id;
         this.days = this.days.map((d, idx) => (idx === i ? { ...d, id: dayId } : d));
       } else {
         const existing = existingDays.find((d) => d.id === dayId);
-        if (existing && existing.day_name !== builderDay.day_name) {
-          await this.programService.updateDay(dayId, { day_name: builderDay.day_name });
+        if (existing && (existing.day_name !== builderDay.day_name || (existing as any).day_notes !== builderDay.day_notes)) {
+          await this.programService.updateDay(dayId, { day_name: builderDay.day_name, day_notes: builderDay.day_notes });
         }
       }
 
@@ -721,56 +948,59 @@ export class ManualBuilderPage implements OnInit {
       }
     }
 
+    // Insert new exercises in a single batch
+    const exercisesToInsert: {
+      day_id: string;
+      exercise_id: string;
+      sets: number;
+      reps: string;
+      rest_seconds: number;
+      notes: string | null;
+      sort_order: number;
+    }[] = [];
+
     for (let i = 0; i < exerciseIds.length; i++) {
       const exId = exerciseIds[i];
       const exists = existingArr.find((e) => e.exercise_id === exId);
       if (!exists) {
-        await this.programService.addExercise(dayId, exId);
-        const { data: newlyAdded, error } = await supabase
-          .from('workout_exercises')
-          .select('id')
-          .eq('day_id', dayId)
-          .eq('exercise_id', exId)
-          .single();
-        if (!error && newlyAdded) {
-          await this.programService.updateExercise(newlyAdded.id, { sort_order: i });
-        }
-      }
-    }
-
-    for (let i = 0; i < exerciseIds.length; i++) {
-      const exId = exerciseIds[i];
-      const existingEx = existingArr.find((e) => e.exercise_id === exId);
-      if (existingEx && existingEx.sort_order !== i) {
-        await this.programService.updateExercise(existingEx.id, { sort_order: i });
-      }
-    }
-
-    for (let i = 0; i < exerciseIds.length; i++) {
-      const exId = exerciseIds[i];
-      const existingEx = existingArr.find((e) => e.exercise_id === exId);
-      let exRecordId = existingEx?.id;
-
-      if (!existingEx) {
-        const { data: fresh, error } = await supabase
-          .from('workout_exercises')
-          .select('id')
-          .eq('day_id', dayId)
-          .eq('exercise_id', exId)
-          .single();
-        if (!error && fresh) {
-          exRecordId = fresh.id;
-        }
-      }
-
-      if (exRecordId) {
         const notesParts = [];
         if (builderDay.notes[exId]) notesParts.push(builderDay.notes[exId]);
         if (builderDay.rpe[exId]) notesParts.push(`RPE ${builderDay.rpe[exId]}`);
         if (builderDay.tempo[exId]) notesParts.push(`Tempo ${builderDay.tempo[exId]}`);
         if (builderDay.is_superset[exId]) notesParts.push(`Superset Group ${builderDay.superset_group[exId]}`);
 
-        await this.programService.updateExercise(exRecordId, {
+        exercisesToInsert.push({
+          day_id: dayId,
+          exercise_id: exId,
+          sets: builderDay.sets[exId] || 3,
+          reps: builderDay.reps[exId] || '8-12',
+          rest_seconds: builderDay.rest_seconds[exId] || 90,
+          notes: notesParts.join(' | ') || null,
+          sort_order: i,
+        });
+      }
+    }
+
+    if (exercisesToInsert.length > 0) {
+      const { error: insertError } = await supabase
+        .from('workout_exercises')
+        .insert(exercisesToInsert);
+      if (insertError) throw insertError;
+    }
+
+    // Update existing exercises
+    for (let i = 0; i < exerciseIds.length; i++) {
+      const exId = exerciseIds[i];
+      const existingEx = existingArr.find((e) => e.exercise_id === exId);
+      if (existingEx) {
+        const notesParts = [];
+        if (builderDay.notes[exId]) notesParts.push(builderDay.notes[exId]);
+        if (builderDay.rpe[exId]) notesParts.push(`RPE ${builderDay.rpe[exId]}`);
+        if (builderDay.tempo[exId]) notesParts.push(`Tempo ${builderDay.tempo[exId]}`);
+        if (builderDay.is_superset[exId]) notesParts.push(`Superset Group ${builderDay.superset_group[exId]}`);
+
+        await this.programService.updateExercise(existingEx.id, {
+          sort_order: i,
           sets: builderDay.sets[exId] || 3,
           reps: builderDay.reps[exId] || '8-12',
           rest_seconds: builderDay.rest_seconds[exId] || 90,

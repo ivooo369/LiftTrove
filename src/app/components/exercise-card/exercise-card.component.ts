@@ -1,9 +1,12 @@
 import {
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
   EventEmitter,
   Input,
+  OnChanges,
   Output,
+  SimpleChanges,
   signal,
 } from '@angular/core';
 
@@ -26,7 +29,7 @@ import { equipmentIcon } from '../../shared/equipment-icons';
     '[style.display]': '"block"'
   }
 })
-export class ExerciseCardComponent {
+export class ExerciseCardComponent implements OnChanges {
   @Input({ required: true }) exercise!: DbExercise;
   @Input() index = 0;
   @Input() fullHeight = true;
@@ -36,8 +39,15 @@ export class ExerciseCardComponent {
 
   readonly loaded = signal(false);
 
-  constructor() {
+  constructor(private cdr: ChangeDetectorRef) {
     addIcons({ 'bench-outline': 'assets/icons/bench-outline.svg' });
+  }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['exercise']) {
+      this.loaded.set(false);
+      this.cdr.markForCheck();
+    }
   }
 
   open() {
@@ -54,11 +64,11 @@ export class ExerciseCardComponent {
     return list.map((m) => this.capitalizeWords(m)).join(', ');
   }
 
-  private capitalizeWords(value: string): string {
+  capitalizeWords(value: string): string {
+    if (!value) return '';
     return value
-      .split(' ')
-      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-      .join(' ');
+      .replace(/[-_]/g, ' ')
+      .replace(/\b\w/g, (c) => c.toUpperCase());
   }
 
   forceIcon(force: string | null): string {

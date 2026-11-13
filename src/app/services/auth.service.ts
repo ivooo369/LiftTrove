@@ -85,6 +85,10 @@ export class AuthService {
     return this._session;
   }
 
+  get pendingEmail(): string | null {
+    return (this._user as any)?.new_email ?? null;
+  }
+
   get user() {
     return this._user;
   }
@@ -102,26 +106,42 @@ export class AuthService {
   }
 
   private async doRefreshSession(): Promise<Session | null> {
-    const { data, error } = await this.supabaseService.supabase.auth.getSession();
+    const supabase = this.supabaseService.supabase;
+
+    // First try refreshSession to refresh tokens and fetch updated claims/email
+    try {
+      const { data: refreshed, error: refreshError } = await supabase.auth.refreshSession();
+      if (!refreshError && refreshed.session) {
+        this._session = refreshed.session;
+        this._user = refreshed.session.user;
+        return refreshed.session;
+      }
+    } catch (err) {
+      console.warn('refreshSession attempt failed:', err);
+    }
+
+    const { data, error } = await supabase.auth.getSession();
     if (error) {
       console.warn('getSession error', error.message);
     }
     if (data.session) {
       this._session = data.session;
-      this._user = data.session.user;
+      // Always query server directly to get freshest user record (email, new_email, metadata)
+      try {
+        const { data: userData } = await supabase.auth.getUser();
+        if (userData?.user) {
+          this._user = userData.user;
+        } else {
+          this._user = data.session.user;
+        }
+      } catch {
+        this._user = data.session.user;
+      }
     } else {
-      const { data: refreshed, error: refreshError } =
-        await this.supabaseService.supabase.auth.refreshSession();
-      if (refreshError) {
-        console.warn('refreshSession error', refreshError.message);
-      }
-      if (refreshed.session) {
-        this._session = refreshed.session;
-        this._user = refreshed.session.user;
-        return refreshed.session;
-      }
+      this._session = null;
+      this._user = null;
     }
-    return data.session ?? null;
+    return this._session;
   }
 
   async signInWithGoogle(): Promise<OAuthResponse> {
@@ -140,7 +160,8 @@ export class AuthService {
     fullName: string,
     units = 'kg',
     gender: string | null = null,
-    equipment: string[] = ['bodyweight']
+    equipment: string[] = ['bodyweight'],
+    username?: string
   ): Promise<SignUpResult> {
     const supabase = this.supabaseService.supabase;
 
@@ -149,7 +170,13 @@ export class AuthService {
       email,
       password,
       options: {
-        data: { full_name: fullName, units, gender: gender || null, equipment },
+        data: {
+          full_name: fullName,
+          username: username || null,
+          units,
+          gender: gender || null,
+          equipment,
+        },
         emailRedirectTo: `${window.location.origin}/auth/email-confirmed`,
       },
     });
@@ -212,6 +239,25 @@ export class AuthService {
     });
   }
 
+  async verifyEmailChangeOtp(tokenHash: string) {
+    const res = await this.supabaseService.supabase.auth.verifyOtp({
+      token_hash: tokenHash,
+      type: 'email_change',
+    });
+    await this.refreshSession();
+    return res;
+  }
+
+  async cancelEmailChange() {
+    const currentEmail = this._user?.email;
+    if (!currentEmail) {
+      return { data: { user: null }, error: { message: 'No current email found' } as any };
+    }
+    const res = await this.supabaseService.supabase.auth.updateUser({ email: currentEmail });
+    await this.refreshSession();
+    return res;
+  }
+
   async signIn(email: string, password: string) {
     const { data, error } =
       await this.supabaseService.supabase.auth.signInWithPassword({
@@ -233,6 +279,13 @@ export class AuthService {
 
   async updatePassword(password: string) {
     return this.supabaseService.supabase.auth.updateUser({ password });
+  }
+
+  async updateEmail(email: string) {
+    return this.supabaseService.supabase.auth.updateUser(
+      { email },
+      { emailRedirectTo: `${window.location.origin}/tabs/profile` }
+    );
   }
 
   // Verifies the user's current password before allowing a password change.
@@ -275,9 +328,18 @@ export class AuthService {
       data: { avatar_url: url },
     });
     if (this._user?.id) {
-      void result.then(({ error }) => {
+      const uid = this._user.id;
+      void result.then(async ({ error }) => {
         if (!error) {
-          this.cacheAvatar(this._user!.id, url);
+          this.cacheAvatar(uid, url);
+          try {
+            await this.supabaseService.supabase
+              .from('profiles')
+              .update({ avatar_url: url || null })
+              .eq('id', uid);
+          } catch {
+            // Best-effort profile sync
+          }
         }
       });
     }
@@ -340,6 +402,14 @@ export class AuthService {
     }
     this.clearCachedAvatar(user.id);
     this._avatarUrl$.next('');
+    try {
+      await this.supabaseService.supabase
+        .from('profiles')
+        .update({ avatar_url: null })
+        .eq('id', user.id);
+    } catch {
+      // Best-effort profile sync
+    }
     return { error: null };
   }
 
@@ -437,6 +507,12 @@ export class AuthService {
     this._avatarUrl$.next(url);
     if (url) {
       this.cacheAvatar(forUser.id, url);
+      void Promise.resolve(
+        this.supabaseService.supabase
+          .from('profiles')
+          .update({ avatar_url: url })
+          .eq('id', forUser.id)
+      ).catch(() => {});
     }
   }
 

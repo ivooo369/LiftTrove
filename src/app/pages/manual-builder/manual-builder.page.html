@@ -6,529 +6,596 @@
 
       <!-- Loading indicator -->
       @if (loading) {
-        <div class="loading-state">
-          <ion-spinner name="crescent" color="tertiary"></ion-spinner>
-          <p>Loading program...</p>
-        </div>
+      <div class="loading-state">
+        <ion-spinner name="crescent" color="tertiary"></ion-spinner>
+        <p>Loading program...</p>
+      </div>
       }
 
       @if (!loading) {
-        <div class="manual-shell">
-          <!-- Page header -->
-          <header class="manual-hero">
-            <div class="hero-top">
-              <button type="button" class="back-btn" (click)="navigateBack()" [disabled]="saving">
-                <ion-icon name="chevron-back-outline"></ion-icon>
-                <span>Back</span>
+      <div class="manual-shell">
+
+        <!-- Page header -->
+        <header class="manual-hero">
+          <div class="hero-top-nav">
+            <button type="button" class="back-btn" (click)="navigateBack()" [disabled]="saving">
+              <ion-icon name="chevron-back-outline"></ion-icon>
+              <span>Back</span>
+            </button>
+            <div class="hero-badge">
+              <ion-icon name="create-outline"></ion-icon>
+              <span>Manual Architect</span>
+            </div>
+            <div class="hero-nav-actions">
+              <button type="button" class="hero-switch-btn" routerLink="/programs/generate">
+                <ion-icon name="sparkles-outline"></ion-icon>
+                <span>Auto Generator</span>
               </button>
-              <div class="hero-badge">
-                <ion-icon name="create-outline"></ion-icon>
-                <span>Custom Builder</span>
-              </div>
               <button type="button" class="save-hero-btn" [disabled]="!canSave() || saving" (click)="saveProgram()">
                 @if (saving) {
-                  <ion-spinner name="crescent"></ion-spinner>
+                <ion-spinner name="crescent"></ion-spinner>
                 }
                 @if (!saving) {
-                  <span>
-                    <ion-icon name="checkmark-sharp" slot="start"></ion-icon>
-                    {{ isEditMode ? 'Update Program' : 'Save Program' }}
-                  </span>
+                <ion-icon name="checkmark-sharp"></ion-icon>
+                <span>{{ isEditMode ? 'Update Program' : 'Save Program' }}</span>
                 }
               </button>
             </div>
-            <h1 class="hero-title">{{ isEditMode ? 'Edit Program' : 'Build Custom Program' }}</h1>
+          </div>
+
+          <div class="hero-center-content">
+            <h1 class="hero-title">{{ isEditMode ? 'Edit Workout Program' : 'Build Custom Program' }}</h1>
             <p class="hero-subtitle">
-              Structure your training day by day - pick exercises, target sets, reps, rest intervals, and notes.
+              Structure your training routine day by day with custom exercise selections, volume targets, and rep
+              cadence.
             </p>
-          </header>
-          <!-- Builder form and blueprint layout -->
-          <div class="manual-layout">
-                  <main class="manual-main">
-                    <section class="card glass-card">
-                <header class="card-header">
-                  <div class="card-icon gold-glow" aria-hidden="true">
-                    <ion-icon name="information-circle-outline"></ion-icon>
-                  </div>
-                  <div class="card-meta">
-                    <h3>Program Identity</h3>
-                    <p>Title, description, theme color, and goal tags for your workout.</p>
-                  </div>
-                </header>
-                <div class="field">
-                  <label for="manual-title">Program Title <span class="required" aria-hidden="true">*</span></label>
-                  <div class="input-wrapper">
-                    <input id="manual-title" type="text" class="input" placeholder="e.g. 8-Week Upper / Lower Hypertrophy"
-                      maxlength="100" [formControl]="form.controls.title"
-                      [class.invalid]="form.controls.title.invalid && form.controls.title.touched" />
-                    @if (form.controls.title.valid && form.controls.title.value) {
-                      <ion-icon name="checkmark-circle" class="valid-icon"
-                      ></ion-icon>
-                    }
-                  </div>
+          </div>
+        </header>
+
+        <!-- Builder form and blueprint layout -->
+        <div class="manual-layout">
+          <main class="manual-main">
+
+            <!-- Card 1: Program Basics -->
+            <section class="card glass-card">
+              <header class="card-header">
+                <div class="card-icon gold-glow" aria-hidden="true">
+                  <ion-icon name="document-text-outline"></ion-icon>
                 </div>
-                <div class="field">
-                  <label for="manual-description">Description <span class="optional">(optional)</span></label>
-                  <textarea id="manual-description" class="textarea"
-                    placeholder="Add notes about program progression, phase duration, or target audience..." rows="3"
-                  [formControl]="form.controls.description"></textarea>
+                <div class="card-meta">
+                  <h3>Program Basics</h3>
+                  <p>Define program identity, target goals, and community discovery settings.</p>
                 </div>
-                        <div class="field">
-                  <label>Theme Color Accent</label>
-                  <div class="color-grid">
-                    @for (color of coverColors; track color) {
-                      <button type="button" class="color-swatch"
-                        [class.selected]="form.value.cover_color === color" [style.--color]="color"
-                        (click)="selectCoverColor(color)" [attr.aria-label]="'Select theme color ' + color">
-                        @if (form.value.cover_color === color) {
-                          <ion-icon name="checkmark-sharp"></ion-icon>
-                        }
-                      </button>
-                    }
-                  </div>
+              </header>
+
+              <div class="field">
+                <label for="manual-title">Program Title <span class="required" aria-hidden="true">*</span></label>
+                <div class="input-wrapper">
+                  <input id="manual-title" type="text" class="input" placeholder="e.g. 8-Week Upper / Lower Hypertrophy"
+                    maxlength="100" [formControl]="form.controls.title"
+                    [class.invalid]="form.controls.title.invalid && form.controls.title.touched"
+                    [class.valid]="form.controls.title.valid && form.controls.title.touched" />
+                  @if (form.controls.title.valid && form.controls.title.value) {
+                  <ion-icon name="checkmark-circle" class="valid-icon"></ion-icon>
+                  }
                 </div>
-                        <div class="field">
-                  <label>Difficulty Level</label>
-                  <div class="segmented" role="radiogroup">
-                    @for (diff of difficulties; track diff) {
-                      <button type="button" class="segment"
-                        [class.active]="form.value.difficulty === diff" (click)="form.patchValue({ difficulty: diff })"
-                        role="radio" [attr.aria-checked]="form.value.difficulty === diff">
-                        {{ difficultyLabel(diff) }}
-                      </button>
-                    }
-                  </div>
+              </div>
+
+              <div class="field">
+                <label for="manual-description">Overview & Progression Notes <span
+                    class="optional">(optional)</span></label>
+                <textarea id="manual-description" class="textarea"
+                  placeholder="Provide context on phase duration, target experience level, or workout progression strategy..."
+                  rows="3" [formControl]="form.controls.description"></textarea>
+              </div>
+
+              <div class="field">
+                <label>Difficulty Level</label>
+                <div class="segmented" role="radiogroup">
+                  @for (diff of difficulties; track diff) {
+                  <button type="button" class="segment" [class.active]="form.value.difficulty === diff"
+                    (click)="form.patchValue({ difficulty: diff })" role="radio"
+                    [attr.aria-checked]="form.value.difficulty === diff">
+                    {{ difficultyLabel(diff) }}
+                  </button>
+                  }
                 </div>
-                        <div class="field">
-                  <label>Goal Categories <span class="optional">(select 1-3)</span></label>
-                  <div class="goal-chips">
-                    @for (goal of goals; track goal) {
-                      <button type="button" class="goal-chip"
-                        [class.selected]="isSelectedGoal(goal)" (click)="onGoalToggle(goal)">
-                        <ion-icon [name]="goalIcon(goal)"></ion-icon>
-                        <span>{{ goalLabel(goal) }}</span>
-                      </button>
-                    }
-                  </div>
+              </div>
+
+              <div class="field">
+                <label>Training Goals <span class="optional">(select 1-3)</span></label>
+                <div class="goals-grid">
+                  @for (goal of goals; track goal) {
+                  <button type="button" class="goal-card" [class.selected]="isSelectedGoal(goal)"
+                    (click)="onGoalToggle(goal)" [attr.aria-pressed]="isSelectedGoal(goal)">
+                    <div class="goal-icon">
+                      <ion-icon [name]="goalIcon(goal)"></ion-icon>
+                    </div>
+                    <div class="goal-info">
+                      <strong>{{ goalLabel(goal) }}</strong>
+                      <span>{{ goalDesc(goal) }}</span>
+                    </div>
+                    <div class="goal-check">
+                      @if (isSelectedGoal(goal)) {
+                      <ion-icon name="checkmark-circle"></ion-icon>
+                      }
+                    </div>
+                  </button>
+                  }
                 </div>
-                        <div class="field">
-                  <label for="program-tags">Program Tags <span class="optional">(optional)</span></label>
-                  <input id="program-tags" type="text" class="input"
-                    placeholder="e.g. powerlifting, bodybuilding, home-workout (comma-separated)"
-                    [value]="form.value.program_tags?.join(', ') || ''" (change)="onProgramTagsChange($event)" />
+                <p class="hint">
+                  <ion-icon name="information-circle-outline"></ion-icon>
+                  Select 1-3 goals to calibrate session volume and exercise progression.
+                </p>
+              </div>
+
+              <div class="field">
+                <label>Planned Training Days <span class="optional">(optional weekly schedule)</span></label>
+                <div class="schedule-chips">
+                  @for (day of scheduleDayOptions; track day) {
+                  <button type="button" class="schedule-chip" [class.selected]="form.value.schedule_days?.includes(day)"
+                    (click)="onScheduleDayToggle(day)">
+                    {{ day.toUpperCase() }}
+                  </button>
+                  }
                 </div>
-                        <div class="field">
-                  <label>Schedule Days <span class="optional">(which weekdays)</span></label>
-                  <div class="schedule-chips">
-                    @for (day of scheduleDayOptions; track day) {
-                      <button type="button" class="schedule-chip"
-                        [class.selected]="form.value.schedule_days?.includes(day)" (click)="onScheduleDayToggle(day)">
-                        {{ day.toUpperCase() }}
-                      </button>
-                    }
-                  </div>
+              </div>
+
+              <div class="field">
+                <label for="program-tags">Search Tags <span class="optional">(comma-separated)</span></label>
+                <input id="program-tags" type="text" class="input"
+                  placeholder="e.g. powerlifting, hypertrophy, full-body, dumbell-only"
+                  [value]="form.value.program_tags?.join(', ') || ''" (change)="onProgramTagsChange($event)" />
+              </div>
+
+              <div class="toggle-field">
+                <div class="toggle-info">
+                  <strong>Publish to Community Discovery</strong>
+                  <span>Allow other athletes on LiftTrove to view, favorite, and follow this routine</span>
                 </div>
-                        <div class="toggle-field">
+                <label class="switch">
+                  <input type="checkbox" [formControl]="form.controls.is_public">
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+            </section>
+
+            <!-- Card 2: Training Parameters -->
+            <section class="card glass-card">
+              <header class="card-header">
+                <div class="card-icon purple-glow" aria-hidden="true">
+                  <ion-icon name="options-outline"></ion-icon>
+                </div>
+                <div class="card-meta">
+                  <h3>Training Parameters</h3>
+                  <p>Fine-tune pacing, target volume, and movement preferences.</p>
+                </div>
+              </header>
+
+              <div class="field-row">
+                <div class="field half">
+                  <label for="session-time">Target Session Time (min)</label>
+                  <input id="session-time" type="number" min="15" max="180" step="5" class="input"
+                    [formControl]="form.controls.session_time_minutes" />
+                </div>
+                <div class="field half">
+                  <label for="default-rest">Default Rest Period (sec)</label>
+                  <input id="default-rest" type="number" min="0" max="600" step="15" class="input"
+                    [formControl]="form.controls.default_rest_seconds" />
+                </div>
+              </div>
+
+              <div class="field">
+                <label>Exercise Selection Preference</label>
+                <div class="segmented" role="radiogroup">
+                  @for (type of exerciseTypes; track type) {
+                  <button type="button" class="segment" [class.active]="form.value.exercise_type === type"
+                    (click)="form.patchValue({ exercise_type: type })" role="radio"
+                    [attr.aria-checked]="form.value.exercise_type === type">
+                    {{ type === 'all' ? 'All Movements' : (type.charAt(0).toUpperCase() + type.slice(1)) }}
+                  </button>
+                  }
+                </div>
+              </div>
+
+              <div class="field">
+                <label>Push / Pull Balance</label>
+                <div class="segmented" role="radiogroup">
+                  @for (opt of pushPullOptions; track opt) {
+                  <button type="button" class="segment" [class.active]="form.value.push_pull_balance === opt"
+                    (click)="form.patchValue({ push_pull_balance: opt })" role="radio"
+                    [attr.aria-checked]="form.value.push_pull_balance === opt">
+                    {{ opt === 'balanced' ? 'Balanced' : (opt.charAt(0).toUpperCase() + opt.slice(1) + ' Bias') }}
+                  </button>
+                  }
+                </div>
+              </div>
+
+              <div class="toggles-stack">
+                <div class="toggle-field">
                   <div class="toggle-info">
-                    <strong>Public Program</strong>
-                    <span>Allow other LiftTrove members to view and discover this program</span>
+                    <strong>Superset Pairings</strong>
+                    <span>Enable agonist/antagonist grouping and circuit configurations</span>
                   </div>
                   <label class="switch">
-                    <input type="checkbox" [formControl]="form.controls.is_public">
+                    <input type="checkbox" [formControl]="form.controls.supersets_enabled">
                     <span class="switch-slider"></span>
                   </label>
                 </div>
-              </section>
-                    <section class="card glass-card">
-                <header class="card-header">
-                  <div class="card-icon blue-glow" aria-hidden="true">
-                    <ion-icon name="settings-outline"></ion-icon>
+
+                <div class="toggle-field">
+                  <div class="toggle-info">
+                    <strong>RPE Targets</strong>
+                    <span>Prescribe Rate of Perceived Exertion (e.g. RPE 8) per exercise</span>
                   </div>
-                  <div class="card-meta">
-                    <h3>Training Settings</h3>
-                    <p>Configure defaults and advanced options for this program.</p>
-                  </div>
-                </header>
-                        <div class="field-row">
-                  <div class="field half">
-                    <label for="session-time">Target Session Time (min)</label>
-                    <input id="session-time" type="number" min="15" max="180" step="5" class="input"
-                      [formControl]="form.controls.session_time_minutes" />
-                  </div>
-                  <div class="field half">
-                    <label for="default-rest">Default Rest (sec)</label>
-                    <input id="default-rest" type="number" min="0" max="600" step="15" class="input"
-                      [formControl]="form.controls.default_rest_seconds" />
-                  </div>
+                  <label class="switch">
+                    <input type="checkbox" [formControl]="form.controls.rpe_targets_enabled">
+                    <span class="switch-slider"></span>
+                  </label>
                 </div>
-                        <div class="field">
-                  <label>Exercise Type Filter</label>
-                  <div class="segmented" role="radiogroup">
-                    @for (type of exerciseTypes; track type) {
-                      <button type="button" class="segment"
-                        [class.active]="form.value.exercise_type === type"
-                        (click)="form.patchValue({ exercise_type: type })" role="radio"
-                        [attr.aria-checked]="form.value.exercise_type === type">
-                        {{ type.charAt(0).toUpperCase() + type.slice(1) }}
-                      </button>
-                    }
+
+                <div class="toggle-field">
+                  <div class="toggle-info">
+                    <strong>Tempo Prescription</strong>
+                    <span>Prescribe movement cadence (e.g. 3-0-1-0 eccentric/concentric tempo)</span>
                   </div>
-                </div>
-                        <div class="field">
-                  <label>Push/Pull Balance</label>
-                  <div class="segmented" role="radiogroup">
-                    @for (opt of pushPullOptions; track opt) {
-                      <button type="button" class="segment"
-                        [class.active]="form.value.push_pull_balance === opt"
-                        (click)="form.patchValue({ push_pull_balance: opt })" role="radio"
-                        [attr.aria-checked]="form.value.push_pull_balance === opt">
-                        {{ opt.charAt(0).toUpperCase() + opt.slice(1) }}
-                      </button>
-                    }
-                  </div>
-                </div>
-                        <div class="field-row">
-                  <div class="field half">
-                    <div class="toggle-field">
-                      <div class="toggle-info">
-                        <strong>Supersets</strong>
-                        <span>Enable agonist/antagonist superset pairing</span>
-                      </div>
-                      <label class="switch">
-                        <input type="checkbox" [formControl]="form.controls.supersets_enabled">
-                        <span class="switch-slider"></span>
-                      </label>
-                    </div>
-                  </div>
-                </div>
-                        <div class="field-row">
-                  <div class="field half">
-                    <div class="toggle-field">
-                      <div class="toggle-info">
-                        <strong>RPE Targets</strong>
-                        <span>Show RPE (Rate of Perceived Exertion) field per exercise</span>
-                      </div>
-                      <label class="switch">
-                        <input type="checkbox" [formControl]="form.controls.rpe_targets_enabled">
-                        <span class="switch-slider"></span>
-                      </label>
-                    </div>
-                  </div>
-                  <div class="field half">
-                    <div class="toggle-field">
-                      <div class="toggle-info">
-                        <strong>Tempo Prescription</strong>
-                        <span>Show tempo field (e.g., 3-0-1-0) per exercise</span>
-                      </div>
-                      <label class="switch">
-                        <input type="checkbox" [formControl]="form.controls.tempo_enabled">
-                        <span class="switch-slider"></span>
-                      </label>
-                    </div>
-                  </div>
-                </div>
-                        <div class="field">
-                  <label>Focus Muscles <span class="optional">(extra volume)</span></label>
-                  <div class="muscle-chips">
-                    @for (muscle of muscleGroups; track muscle) {
-                      <button type="button" class="muscle-chip"
-                        [class.selected]="form.value.focus_muscles?.includes(muscle)" (click)="onFocusMuscleToggle(muscle)">
-                        {{ muscle.charAt(0).toUpperCase() + muscle.slice(1) }}
-                      </button>
-                    }
-                  </div>
-                </div>
-                        <div class="field">
-                  <label>Weekly Volume Targets (sets/week per muscle)</label>
-                  <div class="volume-targets-grid">
-                    @for (muscle of muscleGroups; track muscle) {
-                      <div class="volume-target-item">
-                        <label>{{ muscle.charAt(0).toUpperCase() + muscle.slice(1) }}</label>
-                        <input type="number" min="0" max="30" step="1" class="volume-input"
-                          [value]="form.value.volume_targets?.[muscle] || 0"
-                          (change)="onVolumeTargetChange(muscle, $event.target.valueAsNumber)" />
-                      </div>
-                    }
-                  </div>
-                </div>
-                        <div class="field">
-                  <label>Excluded Movements <span class="optional">(injury prevention)</span></label>
-                  <div class="excluded-chips">
-                    @for (pattern of movementPatterns; track pattern) {
-                      <button type="button" class="excluded-chip"
-                        [class.selected]="form.value.excluded_movements?.includes(pattern)"
-                        (click)="onExcludedMovementToggle(pattern)">
-                        {{ pattern.replace('-', ' ') }}
-                      </button>
-                    }
-                  </div>
-                </div>
-              </section>
-                    <section class="card glass-card">
-                <header class="card-header days-header">
-                  <div class="card-icon purple-glow" aria-hidden="true">
-                    <ion-icon name="calendar-outline"></ion-icon>
-                  </div>
-                  <div class="card-meta">
-                    <h3>Workout Days ({{ days.length }})</h3>
-                    <p>Organize your workouts by days and prescribe exercises.</p>
-                  </div>
-                  <button type="button" class="add-day-btn" (click)="addDay()" [disabled]="days.length >= 10">
-                    <ion-icon name="add-sharp"></ion-icon>
-                    <span>Add Day</span>
-                  </button>
-                </header>
-                @if (days.length === 0) {
-                  <div class="empty-days">
-                    <ion-icon name="calendar-clear-outline"></ion-icon>
-                    <p>No workout days created yet.</p>
-                    <button type="button" class="add-day-btn inline" (click)="addDay()">
-                      <ion-icon name="add-sharp"></ion-icon>
-                      <span>Add Your First Day</span>
-                    </button>
-                  </div>
-                }
-                @for (day of days; track day; let i = $index) {
-                  <div class="day-block">
-                                <div class="day-bar">
-                      <div class="day-title-input">
-                        <input type="text" class="day-input" placeholder="Day Name (e.g. Upper Body A)"
-                          [value]="day.day_name" (change)="updateDay(i, $event.target.value)" />
-                        <div class="day-stats-pill">
-                          <span>{{ day.exercises.length }} Ex</span>
-                          <span class="dot">•</span>
-                          <span>~{{ calculateDayDuration(i) }} min</span>
-                          @if (calculateDayDuration(i) > (form.value.session_time_minutes || 60)) {
-                            <span class="warning">⚠
-                            Over target</span>
-                          }
-                        </div>
-                      </div>
-                                    <div class="day-notes-field" style="margin-top: 8px;">
-                        <textarea class="day-notes-input" placeholder="Day notes (warm-up, mobility, focus...)"
-                        [value]="day.day_notes || ''" (change)="onDayNotesChange($event, i)" rows="2"></textarea>
-                      </div>
-                      <div class="day-actions">
-                        @if (i > 0) {
-                          <button type="button" class="action-btn" (click)="moveDayUp(i)" title="Move Up">
-                            <ion-icon name="chevron-up-outline"></ion-icon>
-                          </button>
-                        }
-                        @if (i < days.length - 1) {
-                          <button type="button" class="action-btn" (click)="moveDayDown(i)"
-                            title="Move Down">
-                            <ion-icon name="chevron-down-outline"></ion-icon>
-                          </button>
-                        }
-                        <button type="button" class="action-btn danger" (click)="removeDay(i)" title="Remove Day">
-                          <ion-icon name="trash-outline"></ion-icon>
-                        </button>
-                      </div>
-                    </div>
-                                <div class="day-exercises-container">
-                      <div class="sub-header">
-                        <h4>Exercises ({{ day.exercises.length }})</h4>
-                        <button type="button" class="add-ex-btn" (click)="openExercisePicker(i)"
-                          [disabled]="day.exercises.length >= 20">
-                          <ion-icon name="add-circle-outline"></ion-icon>
-                          <span>Add Exercise</span>
-                        </button>
-                      </div>
-                      @if (day.exercises.length === 0) {
-                        <div class="empty-exercises">
-                          <ion-icon name="barbell-outline"></ion-icon>
-                          <p>No exercises in {{ day.day_name || 'this day' }}.</p>
-                        </div>
-                      }
-                      @for (ex of day.exercises; track ex; let exIndex = $index) {
-                        <div class="exercise-card">
-                          <div class="ex-top">
-                            <div class="ex-idx">{{ exIndex + 1 }}</div>
-                            <div class="ex-details">
-                              <strong class="ex-name">{{ ex.name }}</strong>
-                              <div class="ex-muscles">
-                                @for (m of ex.target_muscles; track m) {
-                                  <span class="muscle-tag">{{ m }}</span>
-                                }
-                              </div>
-                            </div>
-                            <div class="ex-order-btns">
-                              @if (exIndex > 0) {
-                                <button type="button" class="mini-btn" (click)="moveExerciseUp(i, exIndex)">
-                                  <ion-icon name="chevron-up-outline"></ion-icon>
-                                </button>
-                              }
-                              @if (exIndex < day.exercises.length - 1) {
-                                <button type="button" class="mini-btn"
-                                  (click)="moveExerciseDown(i, exIndex)">
-                                  <ion-icon name="chevron-down-outline"></ion-icon>
-                                </button>
-                              }
-                              <button type="button" class="mini-btn danger" (click)="removeExercise(i, ex.id)">
-                                <ion-icon name="close-outline"></ion-icon>
-                              </button>
-                            </div>
-                          </div>
-                          <div class="ex-inputs-grid" [class.has-rpe]="form.value.rpe_targets_enabled"
-                            [class.has-tempo]="form.value.tempo_enabled" [class.has-superset]="form.value.supersets_enabled">
-                            <div class="ctrl-pill">
-                              <label>Sets</label>
-                              <input type="number" min="1" max="20" class="pill-input"
-                                [value]="getExerciseField(i, ex.id, 'sets')"
-                                (change)="updateExerciseField(i, ex.id, 'sets', $event.target.valueAsNumber)" />
-                            </div>
-                            <div class="ctrl-pill">
-                              <label>Reps</label>
-                              <input type="text" class="pill-input text-center" placeholder="8-12"
-                                [value]="getExerciseField(i, ex.id, 'reps')"
-                                (change)="updateExerciseField(i, ex.id, 'reps', $event.target.value)" />
-                            </div>
-                            <div class="ctrl-pill">
-                              <label>Rest (sec)</label>
-                              <input type="number" min="0" max="600" step="15" class="pill-input"
-                                [value]="getExerciseField(i, ex.id, 'rest_seconds')"
-                                (change)="updateExerciseField(i, ex.id, 'rest_seconds', $event.target.valueAsNumber)" />
-                            </div>
-                            @if (form.value.rpe_targets_enabled) {
-                              <div class="ctrl-pill">
-                                <label>RPE</label>
-                                <input type="text" class="pill-input text-center" placeholder="8"
-                                  [value]="getExerciseField(i, ex.id, 'rpe')" (input)="onRpeChange($event, i, ex.id)" />
-                              </div>
-                            }
-                            @if (form.value.tempo_enabled) {
-                              <div class="ctrl-pill">
-                                <label>Tempo</label>
-                                <input type="text" class="pill-input text-center" placeholder="3-0-1-0"
-                                  [value]="getExerciseField(i, ex.id, 'tempo')" (input)="onTempoChange($event, i, ex.id)" />
-                              </div>
-                            }
-                            @if (form.value.supersets_enabled) {
-                              <div class="ctrl-pill">
-                                <label>Superset</label>
-                                <div class="superset-controls">
-                                  <label class="checkbox-inline">
-                                    <input type="checkbox" [checked]="getExerciseField(i, ex.id, 'is_superset')"
-                                      (change)="onSupersetToggle($event, i, ex.id)" />
-                                    <span>Pair</span>
-                                  </label>
-                                  <input type="number" min="1" max="10" class="pill-input small" placeholder="Group"
-                                    [value]="getExerciseField(i, ex.id, 'superset_group')"
-                                    (change)="onSupersetGroupChange($event, i, ex.id)" />
-                                </div>
-                              </div>
-                            }
-                          </div>
-                                            <div class="ex-notes-field">
-                            <input type="text" class="notes-input" placeholder="Notes (e.g. RPE 8, 3s eccentric cadence...)"
-                              [value]="day.notes[ex.id] || ''" (change)="onNotesChange($event, i, ex.id)" />
-                          </div>
-                        </div>
-                      }
-                    </div>
-                  </div>
-                }
-              </section>
-            </main>
-                  <aside class="manual-sidebar">
-              <div class="blueprint-card glass-card sticky-sidebar">
-                <div class="blueprint-header">
-                  <div class="blueprint-title-row">
-                    <ion-icon name="stats-chart-outline" class="blueprint-icon"></ion-icon>
-                    <h4>Program Overview</h4>
-                  </div>
-                  <span class="blueprint-badge">Manual</span>
-                </div>
-                <div class="blueprint-body">
-                  <div class="blueprint-item">
-                    <span class="label">Title</span>
-                    <strong class="value text-truncate">{{ form.value.title || 'Untitled Program' }}</strong>
-                  </div>
-                  @if (goalTags.length > 0) {
-                    <div class="blueprint-item">
-                      <span class="label">Goals</span>
-                      <div class="mini-pills">
-                        @for (g of goalTags; track g) {
-                          <span class="mini-pill">{{ goalLabel(g) }}</span>
-                        }
-                      </div>
-                    </div>
-                  }
-                  <div class="blueprint-metrics">
-                    <div class="b-metric">
-                      <span class="num">{{ days.length }}</span>
-                      <span class="sub">Days</span>
-                    </div>
-                    <div class="b-metric">
-                      <span class="num">{{ totalExercises }}</span>
-                      <span class="sub">Exercises</span>
-                    </div>
-                    <div class="b-metric">
-                      <span class="num">{{ totalSets }}</span>
-                      <span class="sub">Total Sets</span>
-                    </div>
-                  </div>
-                  <div class="blueprint-tags">
-                    <div class="b-tag">
-                      <ion-icon name="time-outline"></ion-icon>
-                      <span>Estimated ~{{ totalEstimatedMinutes }} min/wk</span>
-                    </div>
-                    <div class="b-tag">
-                      <ion-icon name="fitness-outline"></ion-icon>
-                      <span>{{ difficultyLabel(form.value.difficulty) }}</span>
-                    </div>
-                  </div>
-                            @if (form.value.push_pull_balance !== 'balanced') {
-                    <div class="blueprint-item">
-                      <span class="label">Push/Pull Bias</span>
-                      <span class="value">{{ form.value.push_pull_balance }}</span>
-                    </div>
-                  }
-                            @if (focusMuscles.length > 0) {
-                    <div class="blueprint-item">
-                      <span class="label">Focus Muscles</span>
-                      <div class="mini-pills">
-                        @for (m of focusMuscles; track m) {
-                          <span class="mini-pill">{{ m }}</span>
-                        }
-                      </div>
-                    </div>
-                  }
-                            <div class="blueprint-item">
-                    <span class="label">Target Session</span>
-                    <span class="value">{{ form.value.session_time_minutes }} min</span>
-                  </div>
-                            @if (hasVolumeTargets()) {
-                    <div class="blueprint-item">
-                      <span class="label">Volume Targets</span>
-                      <div class="mini-pills">
-                        @for (m of muscleGroups; track m) {
-                          @if (getVolumeTarget(m) > 0) {
-                            <span class="mini-pill">{{ m }}: {{ getVolumeTarget(m) }}</span>
-                          }
-                        }
-                      </div>
-                    </div>
-                  }
-                </div>
-                <div class="blueprint-footer">
-                  <ion-button expand="block" class="save-main-btn" [disabled]="!canSave() || saving"
-                    (click)="saveProgram()">
-                    @if (saving) {
-                      <ion-spinner name="crescent"></ion-spinner>
-                    }
-                    @if (!saving) {
-                      <span>
-                        <ion-icon name="checkmark-sharp" slot="start"></ion-icon>
-                        {{ isEditMode ? 'Update Program' : 'Save Program' }}
-                      </span>
-                    }
-                  </ion-button>
+                  <label class="switch">
+                    <input type="checkbox" [formControl]="form.controls.tempo_enabled">
+                    <span class="switch-slider"></span>
+                  </label>
                 </div>
               </div>
-            </aside>
-          </div>
+
+              <div class="field">
+                <label>Focus Muscles <span class="optional">(prioritize extra weekly volume)</span></label>
+                <div class="muscle-chips">
+                  @for (muscle of muscleGroups; track muscle) {
+                  <button type="button" class="muscle-chip"
+                    [class.selected]="form.value.focus_muscles?.includes(muscle)" (click)="onFocusMuscleToggle(muscle)">
+                    {{ capitalizeMuscle(muscle) }}
+                  </button>
+                  }
+                </div>
+              </div>
+
+              <div class="field">
+                <label>Weekly Volume Targets <span class="optional">(sets / week per muscle group)</span></label>
+                <div class="volume-targets-grid">
+                  @for (muscle of muscleGroups; track muscle) {
+                  <div class="volume-target-item">
+                    <label>{{ capitalizeMuscle(muscle) }}</label>
+                    <input type="number" min="0" max="30" step="1" class="volume-input"
+                      [value]="form.value.volume_targets?.[muscle] || 0"
+                      (change)="onVolumeTargetChange(muscle, $event.target.valueAsNumber)" />
+                  </div>
+                  }
+                </div>
+              </div>
+
+              <div class="field">
+                <label>Injury & Joint Restrictions <span class="optional">(injury prevention & joint comfort)</span></label>
+                <div class="excluded-chips">
+                  @for (opt of injuryOptions; track opt.id) {
+                  <button type="button" class="excluded-chip"
+                    [class.selected]="isInjurySelected(opt.id)"
+                    [title]="opt.description"
+                    (click)="onExcludedMovementToggle(opt.id)">
+                    <app-injury-icon [area]="opt.id"></app-injury-icon>
+                    {{ opt.label }}
+                  </button>
+                  }
+                </div>
+                @if (selectedInjuryOptions.length > 0) {
+                <div class="injury-notes">
+                  @for (opt of selectedInjuryOptions; track opt.id) {
+                  <p class="injury-note"><strong>{{ opt.label }}:</strong> {{ opt.description }}</p>
+                  }
+                </div>
+                }
+              </div>
+            </section>
+
+            <!-- Card 3: Workout Sessions -->
+            <section class="card glass-card">
+              <header class="card-header days-header">
+                <div class="card-icon cyan-glow" aria-hidden="true">
+                  <ion-icon name="barbell-outline"></ion-icon>
+                </div>
+                <div class="card-meta">
+                  <h3>Workout Sessions ({{ days.length }})</h3>
+                  <p>Structure training days, assign target exercises, and set rep prescriptions.</p>
+                </div>
+                <button type="button" class="add-day-btn" (click)="addDay()" [disabled]="days.length >= 10">
+                  <ion-icon name="add-sharp"></ion-icon>
+                  <span>Add Session</span>
+                </button>
+              </header>
+
+              @if (days.length === 0) {
+              <div class="empty-days">
+                <div class="empty-icon-box">
+                  <ion-icon name="calendar-clear-outline"></ion-icon>
+                </div>
+                <h4>No training sessions created yet</h4>
+                <p>Start structuring your program by adding your first workout session.</p>
+                <button type="button" class="add-day-btn inline" (click)="addDay()">
+                  <ion-icon name="add-sharp"></ion-icon>
+                  <span>Add First Session</span>
+                </button>
+              </div>
+              }
+
+              @for (day of days; track trackByDay($index, day); let i = $index) {
+              <div class="day-block">
+                <div class="day-bar">
+                  <div class="day-title-input">
+                    <input type="text" class="day-input"
+                      placeholder="Session Name (e.g. Upper Body Power, Push A, Legs Focus)" [value]="day.day_name"
+                      (change)="updateDay(i, $event.target.value)" />
+                    <div class="day-stats-pill">
+                      <span>{{ day.exercises.length }} {{ day.exercises.length === 1 ? 'Exercise' : 'Exercises'
+                        }}</span>
+                      <span class="dot">•</span>
+                      <span>~{{ calculateDayDuration(i) }} min</span>
+                      @if (calculateDayDuration(i) > (form.value.session_time_minutes || 60)) {
+                      <span class="warning-pill">
+                        <ion-icon name="alert-circle-outline"></ion-icon>
+                        Over target
+                      </span>
+                      }
+                    </div>
+                  </div>
+
+                  <div class="day-actions">
+                    @if (i > 0) {
+                    <button type="button" class="action-btn" (click)="moveDayUp(i)" title="Move Session Up">
+                      <ion-icon name="chevron-up-outline"></ion-icon>
+                    </button>
+                    }
+                    @if (i < days.length - 1) { <button type="button" class="action-btn" (click)="moveDayDown(i)"
+                      title="Move Session Down">
+                      <ion-icon name="chevron-down-outline"></ion-icon>
+                      </button>
+                      }
+                      <button type="button" class="action-btn danger" (click)="removeDay(i)" title="Delete Session">
+                        <ion-icon name="trash-outline"></ion-icon>
+                      </button>
+                  </div>
+                </div>
+
+                <div class="day-notes-field">
+                  <textarea class="day-notes-input"
+                    placeholder="Session guidelines (warm-up protocol, mobility prep, workout cues)..."
+                    [value]="day.day_notes || ''" (change)="onDayNotesChange($event, i)" rows="2"></textarea>
+                </div>
+
+                <div class="day-exercises-container">
+                  <div class="sub-header">
+                    <h4>Prescribed Exercises ({{ day.exercises.length }})</h4>
+                    <button type="button" class="add-ex-btn" (click)="openExercisePicker(i)"
+                      [disabled]="day.exercises.length >= 20">
+                      <ion-icon name="add-circle-outline"></ion-icon>
+                      <span>Add Exercise</span>
+                    </button>
+                  </div>
+
+                  @if (day.exercises.length === 0) {
+                  <div class="empty-exercises">
+                    <ion-icon name="barbell-outline"></ion-icon>
+                    <p>No exercises assigned to {{ day.day_name || 'this session' }} yet.</p>
+                    <span class="empty-sub">Tap "Add Exercise" to select movements from the library.</span>
+                  </div>
+                  }
+
+                  @for (ex of day.exercises; track trackByExercise(exIndex, ex); let exIndex = $index) {
+                  <div class="exercise-card">
+                    <div class="ex-top">
+                      <div class="ex-idx">{{ exIndex + 1 }}</div>
+                      <div class="ex-details">
+                        <strong class="ex-name">{{ ex.name }}</strong>
+                        <div class="ex-muscles">
+                          @for (m of ex.target_muscles; track m) {
+                          <span class="muscle-tag">{{ capitalizeMuscle(m) }}</span>
+                          }
+                        </div>
+                      </div>
+                      <div class="ex-order-btns">
+                        <button type="button" class="mini-btn swap-btn" (click)="openExerciseSwap(i, exIndex, ex)" title="Swap with similar exercise">
+                          <ion-icon name="swap-horizontal-outline"></ion-icon>
+                        </button>
+                        @if (exIndex > 0) {
+                        <button type="button" class="mini-btn" (click)="moveExerciseUp(i, exIndex)" title="Move Up">
+                          <ion-icon name="chevron-up-outline"></ion-icon>
+                        </button>
+                        }
+                        @if (exIndex < day.exercises.length - 1) { <button type="button" class="mini-btn"
+                          (click)="moveExerciseDown(i, exIndex)" title="Move Down">
+                          <ion-icon name="chevron-down-outline"></ion-icon>
+                          </button>
+                          }
+                          <button type="button" class="mini-btn danger" (click)="removeExercise(i, ex.id)"
+                            title="Remove Exercise">
+                            <ion-icon name="close-outline"></ion-icon>
+                          </button>
+                      </div>
+                    </div>
+
+                    <div class="ex-inputs-grid" [class.has-rpe]="form.value.rpe_targets_enabled"
+                      [class.has-tempo]="form.value.tempo_enabled" [class.has-superset]="form.value.supersets_enabled">
+                      <div class="ctrl-pill">
+                        <label>Sets</label>
+                        <input type="number" min="1" max="20" class="pill-input text-center"
+                          [value]="getExerciseField(i, ex.id, 'sets')"
+                          (change)="updateExerciseField(i, ex.id, 'sets', $event.target.valueAsNumber)" />
+                      </div>
+                      <div class="ctrl-pill">
+                        <label>Reps</label>
+                        <input type="text" class="pill-input text-center" placeholder="8-12"
+                          [value]="getExerciseField(i, ex.id, 'reps')"
+                          (change)="updateExerciseField(i, ex.id, 'reps', $event.target.value)" />
+                      </div>
+                      <div class="ctrl-pill">
+                        <label>Rest (sec)</label>
+                        <input type="number" min="0" max="600" step="15" class="pill-input text-center"
+                          [value]="getExerciseField(i, ex.id, 'rest_seconds')"
+                          (change)="updateExerciseField(i, ex.id, 'rest_seconds', $event.target.valueAsNumber)" />
+                      </div>
+                      @if (form.value.rpe_targets_enabled) {
+                      <div class="ctrl-pill">
+                        <label>RPE</label>
+                        <input type="text" class="pill-input text-center" placeholder="8"
+                          [value]="getExerciseField(i, ex.id, 'rpe')" (input)="onRpeChange($event, i, ex.id)" />
+                      </div>
+                      }
+                      @if (form.value.tempo_enabled) {
+                      <div class="ctrl-pill">
+                        <label>Tempo</label>
+                        <input type="text" class="pill-input text-center" placeholder="3-0-1-0"
+                          [value]="getExerciseField(i, ex.id, 'tempo')" (input)="onTempoChange($event, i, ex.id)" />
+                      </div>
+                      }
+                      @if (form.value.supersets_enabled) {
+                      <div class="ctrl-pill">
+                        <label>Superset</label>
+                        <div class="superset-controls">
+                          <label class="checkbox-inline">
+                            <input type="checkbox" [checked]="getExerciseField(i, ex.id, 'is_superset')"
+                              (change)="onSupersetToggle($event, i, ex.id)" />
+                            <span>Pair</span>
+                          </label>
+                          <input type="number" min="1" max="10" class="pill-input small text-center" placeholder="Group"
+                            [value]="getExerciseField(i, ex.id, 'superset_group')"
+                            (change)="onSupersetGroupChange($event, i, ex.id)" />
+                        </div>
+                      </div>
+                      }
+                    </div>
+
+                    <div class="ex-notes-field">
+                      <input type="text" class="notes-input"
+                        placeholder="Coaching notes (e.g. 2 RIR on final set, explosive concentric drive)..."
+                        [value]="day.notes[ex.id] || ''" (change)="onNotesChange($event, i, ex.id)" />
+                    </div>
+                  </div>
+                  }
+                </div>
+              </div>
+              }
+            </section>
+          </main>
+
+          <!-- Sidebar Blueprint -->
+          <aside class="manual-sidebar">
+            <div class="blueprint-card glass-card sticky-sidebar">
+              <div class="blueprint-header">
+                <div class="blueprint-title-row">
+                  <ion-icon name="stats-chart-outline" class="blueprint-icon"></ion-icon>
+                  <h4>Live Blueprint</h4>
+                </div>
+                <span class="blueprint-badge">Manual Architect</span>
+              </div>
+
+              <div class="blueprint-body">
+                <div class="blueprint-item">
+                  <span class="label">Program Title</span>
+                  <strong class="value text-truncate">{{ form.value.title || 'Untitled Program' }}</strong>
+                </div>
+
+                @if (goalTags.length > 0) {
+                <div class="blueprint-item">
+                  <span class="label">Target Goals</span>
+                  <div class="mini-pills">
+                    @for (g of goalTags; track g) {
+                    <span class="mini-pill">{{ goalLabel(g) }}</span>
+                    }
+                  </div>
+                </div>
+                }
+
+                <div class="blueprint-metrics">
+                  <div class="b-metric">
+                    <span class="num">{{ days.length }}</span>
+                    <span class="sub">Sessions</span>
+                  </div>
+                  <div class="b-metric">
+                    <span class="num">{{ totalExercises }}</span>
+                    <span class="sub">Exercises</span>
+                  </div>
+                  <div class="b-metric">
+                    <span class="num">{{ totalSets }}</span>
+                    <span class="sub">Total Sets</span>
+                  </div>
+                </div>
+
+                <div class="blueprint-tags">
+                  <div class="b-tag">
+                    <ion-icon name="time-outline"></ion-icon>
+                    <span>~{{ totalEstimatedMinutes }} min / week</span>
+                  </div>
+                  <div class="b-tag">
+                    <ion-icon name="fitness-outline"></ion-icon>
+                    <span>{{ difficultyLabel(form.value.difficulty) }}</span>
+                  </div>
+                </div>
+
+                @if (form.value.push_pull_balance !== 'balanced') {
+                <div class="blueprint-item">
+                  <span class="label">Push / Pull Bias</span>
+                  <span class="value">{{ form.value.push_pull_balance === 'push' ? 'Push Bias' : 'Pull Bias' }}</span>
+                </div>
+                }
+
+                @if (focusMuscles.length > 0) {
+                <div class="blueprint-item">
+                  <span class="label">Focus Muscles</span>
+                  <div class="mini-pills">
+                    @for (m of focusMuscles; track m) {
+                    <span class="mini-pill">{{ capitalizeMuscle(m) }}</span>
+                    }
+                  </div>
+                </div>
+                }
+
+                <div class="blueprint-item">
+                  <span class="label">Target Session Length</span>
+                  <span class="value">{{ form.value.session_time_minutes }} min / workout</span>
+                </div>
+
+                @if (hasVolumeTargets()) {
+                <div class="blueprint-item">
+                  <span class="label">Volume Targets</span>
+                  <div class="mini-pills">
+                    @for (m of muscleGroups; track m) {
+                    @if (getVolumeTarget(m) > 0) {
+                    <span class="mini-pill">{{ capitalizeMuscle(m) }}: {{ getVolumeTarget(m) }}s</span>
+                    }
+                    }
+                  </div>
+                </div>
+                }
+              </div>
+
+              <div class="blueprint-footer">
+                <ion-button expand="block" class="save-main-btn" [disabled]="!canSave() || saving"
+                  (click)="saveProgram()">
+                  @if (saving) {
+                  <ion-spinner name="crescent" slot="start"></ion-spinner>
+                  }
+                  @if (!saving) {
+                  <ion-icon name="checkmark-sharp" slot="start"></ion-icon>
+                  }
+                  <span class="btn-text">{{ isEditMode ? 'Update Program' : 'Save Program' }}</span>
+                </ion-button>
+
+                <ion-button expand="block" class="switch-generator-btn" routerLink="/programs/generate">
+                  <ion-icon name="sparkles-outline" slot="start"></ion-icon>
+                  <span>Auto Generator</span>
+                </ion-button>
+              </div>
+            </div>
+          </aside>
         </div>
+      </div>
       }
     </div>
 

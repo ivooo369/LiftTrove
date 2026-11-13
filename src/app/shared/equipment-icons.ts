@@ -1,8 +1,15 @@
 const EQUIPMENT_ICONS: Record<string, string> = {
   bodyweight: 'body-outline',
+  'body only': 'body-outline',
+  'body-only': 'body-outline',
   cable: 'git-network-outline',
-  'medicine-ball': 'ball-outline',
-  'stability-ball': 'ball-outline',
+  'medicine-ball': 'basketball-outline',
+  'medicine ball': 'basketball-outline',
+  'stability-ball': 'basketball-outline',
+  'stability ball': 'basketball-outline',
+  dumbbell: 'barbell-outline',
+  barbell: 'barbell-outline',
+  kettlebell: 'barbell-outline',
   bands: 'ellipse-outline',
   'suspension-trx': 'ellipse-outline',
   rings: 'ellipse-outline',
@@ -44,5 +51,8 @@ const EQUIPMENT_ICONS: Record<string, string> = {
 };
 
 export function equipmentIcon(eq: string): string {
-  return EQUIPMENT_ICONS[eq] ?? 'barbell-outline';
+  if (!eq) return 'barbell-outline';
+  const raw = eq.toLowerCase().trim();
+  const slug = raw.replace(/[\s_]+/g, '-');
+  return EQUIPMENT_ICONS[slug] ?? EQUIPMENT_ICONS[raw] ?? 'barbell-outline';
 }

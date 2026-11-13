@@ -14,6 +14,13 @@ import {
 import { ExercisePickerModalComponent } from '../../components/exercise-picker-modal/exercise-picker-modal.component';
 import { ProgramPreviewModalComponent } from '../../components/program-preview-modal/program-preview-modal.component';
 import { GeneratedProgram, GeneratorSettings as GeneratorSettingsType, VolumeLevel, computeVolumeTargets, SplitVariant, getSplitVariant, getPrimaryVariant, getSplitConfig, getSplitKeysInOrder, getSplitsInOrder, SplitConfig, SplitType } from '../../services/program-generator/models/generator.types';
+import {
+  INJURY_PROFILE_OPTIONS,
+  InjuryArea,
+  InjuryProfileOption,
+  getInjuryProfileLabel,
+  normalizeInjuryExclusions,
+} from '../../services/program-generator/selection/injury-rules';
 import { trigger, transition, style, animate } from '@angular/animations';
 
 export interface BuilderDay {
@@ -177,6 +184,7 @@ form = this.fb.group({
     }),
 
     excluded_movements: [[] as string[]],
+    has_partner: [false],
     is_public: [true],
   });
 
@@ -254,7 +262,7 @@ form = this.fb.group({
     'calves',
   ];
 
-  readonly INJURY_TAGS = ['deadlifts', 'deep squats', 'overhead press', 'weighted pull-ups'];
+  readonly injuryOptions = INJURY_PROFILE_OPTIONS;
 
   loading = false;
   saving = false;
@@ -391,7 +399,8 @@ if (program.generator_settings) {
           session_time_minutes: sessionTime,
           equipment: gs.equipment ?? ['bodyweight'],
           focus_muscles: gs.focus_muscles ?? [],
-          excluded_movements: gs.excluded_movements ?? [],
+          excluded_movements: normalizeInjuryExclusions(gs.excluded_movements),
+          has_partner: !!gs.has_partner,
         });
 
         if (gs.one_rep_max) {
@@ -504,18 +513,27 @@ if (program.generator_settings) {
     return (this.form.get('focus_muscles')?.value as string[] | null ?? []).includes(goal);
   }
 
-  onInjuryTag(tag: string) {
-    const current = this.form.get('excluded_movements')?.value as string[] | null;
-    const arr = current ?? [];
-    if (arr.includes(tag)) {
-      this.form.patchValue({ excluded_movements: arr.filter((t) => t !== tag) });
+  onInjuryTag(tag: InjuryArea) {
+    const normalized = normalizeInjuryExclusions(this.form.get('excluded_movements')?.value as string[] | null);
+    if (normalized.includes(tag)) {
+      this.form.patchValue({ excluded_movements: normalized.filter((t) => t !== tag) });
     } else {
-      this.form.patchValue({ excluded_movements: [...arr, tag] });
+      this.form.patchValue({ excluded_movements: [...normalized, tag] });
     }
   }
 
-  isInjurySelected(tag: string): boolean {
-    return (this.form.get('excluded_movements')?.value as string[] | null ?? []).includes(tag);
+  isInjurySelected(tag: InjuryArea): boolean {
+    return normalizeInjuryExclusions(this.form.get('excluded_movements')?.value as string[] | null).includes(tag);
+  }
+
+  get selectedInjuryOptions(): readonly InjuryProfileOption[] {
+    const active = new Set(normalizeInjuryExclusions(this.form.get('excluded_movements')?.value as string[] | null));
+    return this.injuryOptions.filter((opt) => active.has(opt.id));
+  }
+
+  setPartner(hasPartner: boolean): void {
+    this.form.patchValue({ has_partner: hasPartner });
+    this.cdr.markForCheck();
   }
 
   onDayToggle(day: string) {
@@ -833,14 +851,21 @@ if (program.generator_settings) {
     return v.charAt(0).toUpperCase() + v.slice(1);
   }
 
+  capitalize(v: string): string {
+    if (!v) return '';
+    return v.replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  }
+
   get excludedMovementsList(): string {
     const arr = this.form.value.excluded_movements as string[] | null;
-    return arr?.length ? arr.join(', ') : 'None';
+    if (!arr?.length) return 'None';
+    const labels = Array.from(new Set(arr.map((m) => getInjuryProfileLabel(m))));
+    return labels.join(', ');
   }
 
   get focusMusclesList(): string {
     const arr = this.form.value.focus_muscles as string[] | null;
-    return arr?.length ? arr.join(', ') : 'None';
+    return arr?.length ? arr.map((m) => this.capitalize(m)).join(', ') : 'None';
   }
 
   private buildGeneratorSettings(): GeneratorSettingsType {
@@ -882,7 +907,8 @@ if (program.generator_settings) {
       focus_muscles: f.focus_muscles ?? [],
       volume_level: f.volume_level ?? 'medium',
       volume_targets: volumeTargets,
-      excluded_movements: f.excluded_movements ?? [],
+      excluded_movements: normalizeInjuryExclusions(f.excluded_movements),
+      has_partner: !!f.has_partner,
       difficulty: f.difficulty ?? 'intermediate',
       goal_category: (f.goal_category ?? ['hypertrophy']) as GeneratorSettingsType['goal_category'],
     };
@@ -1173,6 +1199,11 @@ if (program.generator_settings) {
     this.router.navigate(['/programs', 'manually'], {
       state: { generatedProgram: this.generatedProgram, formValue: this.form.value }
     });
+  }
+
+  onProgramUpdated(updated: GeneratedProgram) {
+    this.generatedProgram = updated;
+    this.cdr.markForCheck();
   }
 
   closePreview() {

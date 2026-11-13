@@ -1,0 +1,316 @@
+<ion-header class="ion-no-border tracker-header">
+  <ion-toolbar class="tracker-toolbar">
+    <ion-buttons slot="start">
+      <button class="minimize-btn" (click)="minimize()" aria-label="Minimize workout" title="Minimize workout">
+        <ion-icon name="chevron-down-outline"></ion-icon>
+      </button>
+    </ion-buttons>
+
+    <ion-title>
+      <div class="header-center">
+        <span class="workout-day-badge">{{ sessionService.dayName() }}</span>
+        <div class="live-clock">
+          <span class="pulsing-dot"></span>
+          <span class="elapsed-time">{{ sessionService.formattedElapsedTime() }}</span>
+        </div>
+      </div>
+    </ion-title>
+
+    <ion-buttons slot="end">
+      <button
+        class="header-icon-btn"
+        [class.muted]="sessionService.isMuted()"
+        (click)="toggleMute()"
+        [attr.aria-label]="sessionService.isMuted() ? 'Unmute sounds' : 'Mute sounds'"
+        [title]="sessionService.isMuted() ? 'Unmute sounds' : 'Mute sounds'"
+      >
+        <ion-icon [name]="sessionService.isMuted() ? 'volume-mute-outline' : 'volume-high-outline'"></ion-icon>
+      </button>
+
+      <button class="finish-btn" (click)="promptFinishWorkout()">
+        <span>Finish</span>
+      </button>
+    </ion-buttons>
+  </ion-toolbar>
+
+  <!-- DOCKED REST TIMER BAR (Appears automatically when resting) -->
+  @if (sessionService.restTimerSeconds() !== null) {
+    <div class="rest-timer-dock" [class.finishing]="sessionService.restTimerSeconds() === 0">
+      <div class="rest-progress-bar" [style.width.%]="getRestProgressPercent()"></div>
+      <div class="rest-dock-content">
+        <div class="rest-info-side">
+          <ion-icon name="timer-outline" class="rest-icon"></ion-icon>
+          <span class="rest-label">REST INTERVAL:</span>
+          <span class="rest-countdown">{{ formatRestTime(sessionService.restTimerSeconds()) }}</span>
+        </div>
+
+        <div class="rest-actions-side">
+          <button type="button" class="rest-step-btn" (click)="addRest(-15)">-15s</button>
+          <button type="button" class="rest-step-btn" (click)="addRest(+30)">+30s</button>
+          <button type="button" class="rest-skip-btn" (click)="skipRest()">
+            <span>Skip</span>
+            <ion-icon name="play-forward"></ion-icon>
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+</ion-header>
+
+<ion-content class="tracker-content">
+  <div class="tracker-container">
+    <!-- Top Progress Pill -->
+    <div class="session-progress-banner">
+      <div class="progress-left">
+        <span class="program-title-sub">{{ sessionService.programTitle() }}</span>
+        <div class="stats-counter">
+          <span>{{ sessionService.completedSetCount() }} of {{ sessionService.totalSetCount() }} sets completed</span>
+          <span class="dot-sep">•</span>
+          <span>{{ sessionService.totalVolume() | number }} {{ sessionService.unit() }} volume</span>
+        </div>
+      </div>
+      <button type="button" class="discard-text-btn" (click)="promptCancelWorkout()">
+        Discard
+      </button>
+    </div>
+
+    <!-- EXERCISES LIST -->
+    <div class="exercises-stack">
+      @for (exItem of sessionService.exercises(); track exItem.exerciseId; let exIdx = $index) {
+        <div class="exercise-tracker-card">
+          <!-- Exercise Header -->
+          <div class="ex-card-header">
+            <div class="ex-card-left">
+              <span class="ex-order-badge">{{ exIdx + 1 }}</span>
+              <div class="ex-thumb-small">
+                @if (getThumbUrl(exItem.exercise); as thumb) {
+                  <img [src]="thumb" [alt]="exItem.exercise.name" loading="lazy" />
+                } @else {
+                  <ion-icon name="barbell-outline"></ion-icon>
+                }
+              </div>
+              <div class="ex-name-group">
+                <h3 class="ex-title">{{ exItem.exercise.name }}</h3>
+                <div class="ex-meta-chips">
+                  @if (exItem.exercise.target_muscles && exItem.exercise.target_muscles.length > 0) {
+                    <span class="ex-chip">{{ exItem.exercise.target_muscles[0] | titlecase }}</span>
+                  }
+                  @if (exItem.exercise.equipments && exItem.exercise.equipments.length > 0) {
+                    <span class="ex-chip ex-chip--equip">{{ exItem.exercise.equipments[0] | titlecase }}</span>
+                  }
+                  @if (exItem.restSeconds) {
+                    <span class="ex-chip ex-chip--rest">
+                      <ion-icon name="timer-outline"></ion-icon>
+                      {{ exItem.restSeconds }}s
+                    </span>
+                  }
+                </div>
+              </div>
+            </div>
+
+            <!-- Tool buttons: Swap, Plate Calc, Guide -->
+            <div class="ex-card-actions">
+              <button
+                type="button"
+                class="tool-btn"
+                (click)="openExerciseSwap(exIdx, exItem.exercise)"
+                aria-label="Swap this exercise"
+                title="Swap this exercise"
+              >
+                <ion-icon name="repeat-outline"></ion-icon>
+                <span>Swap</span>
+              </button>
+
+              <button
+                type="button"
+                class="tool-btn"
+                (click)="openPlateCalculator(exIdx, 0, exItem.sets[0]?.weight || 0)"
+                aria-label="Open plate calculator"
+                title="Open plate calculator"
+              >
+                <ion-icon name="calculator-outline"></ion-icon>
+                <span>Plates</span>
+              </button>
+
+              <button
+                type="button"
+                class="tool-btn tool-btn--icon"
+                (click)="openFormGuide(exItem.exercise.id)"
+                aria-label="View exercise instructions"
+                title="View exercise instructions"
+              >
+                <ion-icon name="information-circle-outline"></ion-icon>
+              </button>
+            </div>
+          </div>
+
+          @if (exItem.notes) {
+            <div class="ex-notes-line">
+              <ion-icon name="document-text-outline"></ion-icon>
+              <span>{{ exItem.notes }}</span>
+            </div>
+          }
+
+          <!-- Sets Table -->
+          <div class="sets-table">
+            <div class="sets-header-row">
+              <span class="col-head col-set">SET</span>
+              <span class="col-head col-target">TARGET</span>
+              <span class="col-head col-weight">WEIGHT ({{ sessionService.unit() | uppercase }})</span>
+              <span class="col-head col-reps">REPS</span>
+              <span class="col-head col-check">CHECK</span>
+            </div>
+
+            @for (set of exItem.sets; track set.setNumber; let setIdx = $index) {
+              <div class="set-row" [class.is-done]="set.isCompleted">
+                <!-- Set number -->
+                <div class="col-cell col-set">
+                  <span class="set-badge">{{ set.setNumber }}</span>
+                </div>
+
+                <!-- Target -->
+                <div class="col-cell col-target">
+                  <span class="target-text">{{ set.targetReps }}</span>
+                </div>
+
+                <!-- Weight Input + Plate Calc shortcut -->
+                <div class="col-cell col-weight">
+                  <div class="weight-input-wrap">
+                    <input
+                      type="number"
+                      class="set-input"
+                      [value]="set.weight"
+                      (change)="onWeightChange(exIdx, setIdx, $event)"
+                      min="0"
+                      step="0.5"
+                    />
+                    <button
+                      type="button"
+                      class="mini-calc-btn"
+                      (click)="openPlateCalculator(exIdx, setIdx, set.weight)"
+                      title="Plate calculator for this set"
+                    >
+                      <ion-icon name="barbell-outline"></ion-icon>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Reps Input -->
+                <div class="col-cell col-reps">
+                  <input
+                    type="number"
+                    class="set-input"
+                    [value]="set.reps"
+                    (change)="onRepsChange(exIdx, setIdx, $event)"
+                    min="0"
+                    step="1"
+                  />
+                </div>
+
+                <!-- Completion Checkmark Button -->
+                <div class="col-cell col-check">
+                  <button
+                    type="button"
+                    class="check-set-btn"
+                    [class.checked]="set.isCompleted"
+                    (click)="onToggleSet(exIdx, setIdx)"
+                    [attr.aria-label]="set.isCompleted ? 'Mark set incomplete' : 'Complete set'"
+                  >
+                    <ion-icon [name]="set.isCompleted ? 'checkmark' : 'checkmark-outline'"></ion-icon>
+                  </button>
+                </div>
+              </div>
+            }
+          </div>
+
+          <!-- Add Set Button -->
+          <div class="card-footer-bar">
+            <button type="button" class="add-set-btn" (click)="addSet(exIdx)">
+              <ion-icon name="add-circle-outline"></ion-icon>
+              <span>Add Set</span>
+            </button>
+          </div>
+        </div>
+      }
+    </div>
+
+    <!-- Big Finish Workout Button at Bottom -->
+    <div class="bottom-action-container">
+      <button type="button" class="big-finish-btn" (click)="promptFinishWorkout()">
+        <ion-icon name="trophy-outline"></ion-icon>
+        <span>COMPLETE WORKOUT SESSION</span>
+      </button>
+    </div>
+  </div>
+</ion-content>
+
+<!-- WORKOUT COMPLETED CELEBRATION MODAL OVERLAY -->
+@if (completedSummary; as summary) {
+  <div class="celebration-overlay">
+    <div class="celebration-card">
+      <div class="trophy-icon-wrap">
+        <ion-icon name="trophy"></ion-icon>
+      </div>
+
+      <h2 class="celebration-title">WORKOUT COMPLETE!</h2>
+      <p class="celebration-sub">{{ summary.programTitle }} • {{ summary.dayName }}</p>
+
+      <div class="celebration-stats-grid">
+        <div class="stat-card">
+          <span class="stat-label">DURATION</span>
+          <span class="stat-value">{{ summary.formattedDuration }}</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">TOTAL VOLUME</span>
+          <span class="stat-value">{{ summary.totalVolume | number }} {{ summary.unit }}</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">SETS COMPLETED</span>
+          <span class="stat-value">{{ summary.completedSets }} / {{ summary.totalSets }}</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">EXERCISES</span>
+          <span class="stat-value">{{ summary.exerciseCount }}</span>
+        </div>
+      </div>
+
+      @if (newPrsAchieved.length > 0) {
+        <div class="celebration-prs-box">
+          <div class="pr-box-title">
+            <ion-icon name="ribbon-outline"></ion-icon>
+            <span>NEW PERSONAL RECORDS HIT!</span>
+          </div>
+          <div class="pr-pills-list">
+            @for (pr of newPrsAchieved; track pr.exercise_id) {
+              <div class="pr-pill">
+                <span class="pr-ex-name">{{ pr.exercise_name }}</span>
+                <span class="pr-ex-score">{{ pr.best_weight }} {{ pr.unit }} × {{ pr.best_weight_reps }}</span>
+                <span class="pr-e1rm-tag">e1RM: {{ pr.best_e1rm }} {{ pr.unit }}</span>
+              </div>
+            }
+          </div>
+        </div>
+      }
+
+      <div class="celebration-buttons-row">
+        <button type="button" class="celebration-history-btn" (click)="closeSummary(true)">
+          <ion-icon name="trending-up-outline"></ion-icon>
+          <span>View Progression & History</span>
+        </button>
+        <button type="button" class="celebration-done-btn" (click)="closeSummary(false)">
+          <span>Back to App</span>
+          <ion-icon name="arrow-forward-outline"></ion-icon>
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- EXERCISE DETAIL / FORM GUIDE MODAL -->
+@if (selectedDetailExerciseId) {
+  <app-exercise-detail-modal
+    [exerciseId]="selectedDetailExerciseId"
+    [isOpen]="isDetailModalOpen"
+    (onDismiss)="closeFormGuide()"
+  ></app-exercise-detail-modal>
+}

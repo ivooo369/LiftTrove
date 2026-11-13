@@ -3,6 +3,8 @@
 -- curated index (supabase/curated-popularity.js) - hand-assigned final values.
 -- To change a value, edit it and re-run:
 -- node supabase/apply-popularity.mjs
+-- Run once in the Supabase SQL editor (dashboard) or via psql.
+-- Idempotent: safe to run multiple times.
 
 alter table public.exercises
   add column if not exists popularity numeric(4,1);
@@ -887,7 +889,8 @@ from (values
   ('Yoke_Walk', 12.0),
   ('Zercher_Squats', 17.5),
   ('Zottman_Curl', 22.8),
-  ('Zottman_Preacher_Curl', 16.0)
+  ('Zottman_Preacher_Curl', 16.0),
+  ('Dragon_Flag', 28.5)
 ) as v(id, popularity)
 where e.id = v.id;
 

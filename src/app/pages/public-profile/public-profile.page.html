@@ -1,0 +1,304 @@
+<app-header></app-header>
+
+<ion-content class="public-profile-content">
+  <div class="page-footer-shell">
+    <div class="page-footer-shell__body">
+      <div class="profile-container">
+
+        <!-- Top Navigation Strip -->
+        <div class="top-nav-row">
+          <button class="back-btn" (click)="back()" aria-label="Go back" title="Go back">
+            <ion-icon name="arrow-back-outline"></ion-icon>
+            <span>Back</span>
+          </button>
+          <span class="nav-brand-title">ATHLETE PROFILE</span>
+        </div>
+
+        @if (loading()) {
+          <div class="state-block">
+            <ion-spinner name="crescent" color="tertiary"></ion-spinner>
+            <p class="state-text">Loading athlete profile...</p>
+          </div>
+        } @else if (error()) {
+          <div class="state-block state-block--error">
+            <ion-icon name="alert-circle-outline"></ion-icon>
+            <h3>Unable to load profile</h3>
+            <p>{{ error() }}</p>
+            <ion-button fill="outline" color="tertiary" (click)="back()">
+              Return to Discovery
+            </ion-button>
+          </div>
+        } @else if (profile(); as prof) {
+          <!-- Athlete Header Card -->
+          <div class="athlete-card">
+            <div class="athlete-card-top">
+              <div class="avatar-col">
+                <div class="avatar-ring">
+                  <img [src]="getAvatarUrl()" [alt]="prof.full_name || prof.username || 'Athlete'" />
+                </div>
+              </div>
+
+              <div class="athlete-meta-col">
+                <div class="name-row">
+                  <h1 class="athlete-name">{{ prof.full_name || prof.username || 'Athlete' }}</h1>
+                  @if (prof.username) {
+                    <span class="username-pill">@{{ prof.username }}</span>
+                  }
+                </div>
+
+                <div class="badge-row">
+                  <span class="member-since-tag">
+                    <ion-icon name="calendar-outline"></ion-icon>
+                    Member since {{ getMemberSince() }}
+                  </span>
+                  @if (prof.gender) {
+                    <span class="meta-tag">{{ prof.gender | titlecase }}</span>
+                  }
+                  @if (prof.units) {
+                    <span class="meta-tag">{{ prof.units | uppercase }}</span>
+                  }
+                </div>
+
+                <!-- Bio -->
+                @if (prof.bio) {
+                  <p class="athlete-bio">{{ prof.bio }}</p>
+                } @else {
+                  <p class="athlete-bio athlete-bio--placeholder">No bio provided yet.</p>
+                }
+
+                <!-- Action Button -->
+                <div class="athlete-actions-row">
+                  @if (isOwner()) {
+                    <button class="action-profile-btn action-profile-btn--edit" (click)="editSettings()">
+                      <ion-icon name="settings-outline"></ion-icon>
+                      <span>Edit Account & Profile</span>
+                    </button>
+                  } @else {
+                    <button
+                      class="action-profile-btn"
+                      [class.following]="prof.is_following"
+                      [disabled]="followBusy()"
+                      (click)="toggleFollow()"
+                    >
+                      <ion-icon [name]="prof.is_following ? 'checkmark-circle-outline' : 'person-add-outline'"></ion-icon>
+                      <span>{{ prof.is_following ? 'Following' : 'Follow Athlete' }}</span>
+                    </button>
+                  }
+                </div>
+              </div>
+            </div>
+
+            <!-- Stats Bar (Clones, Programs, Followers, Following) -->
+            <div class="stats-bar">
+              <div class="stat-card stat-card--clones">
+                <div class="stat-icon-wrap">
+                  <ion-icon name="copy-outline"></ion-icon>
+                </div>
+                <div class="stat-meta">
+                  <span class="stat-number">{{ prof.total_clone_count }}</span>
+                  <span class="stat-label">Total Clones</span>
+                </div>
+              </div>
+
+              <div class="stat-card">
+                <div class="stat-icon-wrap">
+                  <ion-icon name="barbell-outline"></ion-icon>
+                </div>
+                <div class="stat-meta">
+                  <span class="stat-number">{{ prof.programs_count }}</span>
+                  <span class="stat-label">Programs</span>
+                </div>
+              </div>
+
+              <div class="stat-card stat-card--interactive" (click)="openSocialModal('followers')">
+                <div class="stat-icon-wrap">
+                  <ion-icon name="people-outline"></ion-icon>
+                </div>
+                <div class="stat-meta">
+                  <span class="stat-number">{{ prof.followers_count }}</span>
+                  <span class="stat-label">Followers</span>
+                </div>
+              </div>
+
+              <div class="stat-card stat-card--interactive" (click)="openSocialModal('following')">
+                <div class="stat-icon-wrap">
+                  <ion-icon name="person-outline"></ion-icon>
+                </div>
+                <div class="stat-meta">
+                  <span class="stat-number">{{ prof.following_count }}</span>
+                  <span class="stat-label">Following</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Programs Section with 3 Tabs -->
+          <div class="programs-section">
+            <div class="profile-tabs-header">
+              <div class="profile-tab-pills">
+                <button
+                  class="profile-tab-pill"
+                  [class.active]="activeTab() === 'published'"
+                  (click)="activeTab.set('published')"
+                >
+                  <ion-icon name="globe-outline"></ion-icon>
+                  <span>Published Programs</span>
+                  <span class="tab-count">{{ publishedPrograms().length }}</span>
+                </button>
+
+                @if (isOwner()) {
+                  <button
+                    class="profile-tab-pill"
+                    [class.active]="activeTab() === 'saved'"
+                    (click)="activeTab.set('saved')"
+                  >
+                    <ion-icon name="folder-outline"></ion-icon>
+                    <span>Saved Programs</span>
+                    <span class="tab-count">{{ savedPrograms().length }}</span>
+                  </button>
+
+                  <button
+                    class="profile-tab-pill"
+                    [class.active]="activeTab() === 'bookmarked'"
+                    (click)="activeTab.set('bookmarked')"
+                  >
+                    <ion-icon name="bookmark-outline"></ion-icon>
+                    <span>Bookmarked</span>
+                    <span class="tab-count">{{ bookmarkedPrograms().length }}</span>
+                  </button>
+                }
+              </div>
+            </div>
+
+            <!-- Tab 1: Published Programs -->
+            @if (activeTab() === 'published') {
+              @if (publishedPrograms().length === 0) {
+                <div class="empty-tab-state">
+                  <ion-icon name="journal-outline"></ion-icon>
+                  <h4>No published programs yet</h4>
+                  <p>This athlete hasn't published any public programs to LiftTrove yet.</p>
+                </div>
+              } @else {
+                <div class="programs-grid">
+                  @for (program of publishedPrograms(); track program.id) {
+                    <div class="program-col">
+                      <app-program-card
+                        [program]="program"
+                        [isOwner]="isOwner()"
+                        (open)="openProgram($event)"
+                        (duplicate)="duplicateProgram($event)"
+                        (bookmark)="bookmarkProgram($event)"
+                      ></app-program-card>
+                    </div>
+                  }
+                </div>
+              }
+            }
+
+            <!-- Tab 2: Saved Programs (Owner Only) -->
+            @if (activeTab() === 'saved') {
+              @if (savedPrograms().length === 0) {
+                <div class="empty-tab-state">
+                  <ion-icon name="folder-open-outline"></ion-icon>
+                  <h4>No saved programs</h4>
+                  <p>Cloned and saved training programs will appear here.</p>
+                </div>
+              } @else {
+                <div class="programs-grid">
+                  @for (program of savedPrograms(); track program.id) {
+                    <div class="program-col">
+                      <app-program-card
+                        [program]="program"
+                        [isOwner]="true"
+                        (open)="openProgram($event)"
+                        (duplicate)="duplicateProgram($event)"
+                      ></app-program-card>
+                    </div>
+                  }
+                </div>
+              }
+            }
+
+            <!-- Tab 3: Bookmarked Programs (Owner Only) -->
+            @if (activeTab() === 'bookmarked') {
+              @if (bookmarkedPrograms().length === 0) {
+                <div class="empty-tab-state">
+                  <ion-icon name="bookmark-outline"></ion-icon>
+                  <h4>No bookmarks</h4>
+                  <p>Programs you star or bookmark for later appear here.</p>
+                </div>
+              } @else {
+                <div class="programs-grid">
+                  @for (program of bookmarkedPrograms(); track program.id) {
+                    <div class="program-col">
+                      <app-program-card
+                        [program]="program"
+                        [isOwner]="false"
+                        [isBookmarked]="true"
+                        (open)="openProgram($event)"
+                        (unbookmark)="unbookmarkProgram($event)"
+                        (duplicate)="duplicateProgram($event)"
+                      ></app-program-card>
+                    </div>
+                  }
+                </div>
+              }
+            }
+          </div>
+        }
+      </div>
+    </div>
+
+    <app-footer></app-footer>
+  </div>
+
+  <!-- Social List Modal (Followers / Following) -->
+  <ion-modal [isOpen]="socialModalOpen()" (didDismiss)="closeSocialModal()">
+    <ng-template>
+      <div class="social-modal-shell">
+        <div class="social-modal-header">
+          <h3>{{ socialModalType() === 'followers' ? 'Followers' : 'Following' }}</h3>
+          <button class="modal-close-btn" (click)="closeSocialModal()" aria-label="Close">
+            <ion-icon name="close-outline"></ion-icon>
+          </button>
+        </div>
+
+        <div class="social-modal-body">
+          @if (socialListLoading()) {
+            <div class="modal-state">
+              <ion-spinner name="crescent" color="tertiary"></ion-spinner>
+              <span>Loading athletes...</span>
+            </div>
+          } @else if (socialList().length === 0) {
+            <div class="modal-empty-state">
+              <ion-icon name="people-outline"></ion-icon>
+              <p>No {{ socialModalType() }} found.</p>
+            </div>
+          } @else {
+            <div class="athlete-list">
+              @for (athlete of socialList(); track athlete.id) {
+                <div class="athlete-list-item" (click)="goToUserProfile(athlete.id)">
+                  <div class="item-avatar">
+                    <img
+                      [src]="athlete.avatar_url || 'https://ui-avatars.com/api/?name=' + (athlete.full_name || athlete.username || 'Athlete') + '&background=1E1E2E&color=E5B13A&bold=true'"
+                      alt=""
+                    />
+                  </div>
+                  <div class="item-meta">
+                    <span class="item-name">{{ athlete.full_name || athlete.username || 'Athlete' }}</span>
+                    @if (athlete.username) {
+                      <span class="item-username">@{{ athlete.username }}</span>
+                    }
+                  </div>
+                  <ion-button fill="outline" color="tertiary" size="small">
+                    View
+                  </ion-button>
+                </div>
+              }
+            </div>
+          }
+        </div>
+      </div>
+    </ng-template>
+  </ion-modal>
+</ion-content>

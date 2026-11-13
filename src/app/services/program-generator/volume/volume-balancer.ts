@@ -158,6 +158,8 @@ export class VolumeBalancer {
 
     const next = candidates.find((c) => {
       if (used.has(c.exercise.id)) return false;
+      // Avoid adding caution-flagged exercises solely to pad accessory volume
+      if (c.injury_risk === 'caution') return false;
       if (!this.targetsMuscle(c.exercise, muscle)) return false;
       const tags = c.exercise.equipment_tags?.length ? c.exercise.equipment_tags : c.exercise.equipments ?? [];
       if (tags.length === 0) return true;

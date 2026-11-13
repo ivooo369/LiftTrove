@@ -1,0 +1,38 @@
+@if (sessionService.isActive()) {
+  <div class="active-workout-bar" (click)="openFullWorkout()" role="button" tabindex="0">
+    <div class="bar-left">
+      <div class="pulse-indicator">
+        <span class="pulse-ring"></span>
+        <span class="pulse-core"></span>
+      </div>
+      <div class="bar-labels">
+        <span class="bar-status-tag">ACTIVE WORKOUT</span>
+        <span class="bar-day-name">{{ sessionService.dayName() }}</span>
+      </div>
+    </div>
+
+    <div class="bar-center">
+      <div class="time-chip">
+        <ion-icon name="time-outline"></ion-icon>
+        <span>{{ sessionService.formattedElapsedTime() }}</span>
+      </div>
+
+      @if (sessionService.restTimerSeconds() !== null) {
+        <div class="rest-chip">
+          <ion-icon name="timer-outline"></ion-icon>
+          <span>Rest: {{ formatRestTime(sessionService.restTimerSeconds()) }}</span>
+        </div>
+      }
+    </div>
+
+    <div class="bar-right">
+      <span class="sets-badge">
+        {{ sessionService.completedSetCount() }}/{{ sessionService.totalSetCount() }} sets
+      </span>
+      <button type="button" class="resume-pill-btn">
+        <span>Resume</span>
+        <ion-icon name="chevron-up-outline"></ion-icon>
+      </button>
+    </div>
+  </div>
+}

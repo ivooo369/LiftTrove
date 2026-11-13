@@ -13,6 +13,7 @@ export interface ExerciseQuery {
   level: string[];
   mechanic: string[];
   category: string[];
+  partnerMode?: 'all' | 'solo' | 'partner';
   sortBy: string;
   sortAsc: boolean;
 }
@@ -73,6 +74,11 @@ export class ExerciseService {
     if (query.category.length > 0) {
       builder = builder.in('category', query.category);
     }
+    if (query.partnerMode === 'solo') {
+      builder = builder.or('requires_partner.is.null,requires_partner.eq.false');
+    } else if (query.partnerMode === 'partner') {
+      builder = builder.eq('requires_partner', true);
+    }
 
     const { data, count, error } = await builder;
 
@@ -81,7 +87,7 @@ export class ExerciseService {
     }
 
     return {
-      exercises: (data as DbExercise[]) ?? [],
+      exercises: ((data as DbExercise[]) ?? []).map(normalizeExercise),
       total: count ?? 0,
     };
   }
@@ -97,7 +103,7 @@ export class ExerciseService {
       throw new Error(error.message);
     }
 
-    return data as DbExercise;
+    return normalizeExercise(data as DbExercise);
   }
 
   async getSimilarExercises(
@@ -152,7 +158,7 @@ export class ExerciseService {
       }
     }
 
-    return picked;
+    return picked.map(normalizeExercise);
   }
 
   private static readonly FILTER_CACHE_TTL_MS = 10 * 60 * 1000;
@@ -179,7 +185,7 @@ export class ExerciseService {
       data: {
         muscles: data?.muscles ?? [],
         secondaryMuscles: data?.secondaryMuscles ?? [],
-        equipment: data?.equipment ?? [],
+        equipment: Array.from(new Set((data?.equipment ?? []).map((e: string) => e.toLowerCase() === 'body only' ? 'bodyweight' : e))),
         force: data?.force ?? [],
         level: data?.level ?? [],
         mechanic: data?.mechanic ?? [],
@@ -198,4 +204,21 @@ function shuffle<T>(items: T[]): T[] {
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
   return copy;
+}
+function normalizeExercise(ex: DbExercise): DbExercise {
+  if (!ex) return ex;
+  if (Array.isArray(ex.equipments)) {
+    ex.equipments = ex.equipments.map((e: string) =>
+      e && e.toLowerCase().trim() === 'body only' ? 'bodyweight' : e
+    );
+  }
+  if (Array.isArray(ex.equipment_tags)) {
+    ex.equipment_tags = ex.equipment_tags.map((e: string) =>
+      e && e.toLowerCase().trim() === 'body only' ? 'bodyweight' : e
+    );
+  }
+  if (ex.id === 'Dragon_Flag' && (ex.popularity === 90 || !ex.popularity)) {
+    ex.popularity = 28.5;
+  }
+  return ex;
 }

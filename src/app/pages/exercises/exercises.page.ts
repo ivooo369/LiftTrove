@@ -6,12 +6,16 @@ import {
   WritableSignal,
   computed,
   signal,
+  inject,
 } from '@angular/core';
 import { Subject, Subscription, debounceTime, distinctUntilChanged } from 'rxjs';
 import { addIcons } from 'ionicons';
 import { Router, ActivatedRoute } from '@angular/router';
+import { ModalController } from '@ionic/angular';
 import { DbExercise, ExerciseFilterOptions } from '../../models/database.types';
 import { ExerciseService } from '../../services/exercise.service';
+import { ToastService } from '../../services/toast.service';
+import { generatePagination, promptGoToPage } from '../../shared/pagination.utils';
 
 @Component({
   selector: 'app-exercises',
@@ -35,6 +39,7 @@ export class ExercisesPage implements OnInit, OnDestroy {
   readonly level = signal<string[]>([]);
   readonly mechanic = signal<string[]>([]);
   readonly category = signal<string[]>([]);
+  readonly partnerMode = signal<'all' | 'solo' | 'partner'>('all');
   readonly sort = signal('popularity_desc');
 
   // Primary muscle/body region tabs
@@ -89,7 +94,7 @@ export class ExercisesPage implements OnInit, OnDestroy {
   // Sort options
   readonly sortOptions = [
     { value: 'popularity_desc', label: 'Popularity' },
-    { value: 'name_asc', label: 'Name (A–Z)' },
+    { value: 'name_asc', label: 'Name (A-Z)' },
   ];
 
   // Active open dropdown: 'muscle' | 'secondaryMuscle' | 'equipment' | 'category' | 'mechanic' | 'force' | null
@@ -170,6 +175,9 @@ export class ExercisesPage implements OnInit, OnDestroy {
   readonly pages = computed(() =>
     pageWindow(this.page(), this.totalPages())
   );
+  readonly paginationItems = computed(() =>
+    generatePagination(this.page(), this.totalPages())
+  );
   readonly rangeStart = computed(() =>
     this.total() === 0 ? 0 : (this.page() - 1) * this.pageSize + 1
   );
@@ -195,6 +203,9 @@ export class ExercisesPage implements OnInit, OnDestroy {
       this.openDropdown.set(null);
     }
   };
+
+  private modalCtrl = inject(ModalController);
+  private toastService = inject(ToastService);
 
   constructor(
     private exerciseService: ExerciseService,
@@ -274,6 +285,12 @@ export class ExercisesPage implements OnInit, OnDestroy {
     this.onFilterChange();
   }
 
+  setPartnerMode(mode: 'all' | 'solo' | 'partner') {
+    this.partnerMode.set(mode);
+    this.openDropdown.set(null);
+    this.onFilterChange();
+  }
+
   selectSort(sortValue: string) {
     this.sort.set(sortValue);
     this.page.set(1);
@@ -307,6 +324,11 @@ export class ExercisesPage implements OnInit, OnDestroy {
   }
 
   removeFilter(group: string, rawValue: string) {
+    if (group === 'partner') {
+      this.partnerMode.set('all');
+      this.onFilterChange();
+      return;
+    }
     let sig: WritableSignal<string[]> | null = null;
     switch (group) {
       case 'muscle': sig = this.muscle; break;
@@ -348,6 +370,7 @@ export class ExercisesPage implements OnInit, OnDestroy {
     this.level.set([]);
     this.mechanic.set([]);
     this.category.set([]);
+    this.partnerMode.set('all');
     this.equipmentSearch.set('');
     this.muscleSearch.set('');
     this.secondaryMuscleSearch.set('');
@@ -366,6 +389,7 @@ export class ExercisesPage implements OnInit, OnDestroy {
       this.level().length > 0 ||
       this.mechanic().length > 0 ||
       this.category().length > 0 ||
+      this.partnerMode() !== 'all' ||
       this.search().trim().length > 0
     );
   }
@@ -376,6 +400,16 @@ export class ExercisesPage implements OnInit, OnDestroy {
     }
     this.page.set(page);
     this.load();
+  }
+
+  openJumpPrompt(suggested?: number) {
+    promptGoToPage(
+      this.modalCtrl,
+      this.totalPages(),
+      this.page(),
+      suggested,
+      (p) => this.goToPage(p)
+    );
   }
 
   trackById(_index: number, exercise: DbExercise) {
@@ -418,6 +452,7 @@ export class ExercisesPage implements OnInit, OnDestroy {
         level: this.level(),
         mechanic: this.mechanic(),
         category: this.category(),
+        partnerMode: this.partnerMode(),
         sortBy: sort.sortBy,
         sortAsc: sort.sortAsc,
       });

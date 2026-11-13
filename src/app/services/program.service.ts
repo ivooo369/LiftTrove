@@ -20,6 +20,7 @@ export interface ProgramQuery {
   difficulty: string[];
   goal: string[];
   authorId?: string;
+  authorIds?: string[];
   savedByCurrentUser?: boolean;
   bookmarked?: boolean;
   sortBy: 'newest' | 'oldest' | 'most_cloned' | 'most_bookmarked';
@@ -75,6 +76,10 @@ export class ProgramService {
         builder = builder.overlaps('goal_category', query.goal);
       }
 
+      if (query.authorIds && query.authorIds.length > 0) {
+        builder = builder.in('author_id', query.authorIds);
+      }
+
       const sortMap: Record<string, string> = {
         newest: 'created_at',
         oldest: 'created_at',
@@ -91,8 +96,45 @@ export class ProgramService {
         return await this.getPublicProgramsFallback(query);
       }
 
+      const rawPrograms = ((data as DbWorkoutProgramWithStats[]) ?? []);
+      const authorIds = [...new Set(rawPrograms.map((p) => p.author_id).filter(Boolean))];
+      if (authorIds.length > 0) {
+        try {
+          const { data: profiles } = await supabase
+            .from('profiles')
+            .select('id, username, full_name, avatar_url')
+            .in('id', authorIds);
+
+          const profileMap = new Map<string, { username: string | null; full_name: string | null; avatar_url: string | null }>();
+          profiles?.forEach((pr: any) => {
+            profileMap.set(pr.id, {
+              username: pr.username || null,
+              full_name: pr.full_name || null,
+              avatar_url: pr.avatar_url || null,
+            });
+          });
+
+          rawPrograms.forEach((p) => {
+            const prof = profileMap.get(p.author_id);
+            if (prof) {
+              if (prof.username) {
+                p.author_username = prof.username;
+                p.author_name = `@${prof.username.replace(/^@/, '')}`;
+              } else if (prof.full_name) {
+                p.author_name = prof.full_name;
+              }
+              if (prof.avatar_url) {
+                p.author_avatar = prof.avatar_url;
+              }
+            }
+          });
+        } catch {
+          // Non-fatal, use view result
+        }
+      }
+
       return {
-        programs: (data as DbWorkoutProgramWithStats[]) ?? [],
+        programs: rawPrograms,
         total: count ?? 0,
       };
     } catch {
@@ -121,6 +163,10 @@ export class ProgramService {
 
     if (query.goal && query.goal.length > 0) {
       builder = builder.overlaps('goal_category', query.goal);
+    }
+
+    if (query.authorIds && query.authorIds.length > 0) {
+      builder = builder.in('author_id', query.authorIds);
     }
 
     const sortMap: Record<string, string> = {
@@ -184,10 +230,12 @@ export class ProgramService {
       bmCounts.set(b.program_id, (bmCounts.get(b.program_id) || 0) + 1);
     });
 
-    const authorMap = new Map<string, { name: string | null; avatar: string | null }>();
+    const authorMap = new Map<string, { name: string | null; username: string | null; avatar: string | null }>();
     (profilesRes.data || []).forEach((p: any) => {
+      const cleanUser = p.username ? p.username.replace(/^@/, '') : null;
       authorMap.set(p.id, {
-        name: p.full_name || p.username || null,
+        name: cleanUser ? `@${cleanUser}` : (p.full_name || null),
+        username: cleanUser,
         avatar: p.avatar_url || null,
       });
     });
@@ -197,6 +245,7 @@ export class ProgramService {
       return {
         ...p,
         author_name: author?.name || null,
+        author_username: author?.username || null,
         author_avatar: author?.avatar || null,
         day_count: dayCounts.get(p.id) || 0,
         exercise_count: exCounts.get(p.id) || 0,
@@ -222,7 +271,7 @@ export class ProgramService {
     return new Set((data || []).map((b: any) => b.program_id));
   }
 
-  async getProgramById(id: string): Promise<DbWorkoutProgram & { days: DbDayWithExercises[]; author_name?: string | null; author_avatar?: string | null }> {
+  async getProgramById(id: string): Promise<DbWorkoutProgram & { days: DbDayWithExercises[]; author_name?: string | null; author_username?: string | null; author_avatar?: string | null }> {
     const supabase = this.supabaseService.supabase;
 
     const { data: program, error: programError } = await supabase
@@ -245,19 +294,22 @@ export class ProgramService {
 
     // Resolve author name & avatar from auth state or profiles table
     let authorName: string | null = null;
+    let authorUsername: string | null = null;
     let authorAvatar: string | null = null;
 
     if (prog.author_id) {
       if (this.authService.user?.id === prog.author_id) {
-        authorName =
-          (this.authService.user.user_metadata?.['full_name'] as string | undefined) ||
-          (this.authService.user.user_metadata?.['username'] as string | undefined) ||
-          this.authService.user.email?.split('@')[0] ||
-          null;
-        authorAvatar = (this.authService.user.user_metadata?.['avatar_url'] as string | undefined) || null;
+        const rawUsername = (this.authService.user.user_metadata?.['username'] as string | undefined) || null;
+        authorUsername = rawUsername ? rawUsername.replace(/^@/, '') : null;
+        authorName = authorUsername
+          ? `@${authorUsername}`
+          : (this.authService.user.user_metadata?.['full_name'] as string | undefined) ||
+            this.authService.user.email?.split('@')[0] ||
+            null;
+        authorAvatar = this.authService.avatarUrl$.value || (this.authService.user.user_metadata?.['avatar_url'] as string | undefined) || null;
       }
 
-      if (!authorName) {
+      if (!authorName || !authorAvatar) {
         const { data: profile } = await supabase
           .from('profiles')
           .select('full_name, username, avatar_url')
@@ -265,8 +317,15 @@ export class ProgramService {
           .maybeSingle();
 
         if (profile) {
-          authorName = profile.full_name || profile.username || null;
-          authorAvatar = profile.avatar_url || null;
+          if (!authorUsername && profile.username) {
+            authorUsername = profile.username.replace(/^@/, '');
+          }
+          if (!authorName) {
+            authorName = profile.username ? `@${profile.username.replace(/^@/, '')}` : (profile.full_name || null);
+          }
+          if (!authorAvatar && profile.avatar_url) {
+            authorAvatar = profile.avatar_url;
+          }
         }
       }
     }
@@ -294,6 +353,7 @@ export class ProgramService {
     return {
       ...prog,
       author_name: authorName,
+      author_username: authorUsername,
       author_avatar: authorAvatar,
       days: normalizedDays,
     };
@@ -394,7 +454,7 @@ export class ProgramService {
     }
   }
 
-  async addDay(programId: string, dayName: string): Promise<DbWorkoutDay> {
+  async addDay(programId: string, dayName: string, dayNotes?: string | null): Promise<DbWorkoutDay> {
     const supabase = this.supabaseService.supabase;
 
     const { data: maxOrderDay } = await supabase
@@ -412,6 +472,7 @@ export class ProgramService {
       .insert({
         program_id: programId,
         day_name: dayName,
+        day_notes: dayNotes ?? null,
         day_order: nextOrder,
       })
       .select()
@@ -427,15 +488,20 @@ export class ProgramService {
   async reorderDays(programId: string, orderedDayIds: string[]): Promise<void> {
     const supabase = this.supabaseService.supabase;
 
-    const updates = orderedDayIds.map((id, index) => ({
-      id,
-      day_order: index,
-    }));
+    const results = await Promise.all(
+      orderedDayIds.map((id, index) =>
+        supabase
+          .from('workout_days')
+          .update({ day_order: index })
+          .eq('id', id)
+          .eq('program_id', programId)
+      )
+    );
 
-    const { error } = await supabase.from('workout_days').upsert(updates);
-
-    if (error) {
-      throw new Error(error.message);
+    for (const res of results) {
+      if (res.error) {
+        throw new Error(res.error.message);
+      }
     }
   }
 
@@ -447,11 +513,12 @@ export class ProgramService {
     }
   }
 
-  async updateDay(dayId: string, data: { day_name?: string }): Promise<void> {
+  async updateDay(dayId: string, data: { day_name?: string; day_notes?: string | null }): Promise<void> {
     const supabase = this.supabaseService.supabase;
 
     const updates: Record<string, unknown> = {};
     if (data.day_name !== undefined) updates['day_name'] = data.day_name;
+    if (data.day_notes !== undefined) updates['day_notes'] = data.day_notes;
 
     const { error } = await supabase.from('workout_days').update(updates).eq('id', dayId);
     if (error) {
@@ -498,11 +565,12 @@ export class ProgramService {
 
   async updateExercise(
     exerciseId: string,
-    data: Partial<Pick<DbWorkoutExercise, 'sets' | 'reps' | 'rest_seconds' | 'notes' | 'sort_order'>>
+    data: Partial<Pick<DbWorkoutExercise, 'exercise_id' | 'sets' | 'reps' | 'rest_seconds' | 'notes' | 'sort_order'>>
   ): Promise<void> {
     const supabase = this.supabaseService.supabase;
 
     const updates: Record<string, unknown> = {};
+    if (data.exercise_id !== undefined) updates['exercise_id'] = data.exercise_id;
     if (data.sets !== undefined) updates['sets'] = data.sets;
     if (data.reps !== undefined) updates['reps'] = data.reps;
     if (data.rest_seconds !== undefined) updates['rest_seconds'] = data.rest_seconds;
@@ -522,15 +590,20 @@ export class ProgramService {
   async reorderExercises(dayId: string, orderedIds: string[]): Promise<void> {
     const supabase = this.supabaseService.supabase;
 
-    const updates = orderedIds.map((id, index) => ({
-      id,
-      sort_order: index,
-    }));
+    const results = await Promise.all(
+      orderedIds.map((id, index) =>
+        supabase
+          .from('workout_exercises')
+          .update({ sort_order: index })
+          .eq('id', id)
+          .eq('day_id', dayId)
+      )
+    );
 
-    const { error } = await supabase.from('workout_exercises').upsert(updates);
-
-    if (error) {
-      throw new Error(error.message);
+    for (const res of results) {
+      if (res.error) {
+        throw new Error(res.error.message);
+      }
     }
   }
 
@@ -609,8 +682,12 @@ export class ProgramService {
     }
 
     const dayIdMap = new Map<string, string>();
-    (newDays as DbWorkoutDay[]).forEach((original, index) => {
-      dayIdMap.set(source.days[index].id, original.id);
+    const createdDays = (newDays as DbWorkoutDay[]) || [];
+    source.days.forEach((original, index) => {
+      const matched = createdDays.find((d) => d.day_order === original.day_order) || createdDays[index];
+      if (matched) {
+        dayIdMap.set(original.id, matched.id);
+      }
     });
 
     const allExercises: {
@@ -645,7 +722,7 @@ export class ProgramService {
     // Insert in batches to stay within payload limits
     const BATCH_SIZE = 50;
     for (let i = 0; i < allExercises.length; i += BATCH_SIZE) {
-      const batch = allExercises.slice(i, BATCH_SIZE).map(({ program_id: _p, day_order: _d, ...rest }) => rest);
+      const batch = allExercises.slice(i, i + BATCH_SIZE).map(({ program_id: _p, day_order: _d, ...rest }) => rest);
       const { error: exError } = await supabase.from('workout_exercises').insert(batch);
       if (exError) {
         await supabase.from('workout_programs').delete().eq('id', prog.id);
@@ -768,24 +845,86 @@ export class ProgramService {
 
     // Fetch author details for each program
     const programs = data?.map((row: any) => row.program).filter(Boolean) ?? [];
+    if (programs.length === 0) return [];
+
+    const programIds = programs.map((p: any) => p.id);
     const authorIds = [...new Set(programs.map((p: any) => p.author_id).filter(Boolean))];
 
-    let authorMap = new Map<string, { name: string | null; avatar_url: string | null }>();
+    let authorMap = new Map<string, { name: string | null; username: string | null; avatar_url: string | null }>();
     if (authorIds.length > 0) {
       const { data: authors } = await supabase
-        .from('users')
-        .select('id, name, avatar_url')
+        .from('profiles')
+        .select('id, username, full_name, avatar_url')
         .in('id', authorIds);
-      authorMap = new Map((authors ?? []).map((a: any) => [a.id, { name: a.name, avatar_url: a.avatar_url }]));
+      authorMap = new Map(
+        (authors ?? []).map((a: any) => {
+          const cleanUser = a.username ? a.username.replace(/^@/, '') : null;
+          return [
+            a.id,
+            {
+              name: cleanUser ? `@${cleanUser}` : (a.full_name || null),
+              username: cleanUser,
+              avatar_url: a.avatar_url || null,
+            },
+          ];
+        })
+      );
     }
 
-    return programs.map((p: any) => ({
-      ...p,
-      author_name: authorMap.get(p.author_id)?.name ?? null,
-      author_avatar: authorMap.get(p.author_id)?.avatar_url ?? null,
-      day_count: p.day_count ?? 0,
-      exercise_count: p.exercise_count ?? 0,
-    }));
+    // Fetch day counts
+    const { data: dayCounts } = await supabase
+      .from('workout_days')
+      .select('program_id, id')
+      .in('program_id', programIds);
+
+    const dayCountMap = new Map<string, number>();
+    const dayIdList: string[] = [];
+    const dayToProg = new Map<string, string>();
+    dayCounts?.forEach((d: any) => {
+      dayCountMap.set(d.program_id, (dayCountMap.get(d.program_id) ?? 0) + 1);
+      dayIdList.push(d.id);
+      dayToProg.set(d.id, d.program_id);
+    });
+
+    // Fetch exercise counts
+    const exerciseCountMap = new Map<string, number>();
+    if (dayIdList.length > 0) {
+      const { data: exerciseCounts } = await supabase
+        .from('workout_exercises')
+        .select('day_id')
+        .in('day_id', dayIdList);
+
+      exerciseCounts?.forEach((e: any) => {
+        const pid = dayToProg.get(e.day_id);
+        if (pid) {
+          exerciseCountMap.set(pid, (exerciseCountMap.get(pid) ?? 0) + 1);
+        }
+      });
+    }
+
+    // Fetch bookmark counts
+    const { data: bookmarks } = await supabase
+      .from('bookmarks')
+      .select('program_id')
+      .in('program_id', programIds);
+
+    const bookmarkCountMap = new Map<string, number>();
+    bookmarks?.forEach((b: any) => {
+      bookmarkCountMap.set(b.program_id, (bookmarkCountMap.get(b.program_id) ?? 0) + 1);
+    });
+
+    return programs.map((p: any) => {
+      const author = authorMap.get(p.author_id);
+      return {
+        ...p,
+        author_name: author?.name ?? null,
+        author_username: author?.username ?? null,
+        author_avatar: author?.avatar_url ?? null,
+        day_count: dayCountMap.get(p.id) ?? 0,
+        exercise_count: exerciseCountMap.get(p.id) ?? 0,
+        bookmark_count: bookmarkCountMap.get(p.id) ?? 0,
+      };
+    });
   }
 
   async getUserPrograms(userId?: string): Promise<DbWorkoutProgramWithStats[]> {
@@ -845,12 +984,60 @@ export class ProgramService {
       });
     }
 
+    // 4. Fetch bookmark counts for all programs
+    const { data: bookmarks } = await supabase
+      .from('bookmarks')
+      .select('program_id')
+      .in('program_id', programIds);
+
+    const bookmarkCountMap = new Map<string, number>();
+    bookmarks?.forEach((b: any) => {
+      bookmarkCountMap.set(b.program_id, (bookmarkCountMap.get(b.program_id) ?? 0) + 1);
+    });
+
+    // 5. Fetch author profile details
+    let authorUsername: string | null = null;
+    let authorName: string | null = null;
+    let authorAvatar: string | null = null;
+
+    if (this.authService.user?.id === targetId) {
+      const user = this.authService.user;
+      const rawUser = (user.user_metadata?.['username'] as string | undefined) || null;
+      authorUsername = rawUser ? rawUser.replace(/^@/, '') : null;
+      authorName = authorUsername
+        ? `@${authorUsername}`
+        : (user.user_metadata?.['full_name'] as string | undefined) || user.email?.split('@')[0] || 'Athlete';
+      authorAvatar = this.authService.avatarUrl$.value || (user.user_metadata?.['avatar_url'] as string | undefined) || null;
+    }
+
+    try {
+      const { data: prof } = await supabase
+        .from('profiles')
+        .select('username, full_name, avatar_url')
+        .eq('id', targetId)
+        .maybeSingle();
+
+      if (prof) {
+        if (prof.username) {
+          authorUsername = prof.username.replace(/^@/, '');
+          authorName = `@${authorUsername}`;
+        } else if (!authorName && prof.full_name) {
+          authorName = prof.full_name;
+        }
+        if (prof.avatar_url) {
+          authorAvatar = prof.avatar_url;
+        }
+      }
+    } catch {}
+
     return programList.map(p => ({
       ...p,
-      author_name: null,
-      author_avatar: null,
+      author_name: authorName,
+      author_username: authorUsername,
+      author_avatar: authorAvatar,
       day_count: dayCountMap.get(p.id) ?? 0,
       exercise_count: exerciseCountMap.get(p.id) ?? 0,
+      bookmark_count: bookmarkCountMap.get(p.id) ?? 0,
     }));
   }
 
@@ -878,8 +1065,32 @@ export class ProgramService {
     const programs = bookmarks?.map((b: any) => b.program).filter(Boolean) ?? [];
     if (programs.length === 0) return [];
 
-    // 2. Fetch day counts
     const programIds = programs.map(p => p.id);
+    const authorIds = [...new Set(programs.map((p: any) => p.author_id).filter(Boolean))];
+
+    // Fetch author details
+    let authorMap = new Map<string, { name: string | null; username: string | null; avatar_url: string | null }>();
+    if (authorIds.length > 0) {
+      const { data: authors } = await supabase
+        .from('profiles')
+        .select('id, username, full_name, avatar_url')
+        .in('id', authorIds);
+      authorMap = new Map(
+        (authors ?? []).map((a: any) => {
+          const cleanUser = a.username ? a.username.replace(/^@/, '') : null;
+          return [
+            a.id,
+            {
+              name: cleanUser ? `@${cleanUser}` : (a.full_name || null),
+              username: cleanUser,
+              avatar_url: a.avatar_url || null,
+            },
+          ];
+        })
+      );
+    }
+
+    // 2. Fetch day counts
     const { data: dayCounts } = await supabase
       .from('workout_days')
       .select('program_id, id')
@@ -913,13 +1124,17 @@ export class ProgramService {
       });
     }
 
-    return programs.map(p => ({
-      ...p,
-      author_name: null,
-      author_avatar: null,
-      day_count: dayCountMap.get(p.id) ?? 0,
-      exercise_count: exerciseCountMap.get(p.id) ?? 0,
-    }));
+    return programs.map(p => {
+      const author = authorMap.get(p.author_id);
+      return {
+        ...p,
+        author_name: author?.name ?? null,
+        author_username: author?.username ?? null,
+        author_avatar: author?.avatar_url ?? null,
+        day_count: dayCountMap.get(p.id) ?? 0,
+        exercise_count: exerciseCountMap.get(p.id) ?? 0,
+      };
+    });
   }
 
   async reportProgram(programId: string, reason: string): Promise<DbReport> {

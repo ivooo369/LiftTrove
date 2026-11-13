@@ -78,11 +78,22 @@
                   </div>
                 </div>
               </div>
-              <div class="field-label">Email</div>
-              <div class="field">
-                <ion-icon name="mail-outline"></ion-icon>
-                <ion-input type="email" autocomplete="email" [(ngModel)]="email"
-                placeholder="you@example.com"></ion-input>
+              <div class="field-row">
+                <div class="field-col">
+                  <div class="field-label">Username</div>
+                  <div class="field">
+                    <span class="field-at-sign">&#64;</span>
+                    <ion-input autocomplete="username" [(ngModel)]="username" placeholder="athlete_handle"></ion-input>
+                  </div>
+                </div>
+                <div class="field-col">
+                  <div class="field-label">Email</div>
+                  <div class="field">
+                    <ion-icon name="mail-outline"></ion-icon>
+                    <ion-input type="email" autocomplete="email" [(ngModel)]="email"
+                    placeholder="you@example.com"></ion-input>
+                  </div>
+                </div>
               </div>
               <div class="field-row">
                 <div class="field-col">

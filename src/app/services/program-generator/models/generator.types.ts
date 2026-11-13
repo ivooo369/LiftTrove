@@ -65,6 +65,7 @@ export interface GeneratorSettings {
   swap_exercises?: boolean;
   tempo?: boolean;
   excluded_movements?: string[];
+  has_partner?: boolean;
   difficulty: DifficultyType;
   goal_category: GoalType[];
 }
@@ -102,6 +103,8 @@ export interface ExercisePoolEntry {
   only_fallback_equipment?: boolean;
   is_bodyweight_only?: boolean;
   is_strength_category?: boolean;
+  injury_risk?: 'safe' | 'caution';
+  injury_score_delta?: number;
 }
 
 export interface GeneratedProgramExercise {
@@ -492,9 +495,6 @@ export const LEVEL_VALUES: Record<DifficultyType, number> = {
   intermediate: 2,
   expert: 3,
 };
-
-export const INJURY_MOVEMENT_PATTERNS = ['deadlift', 'deep_squat', 'overhead_press', 'weighted_pullup'] as const;
-export type InjuryMovementPattern = typeof INJURY_MOVEMENT_PATTERNS[number];
 
 export type TemplatePattern = 'fixed' | 'cycling' | 'alternating';
 

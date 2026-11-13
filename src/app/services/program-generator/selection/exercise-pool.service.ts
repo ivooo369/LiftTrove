@@ -6,11 +6,13 @@ import {
   GeneratorSettings,
   DifficultyType,
   ExerciseTypeFilter,
-  INJURY_MOVEMENT_PATTERNS,
-  InjuryMovementPattern,
   FALLBACK_ONLY_EQUIPMENT,
 } from '../models/generator.types';
 import { DbExercise } from '../../../models/database.types';
+import {
+  evaluateExerciseForInjuries,
+  normalizeInjuryExclusions,
+} from './injury-rules';
 
 @Injectable({ providedIn: 'root' })
 export class ExercisePoolService {
@@ -28,7 +30,6 @@ export class ExercisePoolService {
 
     const levelFilter = this.getLevelFilter(settings.difficulty);
     const mechanicFilter = this.getMechanicFilter(settings.exercise_type ?? 'all');
-    const excludedPatterns = new Set(settings.excluded_movements ?? []);
     const primaryGoal = settings.goal_category?.[0] ?? 'hypertrophy';
     const allowNonStrength = primaryGoal === 'fat-loss' || primaryGoal === 'endurance';
 
@@ -51,14 +52,17 @@ export class ExercisePoolService {
       throw new Error(`Failed to fetch exercises: ${error.message}`);
     }
 
+    const activeInjuries = normalizeInjuryExclusions(settings.excluded_movements);
+    const injuryEvalMap = new Map<string, { risk: 'safe' | 'caution'; scoreDelta: number }>();
+
     let filtered = (exercises as DbExercise[]) ?? [];
     filtered = filtered.filter((ex) => !hardExcluded.has(ex.id));
 
     filtered = filtered.filter((ex) => {
-      if (mechanicFilter.length > 0 && ex.mechanic && !mechanicFilter.includes(ex.mechanic)) {
+      if (!settings.has_partner && ex.requires_partner) {
         return false;
       }
-      if (ex.movement_pattern && excludedPatterns.has(ex.movement_pattern as InjuryMovementPattern)) {
+      if (mechanicFilter.length > 0 && ex.mechanic && !mechanicFilter.includes(ex.mechanic)) {
         return false;
       }
       
@@ -67,6 +71,17 @@ export class ExercisePoolService {
       const allowedCategories = this.getAllowedCategoriesForGoal(primaryGoal);
       if (ex.category && !allowedCategories.includes(ex.category.toLowerCase())) {
         return false;
+      }
+
+      if (activeInjuries.length > 0) {
+        const evalResult = evaluateExerciseForInjuries(ex, activeInjuries);
+        if (evalResult.risk === 'excluded') {
+          return false;
+        }
+        injuryEvalMap.set(ex.id, {
+          risk: evalResult.risk,
+          scoreDelta: evalResult.scoreDelta,
+        });
       }
       
       return true;
@@ -91,6 +106,7 @@ export class ExercisePoolService {
         continue;
       }
 
+      const injuryMeta = injuryEvalMap.get(ex.id);
       const entry: ExercisePoolEntry = {
         exercise: ex,
         category,
@@ -99,6 +115,8 @@ export class ExercisePoolService {
         only_fallback_equipment: onlyFallbackEquipment,
         is_bodyweight_only: isBodyweightOnly,
         is_strength_category: ex.category === 'strength' || !ex.category,
+        injury_risk: injuryMeta?.risk ?? 'safe',
+        injury_score_delta: injuryMeta?.scoreDelta ?? 0,
       };
 
       const existing = pool.get(category) ?? [];
@@ -119,6 +137,9 @@ export class ExercisePoolService {
 
     for (const [cat, entries] of pool.entries()) {
       entries.sort((a, b) => {
+        const aCaution = a.injury_risk === 'caution' ? 1 : 0;
+        const bCaution = b.injury_risk === 'caution' ? 1 : 0;
+        if (aCaution !== bCaution) return aCaution - bCaution;
         if (a.is_compound !== b.is_compound) return b.is_compound ? 1 : -1;
         return b.popularity - a.popularity;
       });

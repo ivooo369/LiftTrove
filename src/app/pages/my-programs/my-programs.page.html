@@ -53,28 +53,40 @@
 
         @if (totalCreatedPages() > 1) {
         <div class="pagination">
-          <ion-button fill="clear" size="small" [disabled]="createdPage() === 1" (click)="setCreatedPage(1)" aria-label="First page">
+          <ion-button fill="clear" size="small" [disabled]="createdPage() === 1" (click)="setCreatedPage(1)"
+            aria-label="First page">
             <ion-icon name="play-back"></ion-icon>
           </ion-button>
-          <ion-button fill="clear" size="small" [disabled]="createdPage() === 1" (click)="setCreatedPage(createdPage() - 1)">
+          <ion-button fill="clear" size="small" [disabled]="createdPage() === 1"
+            (click)="setCreatedPage(createdPage() - 1)">
             <ion-icon slot="start" name="chevron-back"></ion-icon>
             Prev
           </ion-button>
-          @for (p of createdPages(); track p) {
-          <ion-button fill="clear" size="small" [class.page-active]="p === createdPage()" (click)="setCreatedPage(p)">
-            {{ p }}
+          @for (item of createdPaginationItems(); track item.key) {
+          @if (item.type === 'page') {
+          <ion-button fill="clear" size="small" [class.page-active]="item.page === createdPage()"
+            (click)="setCreatedPage(item.page)">
+            {{ item.page }}
+          </ion-button>
+          } @else {
+          <ion-button fill="clear" size="small" class="page-ellipsis"
+            (click)="openCreatedJumpPrompt(item.suggestedPage)" title="Go to page..." aria-label="Go to page">
+            ...
           </ion-button>
           }
-          <ion-button fill="clear" size="small" [disabled]="createdPage() === totalCreatedPages()" (click)="setCreatedPage(createdPage() + 1)">
+          }
+          <ion-button fill="clear" size="small" [disabled]="createdPage() === totalCreatedPages()"
+            (click)="setCreatedPage(createdPage() + 1)">
             Next
             <ion-icon slot="end" name="chevron-forward"></ion-icon>
           </ion-button>
-          <ion-button fill="clear" size="small" [disabled]="createdPage() === totalCreatedPages()" (click)="setCreatedPage(totalCreatedPages())" aria-label="Last page">
+          <ion-button fill="clear" size="small" [disabled]="createdPage() === totalCreatedPages()"
+            (click)="setCreatedPage(totalCreatedPages())" aria-label="Last page">
             <ion-icon name="play-forward"></ion-icon>
           </ion-button>
         </div>
         <p class="page-info">
-          Showing {{ createdRangeStart() }}–{{ createdRangeEnd() }} of {{ createdPrograms().length }} programs
+          Showing {{ createdRangeStart() }}-{{ createdRangeEnd() }} of {{ createdPrograms().length }} programs
         </p>
         }
         }
@@ -101,28 +113,39 @@
 
         @if (totalSavedPages() > 1) {
         <div class="pagination">
-          <ion-button fill="clear" size="small" [disabled]="savedPage() === 1" (click)="setSavedPage(1)" aria-label="First page">
+          <ion-button fill="clear" size="small" [disabled]="savedPage() === 1" (click)="setSavedPage(1)"
+            aria-label="First page">
             <ion-icon name="play-back"></ion-icon>
           </ion-button>
           <ion-button fill="clear" size="small" [disabled]="savedPage() === 1" (click)="setSavedPage(savedPage() - 1)">
             <ion-icon slot="start" name="chevron-back"></ion-icon>
             Prev
           </ion-button>
-          @for (p of savedPages(); track p) {
-          <ion-button fill="clear" size="small" [class.page-active]="p === savedPage()" (click)="setSavedPage(p)">
-            {{ p }}
+          @for (item of savedPaginationItems(); track item.key) {
+          @if (item.type === 'page') {
+          <ion-button fill="clear" size="small" [class.page-active]="item.page === savedPage()"
+            (click)="setSavedPage(item.page)">
+            {{ item.page }}
+          </ion-button>
+          } @else {
+          <ion-button fill="clear" size="small" class="page-ellipsis" (click)="openSavedJumpPrompt(item.suggestedPage)"
+            title="Go to page..." aria-label="Go to page">
+            ...
           </ion-button>
           }
-          <ion-button fill="clear" size="small" [disabled]="savedPage() === totalSavedPages()" (click)="setSavedPage(savedPage() + 1)">
+          }
+          <ion-button fill="clear" size="small" [disabled]="savedPage() === totalSavedPages()"
+            (click)="setSavedPage(savedPage() + 1)">
             Next
             <ion-icon slot="end" name="chevron-forward"></ion-icon>
           </ion-button>
-          <ion-button fill="clear" size="small" [disabled]="savedPage() === totalSavedPages()" (click)="setSavedPage(totalSavedPages())" aria-label="Last page">
+          <ion-button fill="clear" size="small" [disabled]="savedPage() === totalSavedPages()"
+            (click)="setSavedPage(totalSavedPages())" aria-label="Last page">
             <ion-icon name="play-forward"></ion-icon>
           </ion-button>
         </div>
         <p class="page-info">
-          Showing {{ savedRangeStart() }}–{{ savedRangeEnd() }} of {{ savedPrograms().length }} programs
+          Showing {{ savedRangeStart() }}-{{ savedRangeEnd() }} of {{ savedPrograms().length }} programs
         </p>
         }
         }

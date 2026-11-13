@@ -41,6 +41,11 @@
             <div class="info">
               <h1 class="name">{{ ex.name }}</h1>
               <div class="meta-row">
+                @if (ex.requires_partner) {
+                  <span class="meta partner-meta">
+                    <ion-icon name="people-outline"></ion-icon>Partner Required
+                  </span>
+                }
                 @if (ex.force) {
                   <span class="meta">
                     <ion-icon [name]="forceIcon(ex.force)"></ion-icon>{{ capitalize(ex.force) }}
@@ -71,20 +76,20 @@
               }
               @if (ex.target_muscles.length > 0) {
                 <div class="section">
-                  <h2>Target muscles</h2>
+                  <h2>Target Muscles</h2>
                   <div class="chips">
                     @for (m of ex.target_muscles; track m) {
-                      <span class="chip tag-primary">{{ m }}</span>
+                      <span class="chip tag-primary">{{ m | titlecase }}</span>
                     }
                   </div>
                 </div>
               }
               @if (ex.secondary_muscles.length > 0) {
                 <div class="section">
-                  <h2>Secondary muscles</h2>
+                  <h2>Secondary Muscles</h2>
                   <div class="chips">
                     @for (s of ex.secondary_muscles; track s) {
-                      <span class="chip tag-secondary">{{ s }}</span>
+                      <span class="chip tag-secondary">{{ s | titlecase }}</span>
                     }
                   </div>
                 </div>
@@ -103,7 +108,7 @@
             <!-- Muscle heatmap -->
             @if (ex.target_muscles.length > 0 || ex.secondary_muscles.length > 0) {
               <div class="detail-heatmap">
-                <h2>Muscle map</h2>
+                <h2>Muscle Map</h2>
                 <div class="legend">
                   <span class="legend-item">
                     <span class="swatch swatch-primary"></span>

@@ -41,7 +41,7 @@
 }
 
 :host ::ng-deep .body-chart-muscle:hover {
-  filter: brightness(0.78) !important;
+  filter: brightness(0.78);
 }
 
 .heatmap-readout {
@@ -53,6 +53,7 @@
   font-size: 0.8125rem;
   font-weight: 600;
   text-align: center;
+  text-transform: capitalize;
   color: var(--ion-color-tertiary);
   border-radius: 62.375rem;
   padding: 0.3125rem 1rem;

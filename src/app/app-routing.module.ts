@@ -41,6 +41,13 @@ const routes: Routes = [
       ),
   },
   {
+    path: 'profile/:id',
+    loadChildren: () =>
+      import('./pages/public-profile/public-profile.module').then(
+        (m) => m.PublicProfilePageModule
+      ),
+  },
+  {
     path: 'programs',
     loadChildren: () =>
       import('./pages/program-builder/program-builder.module').then(

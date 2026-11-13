@@ -176,6 +176,19 @@ h1 {
     pointer-events: none;
   }
 
+  .field-at-sign {
+    position: absolute;
+    left: 1rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #E5B13A;
+    font-size: 1.125rem;
+    font-weight: 700;
+    z-index: 2;
+    pointer-events: none;
+    line-height: 1;
+  }
+
   ion-input {
     --background: rgba(30, 30, 46, 0.6);
     --padding-start: 2.875rem;

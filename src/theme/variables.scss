@@ -125,8 +125,8 @@ html[data-theme="dark"] {
 /* Remove default sharp borders from ion-button */
 ion-button,
 ion-button::part(native) {
-  border: none !important;
-  box-shadow: none !important;
+  border: none;
+  box-shadow: none;
   --border-width: 0;
   --border-color: transparent;
   --box-shadow: none;

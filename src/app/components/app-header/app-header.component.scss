@@ -34,12 +34,12 @@ ion-toolbar {
 
     ion-button {
       --color: #f0f0f5;
-      --background-hover: rgba(255, 255, 255, 0.1) !important;
+      --background-hover: rgba(255, 255, 255, 0.1);
       --background-hover-opacity: 1;
       --border-radius: 0.5rem;
 
       &::part(native)::after {
-        background: rgba(255, 255, 255, 0.1) !important;
+        background: rgba(255, 255, 255, 0.1);
       }
       --padding-start: 0.625rem;
       --padding-end: 0.625rem;
@@ -58,12 +58,12 @@ ion-toolbar {
     justify-content: flex-end;
 
     ion-button {
-      --background-hover: rgba(255, 255, 255, 0.1) !important;
+      --background-hover: rgba(255, 255, 255, 0.1);
       --background-hover-opacity: 1;
       --border-radius: 0.5rem;
 
       &::part(native)::after {
-        background: rgba(255, 255, 255, 0.1) !important;
+        background: rgba(255, 255, 255, 0.1);
       }
       --padding-start: 0.625rem;
       --padding-end: 0.625rem;

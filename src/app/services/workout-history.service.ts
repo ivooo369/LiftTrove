@@ -1,0 +1,580 @@
+import { Injectable, signal, computed } from '@angular/core';
+import { SupabaseService } from './supabase.service';
+import { AuthService } from './auth.service';
+import { ToastService } from './toast.service';
+import { PdfExportService } from './pdf-export.service';
+import {
+  DbWorkoutLog,
+  DbWorkoutLoggedExercise,
+  DbWorkoutLoggedSet,
+  DbUserExercisePr,
+  DbExerciseProgressionPoint,
+  DbWorkoutHistoryExport,
+} from '../models/database.types';
+import {
+  ActiveWorkoutSummary,
+  ActiveWorkoutExercise,
+  ActiveWorkoutSet,
+} from './workout-session.service';
+
+const LOCAL_LOGS_KEY = 'lifttrove_workout_logs';
+const LOCAL_PRS_KEY = 'lifttrove_user_prs';
+
+@Injectable({
+  providedIn: 'root',
+})
+export class WorkoutHistoryService {
+  readonly workoutLogs = signal<DbWorkoutLog[]>([]);
+  readonly prs = signal<DbUserExercisePr[]>([]);
+  readonly loading = signal<boolean>(false);
+
+  /** All exercises that have ever been logged, sorted alphabetically */
+  readonly loggedExercisesList = computed(() => {
+    const logs = this.workoutLogs();
+    const map = new Map<string, string>(); // id -> name
+    for (const log of logs) {
+      if (Array.isArray(log.sets)) {
+        for (const ex of log.sets) {
+          if (ex.exercise_id && ex.exercise_name) {
+            map.set(ex.exercise_id, ex.exercise_name);
+          }
+        }
+      }
+    }
+    return Array.from(map.entries())
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  });
+
+  /** Total lifetime stats computed across all workouts */
+  readonly lifetimeStats = computed(() => {
+    const logs = this.workoutLogs();
+    let totalVolume = 0;
+    let totalSets = 0;
+    let totalDuration = 0;
+
+    for (const log of logs) {
+      totalVolume += Number(log.total_volume || 0);
+      totalSets += Number(log.completed_sets || 0);
+      totalDuration += Number(log.duration_seconds || 0);
+    }
+
+    return {
+      totalWorkouts: logs.length,
+      totalVolume: Math.round(totalVolume),
+      totalSets,
+      totalDurationMinutes: Math.round(totalDuration / 60),
+      totalPrs: this.prs().length,
+    };
+  });
+
+  constructor(
+    private supabaseService: SupabaseService,
+    private authService: AuthService,
+    private toastService: ToastService,
+    private pdfExportService: PdfExportService
+  ) {
+    this.initFromLocalStorage();
+    void this.loadHistory();
+  }
+
+  /** Calculate Estimated 1-Rep Max using the Epley formula */
+  calculateE1rm(weight: number, reps: number): number {
+    if (weight <= 0 || reps <= 0) return 0;
+    if (reps === 1) return weight;
+    return Math.round(weight * (1 + reps / 30) * 10) / 10;
+  }
+
+  /** Instant local storage retrieval */
+  private initFromLocalStorage(): void {
+    try {
+      const rawLogs = localStorage.getItem(LOCAL_LOGS_KEY);
+      if (rawLogs) {
+        this.workoutLogs.set(JSON.parse(rawLogs));
+      }
+      const rawPrs = localStorage.getItem(LOCAL_PRS_KEY);
+      if (rawPrs) {
+        this.prs.set(JSON.parse(rawPrs));
+      }
+    } catch {
+      // Local storage unreadable, continue
+    }
+  }
+
+  /** Refresh workout logs & PRs from Supabase */
+  async loadHistory(): Promise<void> {
+    const user = this.authService.user;
+    if (!user) return;
+
+    this.loading.set(true);
+    try {
+      const [logsRes, prsRes] = await Promise.all([
+        this.supabaseService.supabase
+          .from('workout_logs')
+          .select('*')
+          .eq('user_id', user.id)
+          .order('completed_at', { ascending: false })
+          .limit(200),
+        this.supabaseService.supabase
+          .from('user_exercise_prs')
+          .select('*')
+          .eq('user_id', user.id)
+          .order('exercise_name', { ascending: true }),
+      ]);
+
+      if (logsRes.data) {
+        this.workoutLogs.set(logsRes.data as DbWorkoutLog[]);
+        localStorage.setItem(LOCAL_LOGS_KEY, JSON.stringify(logsRes.data));
+      }
+
+      if (prsRes.data) {
+        this.prs.set(prsRes.data as DbUserExercisePr[]);
+        localStorage.setItem(LOCAL_PRS_KEY, JSON.stringify(prsRes.data));
+      }
+    } catch (err) {
+      console.warn('Failed to load history from cloud:', err);
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  /** Save a completed workout session, detect new PRs, and sync to Supabase */
+  async saveCompletedWorkout(
+    summary: ActiveWorkoutSummary,
+    activeExercises: ActiveWorkoutExercise[],
+    notes?: string,
+    rating?: number
+  ): Promise<{ log: DbWorkoutLog; newPrs: DbUserExercisePr[] }> {
+    const userId = this.authService.user?.id || 'guest_user';
+    const nowIso = new Date().toISOString();
+
+    // 1. Convert exercises & calculate e1rm per set
+    const loggedExercises: DbWorkoutLoggedExercise[] = activeExercises.map((ae) => {
+      const sets: DbWorkoutLoggedSet[] = (ae.sets || []).map((s: ActiveWorkoutSet) => ({
+        set_number: s.setNumber,
+        set_type: 'normal',
+        weight: Number(s.weight || 0),
+        reps: Number(s.reps || 0),
+        rpe: undefined,
+        e1rm: this.calculateE1rm(Number(s.weight || 0), Number(s.reps || 0)),
+        completed: !!s.isCompleted,
+      }));
+
+      return {
+        exercise_id: ae.exerciseId || ae.exercise?.id || 'ex',
+        exercise_name: ae.exercise?.name || 'Exercise',
+        target_muscles: ae.exercise?.target_muscles || [],
+        sets,
+      };
+    });
+
+    const newLog: DbWorkoutLog = {
+      id: crypto.randomUUID ? crypto.randomUUID() : `log_${Date.now()}`,
+      user_id: userId,
+      program_id: null,
+      program_title: summary.programTitle || 'Workout',
+      day_name: summary.dayName || 'Routine',
+      duration_seconds: summary.durationSeconds,
+      total_volume: summary.totalVolume,
+      completed_sets: summary.completedSets,
+      total_sets: summary.totalSets,
+      unit: summary.unit,
+      notes: notes || null,
+      rating: rating || null,
+      sets: loggedExercises,
+      started_at: new Date(Date.now() - summary.durationSeconds * 1000).toISOString(),
+      completed_at: nowIso,
+      created_at: nowIso,
+    };
+
+    // 2. Detect New Personal Records (PRs)
+    const currentPrMap = new Map<string, DbUserExercisePr>();
+    for (const pr of this.prs()) {
+      currentPrMap.set(pr.exercise_id, { ...pr });
+    }
+
+    const newPrsDetected: DbUserExercisePr[] = [];
+
+    for (const ex of loggedExercises) {
+      for (const set of ex.sets) {
+        if (!set.completed || set.weight <= 0 || set.reps <= 0) continue;
+
+        let existingPr = currentPrMap.get(ex.exercise_id);
+        let brokePr = false;
+
+        if (!existingPr) {
+          existingPr = {
+            user_id: userId,
+            exercise_id: ex.exercise_id,
+            exercise_name: ex.exercise_name,
+            best_weight: set.weight,
+            best_weight_reps: set.reps,
+            best_weight_date: nowIso,
+            best_e1rm: set.e1rm,
+            best_e1rm_weight: set.weight,
+            best_e1rm_reps: set.reps,
+            best_e1rm_date: nowIso,
+            best_volume_set: set.weight * set.reps,
+            unit: summary.unit,
+            updated_at: nowIso,
+          };
+          currentPrMap.set(ex.exercise_id, existingPr);
+          newPrsDetected.push(existingPr);
+        } else {
+          // Check if set is heavier than best weight
+          if (set.weight > existingPr.best_weight) {
+            existingPr.best_weight = set.weight;
+            existingPr.best_weight_reps = set.reps;
+            existingPr.best_weight_date = nowIso;
+            brokePr = true;
+          }
+          // Check if e1RM is higher
+          if (set.e1rm > existingPr.best_e1rm) {
+            existingPr.best_e1rm = set.e1rm;
+            existingPr.best_e1rm_weight = set.weight;
+            existingPr.best_e1rm_reps = set.reps;
+            existingPr.best_e1rm_date = nowIso;
+            brokePr = true;
+          }
+          // Check best volume in a single set
+          if (set.weight * set.reps > existingPr.best_volume_set) {
+            existingPr.best_volume_set = set.weight * set.reps;
+            brokePr = true;
+          }
+
+          if (brokePr) {
+            existingPr.updated_at = nowIso;
+            newPrsDetected.push({ ...existingPr });
+          }
+        }
+      }
+    }
+
+    // 3. Update local state & storage immediately
+    const updatedLogs = [newLog, ...this.workoutLogs()];
+    const updatedPrs = Array.from(currentPrMap.values());
+
+    this.workoutLogs.set(updatedLogs);
+    this.prs.set(updatedPrs);
+
+    localStorage.setItem(LOCAL_LOGS_KEY, JSON.stringify(updatedLogs));
+    localStorage.setItem(LOCAL_PRS_KEY, JSON.stringify(updatedPrs));
+
+    // 4. Background Sync to Supabase if logged in
+    if (this.authService.user) {
+      void this.syncWorkoutToCloud(newLog, newPrsDetected);
+    }
+
+    return { log: newLog, newPrs: newPrsDetected };
+  }
+
+  private async syncWorkoutToCloud(log: DbWorkoutLog, newPrs: DbUserExercisePr[]): Promise<void> {
+    try {
+      await this.supabaseService.supabase.from('workout_logs').insert({
+        id: log.id,
+        user_id: log.user_id,
+        program_id: log.program_id,
+        program_title: log.program_title,
+        day_name: log.day_name,
+        duration_seconds: log.duration_seconds,
+        total_volume: log.total_volume,
+        completed_sets: log.completed_sets,
+        total_sets: log.total_sets,
+        unit: log.unit,
+        notes: log.notes,
+        rating: log.rating,
+        sets: log.sets,
+        started_at: log.started_at,
+        completed_at: log.completed_at,
+      });
+
+      if (newPrs.length > 0) {
+        for (const pr of newPrs) {
+          await this.supabaseService.supabase
+            .from('user_exercise_prs')
+            .upsert(
+              {
+                user_id: pr.user_id,
+                exercise_id: pr.exercise_id,
+                exercise_name: pr.exercise_name,
+                best_weight: pr.best_weight,
+                best_weight_reps: pr.best_weight_reps,
+                best_weight_date: pr.best_weight_date,
+                best_e1rm: pr.best_e1rm,
+                best_e1rm_weight: pr.best_e1rm_weight,
+                best_e1rm_reps: pr.best_e1rm_reps,
+                best_e1rm_date: pr.best_e1rm_date,
+                best_volume_set: pr.best_volume_set,
+                unit: pr.unit,
+                updated_at: pr.updated_at,
+              },
+              { onConflict: 'user_id,exercise_id' }
+            );
+        }
+      }
+    } catch (err) {
+      console.warn('Background sync to Supabase failed (kept in local storage):', err);
+    }
+  }
+
+  /** Delete a workout log locally and from Supabase */
+  async deleteWorkout(logId: string): Promise<void> {
+    const updated = this.workoutLogs().filter((l) => l.id !== logId);
+    this.workoutLogs.set(updated);
+    localStorage.setItem(LOCAL_LOGS_KEY, JSON.stringify(updated));
+
+    if (this.authService.user) {
+      try {
+        await this.supabaseService.supabase
+          .from('workout_logs')
+          .delete()
+          .eq('id', logId);
+      } catch (err) {
+        console.warn('Failed to delete log in cloud:', err);
+      }
+    }
+  }
+
+  /** Extract progression curve points for any exercise across all past workouts */
+  getExerciseProgression(exerciseId: string): DbExerciseProgressionPoint[] {
+    const logs = this.workoutLogs();
+    const points: DbExerciseProgressionPoint[] = [];
+
+    // Logs are in descending order, process chronologically (oldest to newest)
+    const sorted = [...logs].reverse();
+
+    for (const log of sorted) {
+      if (!Array.isArray(log.sets)) continue;
+
+      const ex = log.sets.find((e) => e.exercise_id === exerciseId);
+      if (!ex || !ex.sets || ex.sets.length === 0) continue;
+
+      let maxWeight = 0;
+      let repsAtMax = 0;
+      let bestE1rm = 0;
+      let totalVolume = 0;
+      let completedSets = 0;
+
+      for (const set of ex.sets) {
+        if (!set.completed) continue;
+        completedSets++;
+        const vol = set.weight * set.reps;
+        totalVolume += vol;
+
+        if (set.weight > maxWeight) {
+          maxWeight = set.weight;
+          repsAtMax = set.reps;
+        }
+
+        const e1rm = set.e1rm || this.calculateE1rm(set.weight, set.reps);
+        if (e1rm > bestE1rm) {
+          bestE1rm = e1rm;
+        }
+      }
+
+      if (completedSets > 0) {
+        const d = new Date(log.completed_at);
+        const formattedDate = d.toLocaleDateString(undefined, {
+          month: 'short',
+          day: 'numeric',
+        });
+
+        points.push({
+          date: log.completed_at,
+          formattedDate,
+          workoutLogId: log.id,
+          programTitle: log.program_title,
+          maxWeight,
+          repsAtMax,
+          bestE1rm,
+          totalVolume,
+          completedSets,
+        });
+      }
+    }
+
+    return points;
+  }
+
+  /** Export all workout history and PRs as a JSON file */
+  exportDataAsJson(): void {
+    const stats = this.lifetimeStats();
+    const exportData: DbWorkoutHistoryExport = {
+      version: 1,
+      exported_at: new Date().toISOString(),
+      user_id: this.authService.user?.id || 'guest',
+      summary: {
+        total_workouts: stats.totalWorkouts,
+        total_volume: stats.totalVolume,
+        total_sets: stats.totalSets,
+        total_prs: stats.totalPrs,
+      },
+      prs: this.prs(),
+      workouts: this.workoutLogs(),
+    };
+
+    const jsonString = JSON.stringify(exportData, null, 2);
+    const blob = new Blob([jsonString], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `lifttrove_workout_backup_${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    void this.toastService.success('Workout backup exported successfully!');
+  }
+
+  /** Export workout logs as a clean spreadsheet CSV */
+  exportDataAsCsv(): void {
+    const logs = this.workoutLogs();
+    if (logs.length === 0) {
+      void this.toastService.info('No workout logs to export.');
+      return;
+    }
+
+    const headers = [
+      'Workout ID',
+      'Date',
+      'Program',
+      'Routine Day',
+      'Duration (min)',
+      'Total Volume',
+      'Unit',
+      'Exercise Name',
+      'Set Number',
+      'Set Type',
+      'Weight',
+      'Reps',
+      'Estimated 1RM',
+      'RPE',
+      'Completed',
+    ];
+
+    const rows: string[] = [headers.join(',')];
+
+    for (const log of logs) {
+      const dateStr = new Date(log.completed_at).toISOString().slice(0, 10);
+      const durationMin = Math.round(log.duration_seconds / 60);
+
+      if (Array.isArray(log.sets)) {
+        for (const ex of log.sets) {
+          for (const s of ex.sets) {
+            rows.push(
+              [
+                `"${log.id}"`,
+                `"${dateStr}"`,
+                `"${(log.program_title || '').replace(/"/g, '""')}"`,
+                `"${(log.day_name || '').replace(/"/g, '""')}"`,
+                durationMin,
+                log.total_volume,
+                `"${log.unit}"`,
+                `"${(ex.exercise_name || '').replace(/"/g, '""')}"`,
+                s.set_number,
+                `"${s.set_type}"`,
+                s.weight,
+                s.reps,
+                s.e1rm,
+                s.rpe || '',
+                s.completed ? 'YES' : 'NO',
+              ].join(',')
+            );
+          }
+        }
+      }
+    }
+
+    const csvString = rows.join('\r\n');
+    const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `lifttrove_workouts_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    void this.toastService.success('CSV spreadsheet exported successfully!');
+  }
+
+  /** Export workout history and PRs as a clean printable PDF report */
+  exportDataAsPdf(athleteName = 'Athlete'): void {
+    if (this.workoutLogs().length === 0 && this.prs().length === 0) {
+      void this.toastService.info('No workout data to export yet.');
+      return;
+    }
+    this.pdfExportService.exportWorkoutHistoryReport(
+      athleteName,
+      this.lifetimeStats(),
+      this.prs(),
+      this.workoutLogs()
+    );
+    void this.toastService.success('PDF Progress Report downloaded!');
+  }
+
+  /** Import and restore data from a JSON backup file */
+  async importDataFromJson(file: File): Promise<boolean> {
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as DbWorkoutHistoryExport;
+
+      if (!parsed || !Array.isArray(parsed.workouts)) {
+        throw new Error('Invalid LiftTrove backup format.');
+      }
+
+      // Merge workouts by ID
+      const existingMap = new Map<string, DbWorkoutLog>();
+      for (const w of this.workoutLogs()) {
+        existingMap.set(w.id, w);
+      }
+      for (const w of parsed.workouts) {
+        existingMap.set(w.id, w);
+      }
+
+      const mergedLogs = Array.from(existingMap.values()).sort(
+        (a, b) => new Date(b.completed_at).getTime() - new Date(a.completed_at).getTime()
+      );
+
+      // Merge PRs
+      const prMap = new Map<string, DbUserExercisePr>();
+      for (const p of this.prs()) {
+        prMap.set(p.exercise_id, p);
+      }
+      if (Array.isArray(parsed.prs)) {
+        for (const p of parsed.prs) {
+          const current = prMap.get(p.exercise_id);
+          if (!current || p.best_weight > current.best_weight) {
+            prMap.set(p.exercise_id, p);
+          }
+        }
+      }
+      const mergedPrs = Array.from(prMap.values());
+
+      this.workoutLogs.set(mergedLogs);
+      this.prs.set(mergedPrs);
+
+      localStorage.setItem(LOCAL_LOGS_KEY, JSON.stringify(mergedLogs));
+      localStorage.setItem(LOCAL_PRS_KEY, JSON.stringify(mergedPrs));
+
+      // Sync imported logs to Supabase if logged in
+      if (this.authService.user) {
+        for (const log of parsed.workouts) {
+          void this.syncWorkoutToCloud(log, []);
+        }
+      }
+
+      void this.toastService.success(`Restored ${parsed.workouts.length} workouts from backup!`);
+      return true;
+    } catch (err) {
+      void this.toastService.error(
+        err instanceof Error ? err.message : 'Failed to import backup file.'
+      );
+      return false;
+    }
+  }
+}

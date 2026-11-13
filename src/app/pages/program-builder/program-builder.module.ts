@@ -12,6 +12,11 @@ import { ExerciseDetailModalComponent } from '../../components/exercise-detail-m
 import { HoverAnimDirective } from '../../components/hover-anim/hover-anim.directive';
 import { ProgramCreateChoiceComponent } from '../../components/program-create-choice/program-create-choice.component';
 import { ProgramPreviewModalComponent } from '../../components/program-preview-modal/program-preview-modal.component';
+import { PlateCalculatorModalComponent } from '../../components/plate-calculator-modal/plate-calculator-modal.component';
+import { ExerciseSwapModalComponent } from '../../components/exercise-swap-modal/exercise-swap-modal.component';
+import { ActiveWorkoutModalComponent } from '../../components/active-workout-modal/active-workout-modal.component';
+import { ActiveWorkoutBarComponent } from '../../components/active-workout-bar/active-workout-bar.component';
+import { InjuryIconComponent } from '../../components/injury-icon/injury-icon.component';
 
 @NgModule({
   imports: [
@@ -24,6 +29,11 @@ import { ProgramPreviewModalComponent } from '../../components/program-preview-m
     HoverAnimDirective,
     ProgramCreateChoiceComponent,
     ProgramPreviewModalComponent,
+    PlateCalculatorModalComponent,
+    ExerciseSwapModalComponent,
+    ActiveWorkoutModalComponent,
+    ActiveWorkoutBarComponent,
+    InjuryIconComponent,
     ProgramBuilderPageRoutingModule,
   ],
   declarations: [ProgramBuilderPage, ManualBuilderPage, ProgramDetailPage],

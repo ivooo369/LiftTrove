@@ -31,6 +31,13 @@ const routes: Routes = [
         canActivate: [AuthGuard],
       },
       {
+        path: 'history',
+        loadChildren: () =>
+          import('../workout-history/workout-history.module').then(
+            (m) => m.WorkoutHistoryPageModule
+          ),
+      },
+      {
         path: 'profile',
         loadChildren: () =>
           import('../profile/profile.module').then(

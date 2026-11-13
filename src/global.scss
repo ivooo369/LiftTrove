@@ -107,8 +107,8 @@ ion-alert.alert-gold::part(message) {
 /* Remove default sharp borders from ion-button globally */
 ion-button,
 ion-button::part(native) {
-  border: none !important;
-  box-shadow: none !important;
+  border: none;
+  box-shadow: none;
   --border-width: 0;
   --border-color: transparent;
   --box-shadow: none;
@@ -213,12 +213,12 @@ ion-app::after {
 }
 
 ion-content {
-  --background: transparent !important;
-  background: transparent !important;
+  --background: transparent;
+  background: transparent;
 }
 
 ion-content::part(background) {
-  background: transparent !important;
+  background: transparent;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -282,7 +282,7 @@ ion-alert.custom-alert {
 }
 
 ion-alert.custom-alert .alert-wrapper {
-  background: #1E1E2E !important;
+  background: #1E1E2E;
   border-radius: 1.5rem;
   border: 0.125rem solid rgba(229, 177, 58, 0.5);
   box-shadow:
@@ -298,13 +298,13 @@ ion-alert.custom-alert .alert-header {
 ion-alert.custom-alert .alert-title {
   font-size: 1.125rem;
   font-weight: 700;
-  color: #E5B13A !important;
+  color: #E5B13A;
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
 
 ion-alert.custom-alert .alert-message {
-  color: #e8e8ed !important;
+  color: #e8e8ed;
   font-size: 0.9375rem;
   line-height: 1.5;
   padding: 0.5rem 1.5rem 1.5rem;
@@ -315,7 +315,7 @@ ion-alert.custom-alert .alert-button-group {
 }
 
 ion-alert.custom-alert .alert-button {
-  color: #E5B13A !important;
+  color: #E5B13A;
   background: rgba(229, 177, 58, 0.15);
   border: 0.0625rem solid rgba(229, 177, 58, 0.4);
   border-radius: 0.75rem;
@@ -340,5 +340,206 @@ ion-alert.custom-alert .alert-button.ion-activated {
 }
 
 ion-alert.custom-alert ion-backdrop {
-  cursor: default !important;
+  cursor: default;
 }
+
+/* Program Detail Context Popover (3-dots context menu) */
+ion-popover.program-context-popover {
+  --background: rgba(26, 26, 38, 0.96);
+  --backdrop-opacity: 0.35;
+  --box-shadow: 0 1rem 2.5rem rgba(0, 0, 0, 0.6), 0 0 1.25rem rgba(229, 177, 58, 0.15);
+  --width: 14rem;
+  --border-radius: 1rem;
+
+  &::part(content) {
+    background: rgba(26, 26, 38, 0.96);
+    border: 1px solid rgba(229, 177, 58, 0.25);
+    border-radius: 1rem;
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 1rem 2.5rem rgba(0, 0, 0, 0.6), 0 0 1.25rem rgba(229, 177, 58, 0.15);
+    overflow: hidden;
+  }
+
+  &::part(arrow) {
+    display: none;
+  }
+
+  .program-context-menu {
+    padding: 0.375rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.1875rem;
+    background: transparent;
+  }
+
+  .context-menu-header {
+    padding: 0.5rem 0.75rem 0.375rem;
+    font-size: 0.625rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: #808095;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    margin-bottom: 0.1875rem;
+  }
+
+  .context-menu-items {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1875rem;
+  }
+
+  .context-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    width: 100%;
+    padding: 0.625rem 0.75rem;
+    border: none;
+    border-radius: 0.5rem;
+    background: transparent;
+    color: #f0f0f5;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+    transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+
+    ion-icon {
+      font-size: 1.125rem;
+      color: #e5b13a;
+      transition: transform 0.18s ease;
+      flex-shrink: 0;
+    }
+
+    &:hover {
+      background: rgba(229, 177, 58, 0.12);
+      color: #ffffff;
+
+      ion-icon {
+        transform: scale(1.1);
+      }
+    }
+
+    &.danger {
+      color: #ff7675;
+
+      ion-icon {
+        color: #ff7675;
+      }
+
+      &:hover {
+        background: rgba(255, 118, 117, 0.15);
+        color: #ff5252;
+      }
+    }
+
+    &.warning {
+      color: #fdcb6e;
+
+      ion-icon {
+        color: #fdcb6e;
+      }
+
+      &:hover {
+        background: rgba(253, 203, 110, 0.15);
+        color: #ffeaa7;
+      }
+    }
+  }
+
+  .context-menu-divider {
+    height: 1px;
+    background: rgba(255, 255, 255, 0.08);
+    margin: 0.25rem 0;
+  }
+}
+
+/* Keep default arrow cursor outside modals instead of Ionic's pointer backdrop cursor */
+ion-modal::part(backdrop) {
+  cursor: default;
+}
+
+/* Go To Page Modal */
+ion-modal.go-to-page-modal {
+  --width: 92%;
+  --max-width: 440px;
+  --height: auto;
+  --border-radius: 16px;
+  --box-shadow: 0 20px 50px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(229, 177, 58, 0.25);
+  align-items: center;
+  justify-content: center;
+
+  &::part(content) {
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid rgba(229, 177, 58, 0.25);
+    background: #181926;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.8);
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  &::part(backdrop) {
+    background: rgba(0, 0, 0, 0.65);
+    backdrop-filter: blur(4px);
+  }
+}
+
+/* Exercise Swap & Picker Modal Sheets */
+ion-modal.exercise-swap-modal-sheet,
+ion-modal.exercise-picker-modal {
+  --width: 100%;
+  --max-width: 680px;
+  --height: 90vh;
+  --max-height: 840px;
+  --border-radius: 20px 20px 0 0;
+  --box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(229, 177, 58, 0.2);
+  align-items: flex-end;
+
+  @media (min-width: 768px) {
+    align-items: center;
+    justify-content: center;
+    --border-radius: 20px;
+    --height: 85vh;
+  }
+
+  &::part(content) {
+    border-radius: 20px 20px 0 0;
+    overflow: hidden;
+    background: #12131c;
+    border-top: 1px solid rgba(229, 177, 58, 0.25);
+
+    @media (min-width: 768px) {
+      border-radius: 20px;
+      border: 1px solid rgba(229, 177, 58, 0.25);
+    }
+  }
+
+  &::part(backdrop) {
+    background: rgba(0, 0, 0, 0.7);
+    backdrop-filter: blur(4px);
+  }
+}
+
+/* Universal Muscle & Exercise Attribute Capitalization */
+.ex-muscles,
+.muscle-tag,
+.tag-muscle,
+.tag-secondary,
+.mini-pill,
+.ex-chip,
+.log-ex-muscle,
+.chip-item--muscle,
+.sub-chip,
+.chip.tag-primary,
+.chip.tag-secondary,
+.muscle-chip,
+.muscle-name,
+.heatmap-readout {
+  text-transform: capitalize;
+}
+
+
+

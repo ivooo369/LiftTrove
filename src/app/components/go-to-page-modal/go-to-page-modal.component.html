@@ -1,0 +1,92 @@
+<div class="go-to-page-card">
+  <!-- Header -->
+  <div class="modal-header">
+    <div class="modal-title-wrap">
+      <ion-icon name="navigate-outline" class="title-icon"></ion-icon>
+      <span class="title-text">GO TO PAGE</span>
+    </div>
+    <button type="button" class="close-btn" (click)="dismiss()" aria-label="Close" title="Close">
+      <ion-icon name="close-outline"></ion-icon>
+    </button>
+  </div>
+
+  <!-- Body -->
+  <div class="modal-body">
+    <p class="description-text">
+      Select or enter the page number you want to jump to directly without using pagination arrows.
+    </p>
+
+    <!-- Page Info Badge Strip -->
+    <div class="page-meta-strip">
+      <div class="meta-item">
+        <span class="meta-label">Current Page</span>
+        <span class="meta-val current-val">{{ currentPage }}</span>
+      </div>
+      <div class="meta-divider">/</div>
+      <div class="meta-item">
+        <span class="meta-label">Total Pages</span>
+        <span class="meta-val total-val">{{ totalPages }}</span>
+      </div>
+    </div>
+
+    <!-- Number Input Box -->
+    <div class="input-section">
+      <div class="input-header-row">
+        <label for="page-number-input" class="input-label">PAGE NUMBER</label>
+        <span class="range-hint">Range: 1 - {{ totalPages }}</span>
+      </div>
+      <div class="input-wrapper" [class.input-error]="errorMessage()">
+        <button type="button" class="stepper-btn stepper-btn--left" (click)="stepDown()" [disabled]="selectedPage <= 1"
+          title="Previous Page" aria-label="Previous Page">
+          <ion-icon name="remove-outline"></ion-icon>
+        </button>
+
+        <input #pageInput id="page-number-input" type="number" class="page-number-input" [min]="1" [max]="totalPages"
+          [(ngModel)]="selectedPage" (keydown.enter)="confirm()" placeholder="1" inputmode="numeric" pattern="[0-9]*" />
+
+        <button type="button" class="stepper-btn stepper-btn--right" (click)="stepUp()"
+          [disabled]="selectedPage >= totalPages" title="Next Page" aria-label="Next Page">
+          <ion-icon name="add-outline"></ion-icon>
+        </button>
+      </div>
+
+      @if (errorMessage()) {
+      <p class="error-msg">
+        <ion-icon name="alert-circle-outline"></ion-icon>
+        <span>{{ errorMessage() }}</span>
+      </p>
+      }
+    </div>
+
+    <!-- Quick Jump Shortcuts -->
+    <div class="quick-jump-strip">
+      <span class="quick-label">QUICK JUMP:</span>
+      <div class="quick-pills">
+        <button type="button" class="quick-pill" (click)="setQuickPage(1)" [class.active]="selectedPage === 1">
+          First (1)
+        </button>
+        @if (midPage !== 1 && midPage !== totalPages) {
+        <button type="button" class="quick-pill" (click)="setQuickPage(midPage)"
+          [class.active]="selectedPage === midPage">
+          Mid ({{ midPage }})
+        </button>
+        }
+        <button type="button" class="quick-pill" (click)="setQuickPage(totalPages)"
+          [class.active]="selectedPage === totalPages">
+          Last ({{ totalPages }})
+        </button>
+      </div>
+    </div>
+
+    <!-- Actions -->
+    <div class="modal-actions">
+      <button type="button" class="action-btn cancel-btn" (click)="dismiss()">
+        Cancel
+      </button>
+      <button type="button" class="action-btn confirm-btn" (click)="confirm()">
+        <ion-icon name="arrow-forward-outline"></ion-icon>
+        <span>Go to Page</span>
+      </button>
+    </div>
+  </div>
+</div>

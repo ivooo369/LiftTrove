@@ -1,8 +1,11 @@
 import { Component, signal, OnInit, inject, computed } from '@angular/core';
 import { Router, NavigationEnd } from '@angular/router';
+import { ModalController } from '@ionic/angular';
 import { ProgramService, DbWorkoutProgramWithStats, ProgramQuery } from '../../services/program.service';
 import { AuthService } from '../../services/auth.service';
+import { ProfileService } from '../../services/profile.service';
 import { ToastService } from '../../services/toast.service';
+import { generatePagination, promptGoToPage } from '../../shared/pagination.utils';
 import { filter } from 'rxjs/operators';
 
 @Component({
@@ -14,7 +17,9 @@ import { filter } from 'rxjs/operators';
 export class DiscoveryPage implements OnInit {
   private programService = inject(ProgramService);
   private authService = inject(AuthService);
+  private profileService = inject(ProfileService);
   private toastService = inject(ToastService);
+  private modalCtrl = inject(ModalController);
   private router = inject(Router);
 
   readonly pageSize = 12;
@@ -33,6 +38,7 @@ export class DiscoveryPage implements OnInit {
 
   readonly goalTabs = [
     { value: 'all', label: 'All Programs', icon: 'compass-outline' },
+    { value: 'following', label: 'Following Feed', icon: 'people-outline' },
     { value: 'hypertrophy', label: 'Hypertrophy', icon: 'fitness-outline' },
     { value: 'strength', label: 'Strength', icon: 'barbell-outline' },
     { value: 'fat-loss', label: 'Fat Loss', icon: 'flame-outline' },
@@ -72,6 +78,10 @@ export class DiscoveryPage implements OnInit {
     return pages;
   });
 
+  paginationItems = computed(() =>
+    generatePagination(this.page(), this.totalPages())
+  );
+
   rangeStart = computed(() =>
     this.totalPrograms() === 0 ? 0 : (this.page() - 1) * this.pageSize + 1
   );
@@ -104,8 +114,31 @@ export class DiscoveryPage implements OnInit {
     try {
       const difficulty: string[] =
         this.selectedDifficulty() !== 'all' ? [this.selectedDifficulty()] : [];
+
+      let authorIds: string[] | undefined = undefined;
+      const isFollowingFilter = this.activeGoal() === 'following';
+
+      if (isFollowingFilter) {
+        const currentUser = this.authService.user;
+        if (!currentUser) {
+          this.programs.set([]);
+          this.totalPrograms.set(0);
+          this.loading.set(false);
+          return;
+        }
+
+        const followed = await this.profileService.getFollowingUserIds(currentUser.id);
+        if (followed.length === 0) {
+          this.programs.set([]);
+          this.totalPrograms.set(0);
+          this.loading.set(false);
+          return;
+        }
+        authorIds = followed;
+      }
+
       const goal: string[] =
-        this.activeGoal() !== 'all' ? [this.activeGoal()] : [];
+        !isFollowingFilter && this.activeGoal() !== 'all' ? [this.activeGoal()] : [];
 
       const query: ProgramQuery = {
         page: this.page(),
@@ -113,6 +146,7 @@ export class DiscoveryPage implements OnInit {
         search: this.searchTerm(),
         difficulty,
         goal,
+        authorIds,
         sortBy: this.selectedSort(),
         sortAsc: false,
       };
@@ -126,12 +160,17 @@ export class DiscoveryPage implements OnInit {
       const currentAvatar =
         this.authService.avatarUrl$.value ||
         (currentUser?.user_metadata?.['avatar_url'] as string | undefined);
+      const rawUser = (currentUser?.user_metadata?.['username'] as string | undefined) || null;
+      const currentUsername = rawUser ? rawUser.replace(/^@/, '') : null;
+      const currentFormattedName = currentUsername ? `@${currentUsername}` : null;
 
       const enriched = (pageResult.programs || []).map((p) => {
-        if (currentUser && p.author_id === currentUser.id && currentAvatar) {
+        if (currentUser && p.author_id === currentUser.id) {
           return {
             ...p,
-            author_avatar: currentAvatar,
+            author_name: currentFormattedName || p.author_name,
+            author_username: currentUsername || p.author_username,
+            author_avatar: currentAvatar || p.author_avatar,
           };
         }
         return p;
@@ -177,6 +216,16 @@ export class DiscoveryPage implements OnInit {
     if (p < 1 || p > this.totalPages()) return;
     this.page.set(p);
     this.loadPrograms();
+  }
+
+  openJumpPrompt(suggested?: number) {
+    promptGoToPage(
+      this.modalCtrl,
+      this.totalPages(),
+      this.page(),
+      suggested,
+      (p) => this.setPage(p)
+    );
   }
 
   resetFilters() {
