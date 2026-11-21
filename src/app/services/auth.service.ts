@@ -161,7 +161,12 @@ export class AuthService {
     units = 'kg',
     gender: string | null = null,
     equipment: string[] = ['bodyweight'],
-    username?: string
+    username?: string,
+    extraStats?: {
+      birthDate?: string | null;
+      height?: number | null;
+      weight?: number | null;
+    }
   ): Promise<SignUpResult> {
     const supabase = this.supabaseService.supabase;
 
@@ -176,6 +181,9 @@ export class AuthService {
           units,
           gender: gender || null,
           equipment,
+          birth_date: extraStats?.birthDate || null,
+          height: extraStats?.height ?? null,
+          weight: extraStats?.weight ?? null,
         },
         emailRedirectTo: `${window.location.origin}/auth/email-confirmed`,
       },

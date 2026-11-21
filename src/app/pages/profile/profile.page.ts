@@ -32,6 +32,14 @@ export class ProfilePage implements OnInit, OnDestroy {
   bio = '';
   units = 'kg';
   gender = '';
+  birthDate = '';
+  height: number | null = null;
+  heightFeet: number | null = null;
+  heightInches: number | null = null;
+  weight: number | null = null;
+  isDatePickerOpen = false;
+  tempBirthDate = '';
+  readonly maxBirthDate = new Date().toISOString().split('T')[0];
   equipment: string[] = ['bodyweight'];
 
   currentPassword = '';
@@ -43,11 +51,24 @@ export class ProfilePage implements OnInit, OnDestroy {
   resetSent = false;
 
   activeDropdown: 'units' | 'gender' | null = null;
+  activeTab: 'profile' | 'science' | 'equipment' | 'security' = 'profile';
+
+  setTab(tab: 'profile' | 'science' | 'equipment' | 'security'): void {
+    this.activeTab = tab;
+  }
+
+  get selectedEquipmentCount(): number {
+    return this.equipment ? this.equipment.length : 0;
+  }
 
   readonly unitOptions = [
-    { value: 'kg', label: 'kg' },
-    { value: 'lbs', label: 'lbs' },
+    { value: 'kg', label: 'Metric (kg, cm)', hint: 'e.g. 75 kg, 175 cm' },
+    { value: 'lbs', label: 'Imperial (lbs, ft/in)', hint: 'e.g. 165 lbs, 5\'9"' },
   ];
+
+  get unitsDisplay(): string {
+    return this.units === 'lbs' ? 'Imperial (lbs, ft/in)' : 'Metric (kg, cm)';
+  }
 
   readonly genderOptions = [
     { value: 'male', label: 'Male' },
@@ -100,7 +121,31 @@ export class ProfilePage implements OnInit, OnDestroy {
   expandedCategories = new Set<string>(['Essentials', 'Common Additions']);
 
   private avatarSub?: Subscription;
-  private loaded = { first: '', last: '', username: '', email: '', bio: '', units: 'kg', gender: '', equipment: ['bodyweight'] };
+  private loaded: {
+    first: string;
+    last: string;
+    username: string;
+    email: string;
+    bio: string;
+    units: string;
+    gender: string;
+    birthDate: string;
+    height: number | null;
+    weight: number | null;
+    equipment: string[];
+  } = {
+    first: '',
+    last: '',
+    username: '',
+    email: '',
+    bio: '',
+    units: 'kg',
+    gender: '',
+    birthDate: '',
+    height: null,
+    weight: null,
+    equipment: ['bodyweight'],
+  };
 
   private onDocClick = (event: Event) => {
     const target = event.target as HTMLElement | null;
@@ -242,6 +287,135 @@ export class ProfilePage implements OnInit, OnDestroy {
     );
   }
 
+  // --- Evidence-Based Physiological & Metabolic Calculations ---
+
+  get athleteAge(): number | null {
+    if (!this.birthDate) return null;
+    const birth = new Date(this.birthDate);
+    if (isNaN(birth.getTime())) return null;
+    const today = new Date();
+    let age = today.getFullYear() - birth.getFullYear();
+    const m = today.getMonth() - birth.getMonth();
+    if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) {
+      age--;
+    }
+    return age >= 10 && age <= 120 ? age : null;
+  }
+
+  /** Weight standardized to kg for physiological equations */
+  get weightKg(): number | null {
+    const w = Number(this.weight);
+    if (!w || w <= 0 || isNaN(w)) return null;
+    return this.units === 'lbs' ? Math.round(w * 0.45359237 * 10) / 10 : Math.round(w * 10) / 10;
+  }
+
+  /** Height standardized to cm for physiological equations */
+  get heightCm(): number | null {
+    const h = Number(this.height);
+    if (!h || h <= 0 || isNaN(h)) return null;
+    return this.units === 'lbs' ? Math.round(h * 2.54 * 10) / 10 : Math.round(h * 10) / 10;
+  }
+
+  /**
+   * Body Mass Index (BMI) = kg / m^2
+   * WHO Standard classification with athletic consideration
+   */
+  get bmi(): { value: number; label: string; classTag: string } | null {
+    const w = this.weightKg;
+    const h = this.heightCm;
+    if (!w || !h || h <= 0) return null;
+    const heightM = h / 100;
+    const bmiVal = Math.round((w / (heightM * heightM)) * 10) / 10;
+    if (bmiVal < 10 || bmiVal > 80) return null;
+
+    let label = 'Normal weight';
+    let classTag = 'bmi-normal';
+    if (bmiVal < 18.5) {
+      label = 'Underweight';
+      classTag = 'bmi-under';
+    } else if (bmiVal < 25) {
+      label = 'Normal weight';
+      classTag = 'bmi-normal';
+    } else if (bmiVal < 30) {
+      label = 'Overweight / Muscular';
+      classTag = 'bmi-over';
+    } else {
+      label = 'Obese';
+      classTag = 'bmi-obese';
+    }
+
+    return { value: bmiVal, label, classTag };
+  }
+
+  /**
+   * Basal Metabolic Rate (BMR) using the Mifflin-St Jeor Equation (1990)
+   * Statistically demonstrated as the gold standard predictive resting metabolic formula.
+   */
+  get bmr(): number | null {
+    const w = this.weightKg;
+    const h = this.heightCm;
+    const age = this.athleteAge;
+    if (!w || !h || age === null) return null;
+
+    let genderOffset = -78;
+    if (this.gender === 'male') genderOffset = 5;
+    else if (this.gender === 'female') genderOffset = -161;
+
+    const bmrVal = Math.round(10 * w + 6.25 * h - 5 * age + genderOffset);
+    return bmrVal > 500 && bmrVal < 5000 ? bmrVal : null;
+  }
+
+  /**
+   * Total Daily Energy Expenditure (TDEE)
+   * Moderate activity multiplier (1.55) standard for 3-5 resistance training sessions / week
+   */
+  get tdee(): { maintenance: number; surplus: number; deficit: number } | null {
+    const bmr = this.bmr;
+    if (!bmr) return null;
+    const maintenance = Math.round(bmr * 1.55);
+    return {
+      maintenance,
+      surplus: maintenance + 300,
+      deficit: Math.max(1200, maintenance - 400),
+    };
+  }
+
+  /**
+   * Evidence-based daily protein target range (Morton et al. 2018 BJSM meta-analysis)
+   * 1.6 to 2.2 g/kg bodyweight (0.73 to 1.0 g/lb)
+   */
+  get proteinTarget(): { minGrams: number; maxGrams: number; unitStr: string } | null {
+    const w = this.weightKg;
+    if (!w) return null;
+    const minGrams = Math.round(w * 1.6);
+    const maxGrams = Math.round(w * 2.2);
+    return {
+      minGrams,
+      maxGrams,
+      unitStr: this.units === 'lbs' ? '0.73 - 1.0 g/lb' : '1.6 - 2.2 g/kg',
+    };
+  }
+
+  /**
+   * ACSM Hydration Guideline (35 - 40 ml / kg bodyweight per day)
+   */
+  get hydrationTarget(): { liters: string; flOz: string } | null {
+    const w = this.weightKg;
+    if (!w) return null;
+    const minL = Math.round((w * 35) / 100) / 10;
+    const maxL = Math.round((w * 40) / 100) / 10;
+    const minOz = Math.round(minL * 33.814);
+    const maxOz = Math.round(maxL * 33.814);
+    return {
+      liters: `${minL} - ${maxL} L/day`,
+      flOz: `${minOz} - ${maxOz} fl oz/day`,
+    };
+  }
+
+  get hasAnyPhysioStats(): boolean {
+    return !!(this.birthDate || (this.height && Number(this.height) > 0) || (this.weight && Number(this.weight) > 0));
+  }
+
   get profileDirty(): boolean {
     return (
       this.loaded.first !== this.firstName.trim() ||
@@ -251,6 +425,9 @@ export class ProfilePage implements OnInit, OnDestroy {
       this.loaded.bio !== this.bio.trim() ||
       this.loaded.units !== this.units ||
       this.loaded.gender !== this.gender ||
+      this.loaded.birthDate !== (this.birthDate || '') ||
+      this.loaded.height !== (this.height != null && !isNaN(Number(this.height)) ? Number(this.height) : null) ||
+      this.loaded.weight !== (this.weight != null && !isNaN(Number(this.weight)) ? Number(this.weight) : null) ||
       JSON.stringify(this.loaded.equipment.sort()) !== JSON.stringify(this.equipment.sort())
     );
   }
@@ -271,6 +448,9 @@ export class ProfilePage implements OnInit, OnDestroy {
     this.units = meta?.['units'] === 'lbs' ? 'lbs' : 'kg';
     this.gender =
       typeof meta?.['gender'] === 'string' ? (meta['gender'] as string) : '';
+    this.birthDate = typeof meta?.['birth_date'] === 'string' ? (meta['birth_date'] as string) : '';
+    this.height = meta?.['height'] != null && !isNaN(Number(meta['height'])) ? Number(meta['height']) : null;
+    this.weight = meta?.['weight'] != null && !isNaN(Number(meta['weight'])) ? Number(meta['weight']) : null;
     this.equipment = (meta?.['equipment'] as string[]) ?? ['bodyweight'];
 
     // Also load freshest profile from database
@@ -281,6 +461,9 @@ export class ProfilePage implements OnInit, OnDestroy {
         if (prof) {
           if (prof.username) this.username = prof.username;
           if (prof.bio) this.bio = prof.bio;
+          if (prof.birth_date) this.birthDate = prof.birth_date;
+          if (prof.height != null) this.height = Number(prof.height);
+          if (prof.weight != null) this.weight = Number(prof.weight);
         }
       } catch (err) {
         console.warn('Could not fetch DB profile:', err);
@@ -295,6 +478,14 @@ export class ProfilePage implements OnInit, OnDestroy {
       }
     }
 
+    if (this.units === 'lbs' && this.height != null && this.height > 0) {
+      this.heightFeet = Math.floor(this.height / 12);
+      this.heightInches = Math.round(this.height % 12);
+    } else {
+      this.heightFeet = null;
+      this.heightInches = null;
+    }
+
     this.loaded = {
       first,
       last,
@@ -303,8 +494,58 @@ export class ProfilePage implements OnInit, OnDestroy {
       bio: this.bio,
       units: this.units,
       gender: this.gender,
+      birthDate: this.birthDate,
+      height: this.height,
+      weight: this.weight,
       equipment: [...this.equipment],
     };
+  }
+
+  get formattedBirthDate(): string {
+    if (!this.birthDate) return '';
+    const raw = this.birthDate.split('T')[0];
+    const parts = raw.split('-');
+    if (parts.length === 3) {
+      const [year, month, day] = parts;
+      return `${day}/${month}/${year}`;
+    }
+    return this.birthDate;
+  }
+
+  get tempFormattedBirthDate(): string {
+    if (!this.tempBirthDate) return 'Select a date';
+    const raw = this.tempBirthDate.split('T')[0];
+    const parts = raw.split('-');
+    if (parts.length === 3) {
+      const [year, month, day] = parts;
+      const dateObj = new Date(Number(year), Number(month) - 1, Number(day));
+      const monthName = isNaN(dateObj.getTime())
+        ? month
+        : dateObj.toLocaleDateString('en-GB', { month: 'short' });
+      return `${day} ${monthName} ${year} (${day}/${month}/${year})`;
+    }
+    return this.tempBirthDate;
+  }
+
+  openBirthDatePicker() {
+    this.tempBirthDate = this.birthDate || '2000-01-01';
+    this.isDatePickerOpen = true;
+  }
+
+  confirmBirthDate() {
+    if (this.tempBirthDate) {
+      this.birthDate = this.tempBirthDate.split('T')[0];
+    }
+    this.isDatePickerOpen = false;
+  }
+
+  clearBirthDate(event?: Event) {
+    if (event) {
+      event.stopPropagation();
+    }
+    this.birthDate = '';
+    this.tempBirthDate = '';
+    this.isDatePickerOpen = false;
   }
 
   toggleDropdown(name: 'units' | 'gender') {
@@ -312,8 +553,54 @@ export class ProfilePage implements OnInit, OnDestroy {
   }
 
   selectUnits(value: string) {
+    if (this.units === value) {
+      this.activeDropdown = null;
+      return;
+    }
+    const oldUnit = this.units;
     this.units = value;
     this.activeDropdown = null;
+
+    if (value === 'lbs' && oldUnit === 'kg') {
+      if (this.weight && this.weight > 0) {
+        this.weight = Math.round(this.weight * 2.20462 * 10) / 10;
+      }
+      if (this.height && this.height > 0) {
+        const totalInches = Math.round(this.height / 2.54);
+        this.height = totalInches;
+        this.heightFeet = Math.floor(totalInches / 12);
+        this.heightInches = totalInches % 12;
+      }
+    } else if (value === 'kg' && oldUnit === 'lbs') {
+      if (this.weight && this.weight > 0) {
+        this.weight = Math.round((this.weight / 2.20462) * 10) / 10;
+      }
+      if (this.height && this.height > 0) {
+        this.height = Math.round(this.height * 2.54);
+        this.heightFeet = null;
+        this.heightInches = null;
+      }
+    }
+  }
+
+  onHeightImperialChange() {
+    let ft = Number(this.heightFeet);
+    let inch = Number(this.heightInches);
+
+    // If athlete typed e.g. 5.9 into the feet input
+    if (this.heightFeet != null && String(this.heightFeet).includes('.')) {
+      const parts = String(this.heightFeet).split('.');
+      ft = Number(parts[0]) || 0;
+      inch = Number(parts[1]) || 0;
+      this.heightFeet = ft;
+      this.heightInches = inch;
+    }
+
+    if (ft > 0 || inch > 0) {
+      this.height = (ft * 12) + (inch || 0);
+    } else {
+      this.height = null;
+    }
   }
 
   selectGender(value: string) {
@@ -416,6 +703,9 @@ export class ProfilePage implements OnInit, OnDestroy {
         bio: this.bio.trim(),
         units: this.units,
         gender: this.gender || undefined,
+        birth_date: this.birthDate ? this.birthDate : null,
+        height: this.height != null && !isNaN(Number(this.height)) ? Number(this.height) : null,
+        weight: this.weight != null && !isNaN(Number(this.weight)) ? Number(this.weight) : null,
         equipment: this.equipment,
       });
 

@@ -38,215 +38,414 @@
           @if (!verifyNotice && !accountExists) {
             <h1>Create your account</h1>
             <p class="subtitle">Join the community and share your programs</p>
-            <div class="avatar-wrap">
-              @if (avatarPreview) {
-                <img [src]="avatarPreview" class="avatar" alt="Profile picture preview" />
-              }
-              @if (!avatarPreview) {
-                <div class="avatar avatar-fallback">
-                  <ion-icon name="person-outline"></ion-icon>
-                </div>
-              }
-            </div>
-            <div class="avatar-actions">
-              <button type="button" class="avatar-btn" (click)="fileInput.click()">
-                <ion-icon name="camera-outline"></ion-icon>
-                <span>{{ avatarPreview ? 'Change Photo' : 'Add Photo' }}</span>
-              </button>
-              @if (avatarPreview) {
-                <button type="button" class="avatar-btn avatar-btn-remove" (click)="clearAvatar()">
-                  <ion-icon name="trash-outline"></ion-icon>
-                  <span>Remove</span>
+
+            <!-- Stepper progression indicator -->
+            <nav class="stepper" aria-label="Sign-up steps">
+              <div class="stepper-track" [style.--progress]="stepProgress" style="pointer-events: none;"></div>
+              @for (step of steps; track step; let i = $index) {
+                <button type="button" class="stepper-step" [class.active]="currentStep === i"
+                  [class.completed]="isStepCompleted(i)" (click)="goToStep(i)"
+                  [attr.aria-current]="currentStep === i ? 'step' : null"
+                  [attr.aria-label]="'Step ' + (i + 1) + ': ' + step.title">
+                  <span class="stepper-circle">
+                    @if (isStepCompleted(i)) {
+                      <ion-icon name="checkmark-outline"></ion-icon>
+                    } @else {
+                      <span>{{ i + 1 }}</span>
+                    }
+                  </span>
+                  <span class="stepper-label">
+                    <span class="stepper-title">{{ step.title }}</span>
+                  </span>
                 </button>
               }
-            </div>
-            <input #fileInput class="avatar-file-input" type="file" accept="image/*"
-              (change)="onFileSelected($event)" />
-              <div class="field-row">
-                <div class="field-col">
-                  <div class="field-label">First name</div>
-                  <div class="field">
-                    <ion-icon name="person-outline"></ion-icon>
-                    <ion-input autocomplete="given-name" [(ngModel)]="firstName" placeholder="First name"></ion-input>
-                  </div>
-                </div>
-                <div class="field-col">
-                  <div class="field-label">Last name</div>
-                  <div class="field">
-                    <ion-icon name="person-outline"></ion-icon>
-                    <ion-input autocomplete="family-name" [(ngModel)]="lastName" placeholder="Last name"></ion-input>
-                  </div>
-                </div>
-              </div>
-              <div class="field-row">
-                <div class="field-col">
-                  <div class="field-label">Username</div>
-                  <div class="field">
-                    <span class="field-at-sign">&#64;</span>
-                    <ion-input autocomplete="username" [(ngModel)]="username" placeholder="athlete_handle"></ion-input>
-                  </div>
-                </div>
-                <div class="field-col">
-                  <div class="field-label">Email</div>
-                  <div class="field">
-                    <ion-icon name="mail-outline"></ion-icon>
-                    <ion-input type="email" autocomplete="email" [(ngModel)]="email"
-                    placeholder="you@example.com"></ion-input>
-                  </div>
-                </div>
-              </div>
-              <div class="field-row">
-                <div class="field-col">
-                  <div class="field-label">Password</div>
-                  <div class="field has-eye">
-                    <ion-icon name="lock-closed-outline"></ion-icon>
-                    <ion-input [type]="showPassword ? 'text' : 'password'" autocomplete="new-password" clearOnEdit="false"
-                    [(ngModel)]="password" placeholder="At least 8 characters"></ion-input>
-                    <button type="button" class="eye-btn" (click)="showPassword = !showPassword"
-                      aria-label="Toggle password visibility">
-                      <ion-icon [name]="showPassword ? 'eye-outline' : 'eye-off-outline'"></ion-icon>
-                    </button>
-                  </div>
-                </div>
-                <div class="field-col">
-                  <div class="field-label">Confirm</div>
-                  <div class="field has-eye">
-                    <ion-icon name="shield-checkmark-outline"></ion-icon>
-                    <ion-input [type]="showConfirmPassword ? 'text' : 'password'" autocomplete="new-password"
-                    clearOnEdit="false" [(ngModel)]="confirmPassword" placeholder="Confirm password"></ion-input>
-                    <button type="button" class="eye-btn" (click)="showConfirmPassword = !showConfirmPassword"
-                      aria-label="Toggle password visibility">
-                      <ion-icon [name]="showConfirmPassword ? 'eye-outline' : 'eye-off-outline'"></ion-icon>
-                    </button>
-                  </div>
-                </div>
-              </div>
-              <div class="field-row">
-                <div class="field-col">
-                  <div class="field-label">Units</div>
-                  <div class="field field-dropdown">
-                    <ion-icon name="scale-outline"></ion-icon>
-                    <button type="button" class="dropdown-trigger" [class.active]="activeDropdown === 'units'"
-                      (click)="toggleDropdown('units')" aria-haspopup="listbox"
-                      [attr.aria-expanded]="activeDropdown === 'units'">
-                      <span class="dropdown-selected">{{ units }}</span>
-                      <ion-icon class="dropdown-caret" name="chevron-down"></ion-icon>
-                    </button>
-                    @if (activeDropdown === 'units') {
-                      <div class="dd-menu">
-                        @for (opt of unitOptions; track opt) {
-                          <div class="dd-option" (click)="selectUnits(opt.value)"
-                            [class.checked]="units === opt.value">
-                            <ion-checkbox [checked]="units === opt.value"></ion-checkbox>
-                            <span class="dd-option-label">{{ opt.label }}</span>
-                          </div>
-                        }
-                      </div>
-                    }
-                  </div>
-                </div>
-                <div class="field-col">
-                  <div class="field-label">Gender <span class="optional-tag">optional</span></div>
-                  <div class="field field-dropdown">
-                    <ion-icon name="person-outline"></ion-icon>
-                    <button type="button" class="dropdown-trigger" [class.active]="activeDropdown === 'gender'"
-                      (click)="toggleDropdown('gender')" aria-haspopup="listbox"
-                      [attr.aria-expanded]="activeDropdown === 'gender'">
-                      <span class="dropdown-selected" [class.placeholder]="!gender">{{ genderLabel }}</span>
-                      <ion-icon class="dropdown-caret" name="chevron-down"></ion-icon>
-                    </button>
-                    @if (activeDropdown === 'gender') {
-                      <div class="dd-menu">
-                        @for (opt of genderOptions; track opt) {
-                          <div class="dd-option" (click)="selectGender(opt.value)"
-                            [class.checked]="gender === opt.value">
-                            <ion-checkbox [checked]="gender === opt.value"></ion-checkbox>
-                            <span class="dd-option-label">{{ opt.label }}</span>
-                          </div>
-                        }
-                      </div>
-                    }
-                  </div>
-                </div>
-              </div>
-              <!-- Equipment Selection -->
-              <section class="equipment-section">
-                <div class="field-label">Equipment <span class="optional-tag">optional</span></div>
-                <p class="equipment-hint">Select what you have access to. This helps us generate better programs.</p>
-                @for (cat of equipmentCategories; track cat) {
-                  <div class="equip-category" [class.primary]="cat.primary">
-                    <button type="button" class="equip-header" (click)="toggleCategory(cat.label)"
-                      [attr.aria-expanded]="isCategoryExpanded(cat.label)">
-                      <span class="equip-title">{{ cat.label }}</span>
-                      <ion-icon [name]="isCategoryExpanded(cat.label) ? 'chevron-up-outline' : 'chevron-down-outline'"
-                      class="category-toggle-icon"></ion-icon>
-                    </button>
-                    @if (isCategoryExpanded(cat.label)) {
-                      <div class="equip-grid" [class.expanded]="isCategoryExpanded(cat.label)"
-                        >
-                        @for (item of cat.items; track item) {
-                          <button type="button" class="equip-item"
-                            [class.active]="isEquipmentSelected(item)" [class.always]="item === 'bodyweight'"
-                            (click)="onEquipmentToggle(item)" [attr.aria-pressed]="isEquipmentSelected(item)"
-                            [disabled]="item === 'bodyweight'">
-                            <span class="equip-check" [class.checked]="isEquipmentSelected(item)" aria-hidden="true">
-                              @if (isEquipmentSelected(item)) {
-                                <ion-icon name="checkmark"></ion-icon>
-                              }
-                            </span>
-                            <span class="equip-name">{{ formatEquipmentName(item) }}</span>
-                          </button>
-                        }
-                      </div>
-                    }
-                  </div>
-                }
-              </section>
-              <ion-button expand="block" class="submit-btn" [disabled]="busy !== null" (click)="signUp()">
-                @if (busy === 'signup') {
-                  <ion-spinner name="crescent"></ion-spinner>
-                }
-                @if (busy !== 'signup') {
-                  <span>Sign Up</span>
-                }
-              </ion-button>
-            }
+            </nav>
 
-            <div class="divider">
-              <span></span>
-              <span class="divider-text">or</span>
-              <span></span>
-            </div>
+            <!-- Step 1: Account Information (Required) -->
+            @if (currentStep === 0) {
+              <div class="step-panel">
+                <div class="avatar-wrap">
+                  @if (avatarPreview) {
+                    <img [src]="avatarPreview" class="avatar" alt="Profile picture preview" />
+                  }
+                  @if (!avatarPreview) {
+                    <div class="avatar avatar-fallback">
+                      <ion-icon name="person-outline"></ion-icon>
+                    </div>
+                  }
+                </div>
+                <div class="avatar-actions">
+                  <button type="button" class="avatar-btn" (click)="fileInput.click()">
+                    <ion-icon name="camera-outline"></ion-icon>
+                    <span>{{ avatarPreview ? 'Change Photo' : 'Add Photo' }}</span>
+                  </button>
+                  @if (avatarPreview) {
+                    <button type="button" class="avatar-btn avatar-btn-remove" (click)="clearAvatar()">
+                      <ion-icon name="trash-outline"></ion-icon>
+                      <span>Remove</span>
+                    </button>
+                  }
+                </div>
+                <input #fileInput class="avatar-file-input" type="file" accept="image/*"
+                  (change)="onFileSelected($event)" />
 
-            <button type="button" class="google-btn" [disabled]="busy !== null" (click)="signInWithGoogle()">
-              <svg class="google-icon" viewBox="0 0 48 48" aria-hidden="true">
-                <path fill="#EA4335"
-                  d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-                  <path fill="#4285F4"
-                    d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+                <div class="field-row">
+                  <div class="field-col">
+                    <div class="field-label">First name</div>
+                    <div class="field">
+                      <ion-icon name="person-outline"></ion-icon>
+                      <ion-input autocomplete="given-name" [(ngModel)]="firstName" placeholder="First name"></ion-input>
+                    </div>
+                  </div>
+                  <div class="field-col">
+                    <div class="field-label">Last name</div>
+                    <div class="field">
+                      <ion-icon name="person-outline"></ion-icon>
+                      <ion-input autocomplete="family-name" [(ngModel)]="lastName" placeholder="Last name"></ion-input>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="field-row">
+                  <div class="field-col">
+                    <div class="field-label">Username</div>
+                    <div class="field">
+                      <span class="field-at-sign">&#64;</span>
+                      <ion-input autocomplete="username" [(ngModel)]="username" placeholder="athlete_handle"></ion-input>
+                    </div>
+                  </div>
+                  <div class="field-col">
+                    <div class="field-label">Email</div>
+                    <div class="field">
+                      <ion-icon name="mail-outline"></ion-icon>
+                      <ion-input type="email" autocomplete="email" [(ngModel)]="email"
+                        placeholder="you@example.com"></ion-input>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="field-row">
+                  <div class="field-col">
+                    <div class="field-label">Password</div>
+                    <div class="field has-eye">
+                      <ion-icon name="lock-closed-outline"></ion-icon>
+                      <ion-input [type]="showPassword ? 'text' : 'password'" autocomplete="new-password" clearOnEdit="false"
+                        [(ngModel)]="password" placeholder="At least 8 characters"></ion-input>
+                      <button type="button" class="eye-btn" (click)="showPassword = !showPassword"
+                        aria-label="Toggle password visibility">
+                        <ion-icon [name]="showPassword ? 'eye-outline' : 'eye-off-outline'"></ion-icon>
+                      </button>
+                    </div>
+                  </div>
+                  <div class="field-col">
+                    <div class="field-label">Confirm</div>
+                    <div class="field has-eye">
+                      <ion-icon name="shield-checkmark-outline"></ion-icon>
+                      <ion-input [type]="showConfirmPassword ? 'text' : 'password'" autocomplete="new-password"
+                        clearOnEdit="false" [(ngModel)]="confirmPassword" placeholder="Confirm password"></ion-input>
+                      <button type="button" class="eye-btn" (click)="showConfirmPassword = !showConfirmPassword"
+                        aria-label="Toggle password visibility">
+                        <ion-icon [name]="showConfirmPassword ? 'eye-outline' : 'eye-off-outline'"></ion-icon>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <button type="button" class="submit-btn" (click)="nextStep()">
+                  <span>Next: Athlete Stats</span>
+                  <ion-icon name="arrow-forward-outline"></ion-icon>
+                </button>
+
+                <div class="divider">
+                  <span></span>
+                  <span class="divider-text">or</span>
+                  <span></span>
+                </div>
+
+                <button type="button" class="google-btn" [disabled]="busy !== null" (click)="signInWithGoogle()">
+                  <svg class="google-icon" viewBox="0 0 48 48" aria-hidden="true">
+                    <path fill="#EA4335"
+                      d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+                    <path fill="#4285F4"
+                      d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
                     <path fill="#FBBC05"
                       d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
-                      <path fill="#34A853"
-                        d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
-                      </svg>
-                      @if (busy === 'google') {
-                        <span>
-                          <ion-spinner name="crescent" class="google-spinner"></ion-spinner>
-                        </span>
-                      }
-                      @if (busy !== 'google') {
-                        <span>Continue with Google</span>
-                      }
-                    </button>
+                    <path fill="#34A853"
+                      d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+                  </svg>
+                  @if (busy === 'google') {
+                    <span>
+                      <ion-spinner name="crescent" class="google-spinner"></ion-spinner>
+                    </span>
+                  }
+                  @if (busy !== 'google') {
+                    <span>Continue with Google</span>
+                  }
+                </button>
 
-                    <p class="footer-link">
-                      Already have an account?
-                      <a routerLink="/auth/sign-in">Sign In</a>
-                    </p>
+                <p class="footer-link">
+                  Already have an account?
+                  <a routerLink="/auth/sign-in">Sign In</a>
+                </p>
+              </div>
+            }
+
+            <!-- Step 2: Athlete Physical Stats (Optional) -->
+            @if (currentStep === 1) {
+              <div class="step-panel">
+                <div class="step-header-text">
+                  <h2>Athlete Stats</h2>
+                  <p class="step-subtitle">Optional details to calibrate your training load and metrics</p>
+                </div>
+
+                <div class="stats-benefit-banner">
+                  <div class="benefit-banner-header">
+                    <ion-icon name="sparkles"></ion-icon>
+                    <span>Why share this? <span class="optional-tag">optional</span></span>
+                  </div>
+                  <p class="benefit-banner-desc">
+                    Setting height, weight, and birthday allows LiftTrove to calculate <strong>pull-up/dip bodyweight volume</strong>, track <strong>relative strength standards</strong>, and provide <strong>age-calibrated AI coaching</strong>.
+                  </p>
+                </div>
+
+                <div class="field-row">
+                  <div class="field-col">
+                    <div class="field-label">Preferred Units</div>
+                    <div class="field field-dropdown">
+                      <ion-icon name="scale-outline"></ion-icon>
+                      <button type="button" class="dropdown-trigger" [class.active]="activeDropdown === 'units'"
+                        (click)="toggleDropdown('units')" aria-haspopup="listbox"
+                        [attr.aria-expanded]="activeDropdown === 'units'">
+                        <span class="dropdown-selected">{{ unitsDisplay }}</span>
+                        <ion-icon class="dropdown-caret" name="chevron-down"></ion-icon>
+                      </button>
+                      @if (activeDropdown === 'units') {
+                        <div class="dd-menu">
+                          @for (opt of unitOptions; track opt) {
+                            <div class="dd-option" (click)="selectUnits(opt.value)"
+                              [class.checked]="units === opt.value">
+                              <ion-checkbox [checked]="units === opt.value"></ion-checkbox>
+                              <div class="dd-option-text">
+                                <span class="dd-option-label">{{ opt.label }}</span>
+                                <span class="dd-option-hint">{{ opt.hint }}</span>
+                              </div>
+                            </div>
+                          }
+                        </div>
+                      }
+                    </div>
+                  </div>
+                  <div class="field-col">
+                    <div class="field-label">Gender <span class="optional-tag">optional</span></div>
+                    <div class="field field-dropdown">
+                      <ion-icon name="person-outline"></ion-icon>
+                      <button type="button" class="dropdown-trigger" [class.active]="activeDropdown === 'gender'"
+                        (click)="toggleDropdown('gender')" aria-haspopup="listbox"
+                        [attr.aria-expanded]="activeDropdown === 'gender'">
+                        <span class="dropdown-selected" [class.placeholder]="!gender">{{ genderLabel }}</span>
+                        <ion-icon class="dropdown-caret" name="chevron-down"></ion-icon>
+                      </button>
+                      @if (activeDropdown === 'gender') {
+                        <div class="dd-menu">
+                          @for (opt of genderOptions; track opt) {
+                            <div class="dd-option" (click)="selectGender(opt.value)"
+                              [class.checked]="gender === opt.value">
+                              <ion-checkbox [checked]="gender === opt.value"></ion-checkbox>
+                              <span class="dd-option-label">{{ opt.label }}</span>
+                            </div>
+                          }
+                        </div>
+                      }
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <app-footer></app-footer>
-            </div>
-          </ion-content>
+                <div class="field-row">
+                  <div class="field-col">
+                    <div class="field-label">
+                      Height <span class="unit-badge">({{ units === 'lbs' ? 'ft / in' : 'cm' }})</span>
+                      <span class="optional-tag">optional</span>
+                    </div>
+                    @if (units === 'lbs') {
+                      <div class="field imperial-height-field">
+                        <ion-icon name="resize-outline"></ion-icon>
+                        <div class="imperial-subfields">
+                          <div class="sub-input-wrap">
+                            <ion-input type="number" inputmode="decimal" min="0" max="8" step="any" [(ngModel)]="heightFeet"
+                              (ionInput)="onHeightImperialChange()" placeholder="5"></ion-input>
+                            <span class="sub-unit">ft</span>
+                          </div>
+                          <div class="sub-input-separator">'</div>
+                          <div class="sub-input-wrap">
+                            <ion-input type="number" inputmode="decimal" min="0" max="11" step="any" [(ngModel)]="heightInches"
+                              (ionInput)="onHeightImperialChange()" placeholder="9"></ion-input>
+                            <span class="sub-unit">in</span>
+                          </div>
+                        </div>
+                      </div>
+                    } @else {
+                      <div class="field has-trailing-unit">
+                        <ion-icon name="resize-outline"></ion-icon>
+                        <ion-input type="number" inputmode="decimal" min="0" step="any" [(ngModel)]="height"
+                          placeholder="e.g. 175"></ion-input>
+                        <span class="trailing-unit">cm</span>
+                      </div>
+                    }
+                  </div>
+                  <div class="field-col">
+                    <div class="field-label">
+                      Body Weight <span class="unit-badge">({{ units }})</span>
+                      <span class="optional-tag">optional</span>
+                    </div>
+                    <div class="field has-trailing-unit">
+                      <ion-icon name="fitness-outline"></ion-icon>
+                      <ion-input type="number" inputmode="decimal" min="0" step="any" [(ngModel)]="weight"
+                        [placeholder]="units === 'lbs' ? 'e.g. 165' : 'e.g. 75'"></ion-input>
+                      <span class="trailing-unit">{{ units }}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="field-row single-col">
+                  <div class="field-col">
+                    <div class="field-label">Birthday <span class="optional-tag">optional</span></div>
+                    <div class="field field-date-trigger" (click)="openBirthDatePicker()">
+                      <ion-icon name="calendar" class="clickable-cal-icon"></ion-icon>
+                      <div class="date-val-display" [class.placeholder]="!birthDate">
+                        <span class="date-digits">{{ formattedBirthDate || 'DD / MM / YYYY' }}</span>
+                        <span class="date-format-hint">day-month-year</span>
+                      </div>
+                      @if (birthDate) {
+                        <button type="button" class="clear-date-icon-btn" (click)="clearBirthDate($event)" aria-label="Clear date">
+                          <ion-icon name="close-circle"></ion-icon>
+                        </button>
+                      }
+                      @if (!birthDate) {
+                        <ion-icon name="chevron-down" class="cal-dropdown-arrow"></ion-icon>
+                      }
+                    </div>
+                  </div>
+                </div>
+
+                <div class="step-nav-bar">
+                  <button type="button" class="nav-btn secondary-btn" (click)="prevStep()">
+                    <ion-icon name="chevron-back-outline"></ion-icon>
+                    <span>Back</span>
+                  </button>
+
+                  <button type="button" class="submit-btn primary-btn" (click)="nextStep()">
+                    <span>Next: Equipment</span>
+                    <ion-icon name="arrow-forward-outline"></ion-icon>
+                  </button>
+                </div>
+
+                <button type="button" class="skip-step-btn" (click)="nextStep()">
+                  Skip this step &rarr;
+                </button>
+              </div>
+            }
+
+            <!-- Step 3: Equipment Selection (Optional) -->
+            @if (currentStep === 2) {
+              <div class="step-panel">
+                <div class="step-header-text">
+                  <h2>Equipment Access</h2>
+                  <p class="step-subtitle">Select what equipment you have access to. This helps us generate better programs.</p>
+                </div>
+
+                <section class="equipment-section">
+                  @for (cat of equipmentCategories; track cat) {
+                    <div class="equip-category" [class.primary]="cat.primary">
+                      <button type="button" class="equip-header" (click)="toggleCategory(cat.label)"
+                        [attr.aria-expanded]="isCategoryExpanded(cat.label)">
+                        <span class="equip-title">{{ cat.label }}</span>
+                        <ion-icon [name]="isCategoryExpanded(cat.label) ? 'chevron-up-outline' : 'chevron-down-outline'"
+                          class="category-toggle-icon"></ion-icon>
+                      </button>
+                      @if (isCategoryExpanded(cat.label)) {
+                        <div class="equip-grid" [class.expanded]="isCategoryExpanded(cat.label)">
+                          @for (item of cat.items; track item) {
+                            <button type="button" class="equip-item"
+                              [class.active]="isEquipmentSelected(item)" [class.always]="item === 'bodyweight'"
+                              (click)="onEquipmentToggle(item)" [attr.aria-pressed]="isEquipmentSelected(item)"
+                              [disabled]="item === 'bodyweight'">
+                              <span class="equip-check" [class.checked]="isEquipmentSelected(item)" aria-hidden="true">
+                                @if (isEquipmentSelected(item)) {
+                                  <ion-icon name="checkmark"></ion-icon>
+                                }
+                              </span>
+                              <span class="equip-name">{{ formatEquipmentName(item) }}</span>
+                            </button>
+                          }
+                        </div>
+                      }
+                    </div>
+                  }
+                </section>
+
+                <div class="step-nav-bar">
+                  <button type="button" class="nav-btn secondary-btn" [disabled]="busy !== null" (click)="prevStep()">
+                    <ion-icon name="chevron-back-outline"></ion-icon>
+                    <span>Back</span>
+                  </button>
+
+                  <button type="button" class="submit-btn primary-btn" [disabled]="busy !== null" (click)="signUp()">
+                    @if (busy === 'signup') {
+                      <ion-spinner name="crescent"></ion-spinner>
+                    }
+                    @if (busy !== 'signup') {
+                      <span>Complete Sign Up</span>
+                      <ion-icon name="checkmark-outline"></ion-icon>
+                    }
+                  </button>
+                </div>
+              </div>
+            }
+          }
+        </div>
+      </div>
+    </div>
+
+    <app-footer></app-footer>
+  </div>
+
+  <ion-modal [isOpen]="isDatePickerOpen" (didDismiss)="isDatePickerOpen = false" class="birthday-modal">
+    <ng-template>
+      <div class="calendar-modal-wrapper">
+        <div class="cal-modal-header">
+          <div class="cal-modal-title">
+            <ion-icon name="calendar" class="gold-icon"></ion-icon>
+            <span>Date of Birth</span>
+          </div>
+          <button type="button" class="cal-close-btn" (click)="isDatePickerOpen = false" aria-label="Close">
+            <ion-icon name="close-outline"></ion-icon>
+          </button>
+        </div>
+
+        <div class="cal-preview-strip">
+          <span class="preview-label">Selected Date (Day-Month-Year):</span>
+          <span class="preview-value">{{ tempFormattedBirthDate }}</span>
+        </div>
+
+        <ion-datetime
+          class="custom-gold-datetime"
+          presentation="date"
+          locale="en-GB"
+          [value]="tempBirthDate || '2000-01-01'"
+          [max]="maxBirthDate"
+          min="1920-01-01"
+          (ionChange)="tempBirthDate = $any($event).detail.value"
+        ></ion-datetime>
+
+        <div class="cal-modal-actions">
+          <button type="button" class="cal-action-btn cal-clear-btn" (click)="clearBirthDate()">
+            Clear
+          </button>
+          <button type="button" class="cal-action-btn cal-confirm-btn" (click)="confirmBirthDate()">
+            Confirm Date
+          </button>
+        </div>
+      </div>
+    </ng-template>
+  </ion-modal>
+</ion-content>

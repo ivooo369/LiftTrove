@@ -50,6 +50,69 @@
                 @if (currentStep === 0) {
                 <div class="step-panel">
 
+                  <!-- AI Prompt-to-Program Natural Language Card -->
+                  <section class="card glass-card ai-prompt-card">
+                    <header class="card-header">
+                      <div class="card-icon ai-sparkle-glow" aria-hidden="true">
+                        <ion-icon name="sparkles"></ion-icon>
+                      </div>
+                      <div class="card-meta">
+                        <div class="ai-card-title-row">
+                          <h3>Prompt-to-Program</h3>
+                          <span class="ai-feature-pill">AI Coach</span>
+                        </div>
+                        <p>Describe your ideal routine in natural language. Our coach will automatically configure your schedule, equipment, muscles, and generate the full program.</p>
+                      </div>
+                    </header>
+
+                    <div class="ai-prompt-content">
+                      <div class="ai-input-group">
+                        <textarea
+                          class="textarea ai-prompt-textarea"
+                          [(ngModel)]="aiPromptText"
+                          [disabled]="isAiParsing || generating"
+                          placeholder="e.g. 4-day dumbbell-only upper/lower split focusing on shoulders and arms, 45 min per workout"
+                          rows="2"
+                          (keydown.enter)="$event.preventDefault(); applyAiPrompt()"
+                        ></textarea>
+                        <button
+                          type="button"
+                          class="ai-build-btn"
+                          [disabled]="!aiPromptText.trim() || isAiParsing || generating"
+                          (click)="applyAiPrompt()"
+                        >
+                          @if (isAiParsing) {
+                            <ion-spinner name="crescent" class="ai-btn-spinner"></ion-spinner>
+                            <span>Analyzing...</span>
+                          } @else if (generating) {
+                            <ion-spinner name="crescent" class="ai-btn-spinner"></ion-spinner>
+                            <span>Generating...</span>
+                          } @else {
+                            <ion-icon name="sparkles-sharp"></ion-icon>
+                            <span>Generate with AI</span>
+                          }
+                        </button>
+                      </div>
+
+                      <div class="ai-suggestions-container">
+                        <span class="ai-suggestions-tag">Quick Prompts:</span>
+                        <div class="ai-chips-wrap">
+                          @for (suggestion of aiPromptSuggestions; track suggestion) {
+                            <button
+                              type="button"
+                              class="ai-suggestion-chip"
+                              [disabled]="isAiParsing || generating"
+                              (click)="selectPromptSuggestion(suggestion)"
+                            >
+                              <ion-icon name="flash-outline"></ion-icon>
+                              <span>{{ suggestion }}</span>
+                            </button>
+                          }
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+
                   <section class="card glass-card">
                     <header class="card-header">
                       <div class="card-icon gold-glow" aria-hidden="true">

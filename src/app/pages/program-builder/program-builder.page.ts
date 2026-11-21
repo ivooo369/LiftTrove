@@ -5,6 +5,7 @@ import { ModalController, NavController } from '@ionic/angular';
 import { ProgramService, NewProgramData, ProgramGeneratorService } from '../../services/program.service';
 import { ToastService } from '../../services/toast.service';
 import { AuthService } from '../../services/auth.service';
+import { AiService } from '../../services/ai.service';
 import {
   DbExercise,
   DbDayWithExercises,
@@ -267,6 +268,14 @@ form = this.fb.group({
   loading = false;
   saving = false;
   generating = false;
+  isAiParsing = false;
+  aiPromptText = '';
+  readonly aiPromptSuggestions: string[] = [
+    '4-day dumbbell-only upper/lower focusing on shoulders and arms, 45 min',
+    '3-day full body strength & hypertrophy, barbell only',
+    '6-day PPL high volume bodybuilding routine',
+    '4-day upper/lower focusing on chest and back, 60 mins',
+  ];
 
   isEditMode = false;
   programId: string | null = null;
@@ -287,6 +296,7 @@ form = this.fb.group({
     private toastService: ToastService,
     private authService: AuthService,
     private generatorService: ProgramGeneratorService,
+    private aiService: AiService,
     private cdr: ChangeDetectorRef
   ) {}
 
@@ -299,6 +309,13 @@ form = this.fb.group({
     if (isNew) {
       this.isEditMode = false;
       await this.loadUserEquipment();
+      const promptParam = this.route.snapshot.queryParamMap.get('prompt');
+      if (promptParam) {
+        this.aiPromptText = promptParam;
+        setTimeout(() => {
+          void this.applyAiPrompt(promptParam);
+        }, 150);
+      }
       return;
     }
 
@@ -421,8 +438,7 @@ if (program.generator_settings) {
         this.form.get('volume_level')?.setValue(gs.volume_level);
       }
       if (gs.volume_targets) {
-        // If custom volume targets exist, we could show advanced UI
-        console.log('Custom volume targets loaded:', gs.volume_targets);
+        // Custom volume targets loaded
       }
     }
   } catch (err) {
@@ -1023,6 +1039,110 @@ if (program.generator_settings) {
     }
   }
 
+  selectPromptSuggestion(suggestion: string): void {
+    this.aiPromptText = suggestion;
+    void this.applyAiPrompt(suggestion);
+  }
+
+  async applyAiPrompt(promptToUse?: string): Promise<void> {
+    const prompt = (promptToUse ?? this.aiPromptText)?.trim();
+    if (!prompt) {
+      void this.toastService.error('Please enter a description for your workout routine.');
+      return;
+    }
+
+    this.isAiParsing = true;
+    this.cdr.markForCheck();
+
+    try {
+      const parsed = await this.aiService.parsePromptToProgram(prompt);
+      if (!parsed) {
+        return;
+      }
+
+      // 1. Ensure split_type is supported
+      const validSplits: GeneratorSettings['split_type'][] = ['ppl', 'upper-lower', 'full-body', 'arnold', 'phul', 'bro'];
+      const validSplit = (validSplits.includes(parsed.split_type)) ? parsed.split_type : 'ppl';
+
+      // 2. Frequency, variant, and calendar days
+      const daysCount = Math.max(1, Math.min(7, Number(parsed.days_per_week) || 4));
+      const variantKey = this.deriveVariantFromDays(validSplit, daysCount);
+      const distributedDays = getDistributedDays(daysCount);
+
+      // 3. Resolve Equipment with strict Zero-Equipment / Bodyweight detection
+      const lowerPrompt = prompt.toLowerCase();
+      const isExplicitlyNoEquipment = [
+        'no equipment',
+        'dont have any equipment',
+        "don't have any equipment",
+        'dont have equipment',
+        "don't have equipment",
+        'zero equipment',
+        'without equipment',
+        'bodyweight only',
+        'no weights',
+        'no gear',
+        'without weights',
+      ].some(phrase => lowerPrompt.includes(phrase));
+
+      let resolvedEquipment: string[] = ['bodyweight'];
+      if (!isExplicitlyNoEquipment && Array.isArray(parsed.equipment) && parsed.equipment.length > 0) {
+        resolvedEquipment = parsed.equipment;
+      }
+
+      // 4. Resolve Difficulty (support typos like 'begginer', 'easy to do')
+      const isBeginnerPrompt = [
+        'beginner',
+        'begginer',
+        'easy',
+        'new to',
+        'starter',
+        'just starting',
+      ].some(phrase => lowerPrompt.includes(phrase));
+      const resolvedDifficulty = isBeginnerPrompt ? 'beginner' : (parsed.difficulty || 'intermediate');
+
+      // 5. Resolve Focus Muscles
+      let resolvedFocusMuscles = Array.isArray(parsed.focus_muscles) ? [...parsed.focus_muscles] : [];
+      if (lowerPrompt.includes('upper body') && resolvedFocusMuscles.length === 0) {
+        resolvedFocusMuscles = ['chest', 'back', 'shoulders', 'biceps', 'triceps'];
+      }
+
+      // 6. Patch form values
+      this.form.patchValue({
+        title: parsed.title || this.form.value.title || 'AI Routine',
+        split_type: validSplit,
+        split_variant: variantKey,
+        selected_days: distributedDays,
+        difficulty: resolvedDifficulty,
+        goal_category: Array.isArray(parsed.goal_category) && parsed.goal_category.length > 0
+          ? parsed.goal_category
+          : ['hypertrophy'],
+        session_time_minutes: Number(parsed.session_time_minutes) || 45,
+        equipment: resolvedEquipment,
+        focus_muscles: resolvedFocusMuscles,
+        volume_level: parsed.volume_level || 'medium',
+      });
+
+      // 7. Update muscle volume set recommendations
+      this.updateVolumeTargetsFromComputed();
+      this.cdr.markForCheck();
+
+      if (parsed.summaryMessage) {
+        void this.toastService.success(parsed.summaryMessage);
+      }
+
+      // 5. Generate routine and open modal preview
+      await this.generateProgram();
+    } catch (err: unknown) {
+      console.error('[ProgramBuilder] AI Prompt error:', err);
+      const msg = err instanceof Error ? err.message : 'Could not interpret routine prompt.';
+      void this.toastService.error(msg);
+    } finally {
+      this.isAiParsing = false;
+      this.cdr.markForCheck();
+    }
+  }
+
   async generateProgram() {
     if (!this.canGenerate()) {
       void this.toastService.error('Please fill in all required fields.');
@@ -1035,14 +1155,11 @@ if (program.generator_settings) {
       return;
     }
 
-    console.log('[ProgramBuilder] Starting generation...');
     this.generating = true;
     this.cdr.markForCheck();
     try {
       const settings = this.buildGeneratorSettings();
-      console.log('[ProgramBuilder] Settings built:', settings);
       this.generatedProgram = await this.generatorService.generate(settings, user.id);
-      console.log('[ProgramBuilder] Generation complete:', this.generatedProgram);
       this.previewModalOpen = true;
       this.cdr.markForCheck();
     } catch (err) {
@@ -1051,7 +1168,6 @@ if (program.generator_settings) {
     } finally {
       this.generating = false;
       this.cdr.markForCheck();
-      console.log('[ProgramBuilder] Generating reset to false');
     }
   }
 
@@ -1105,10 +1221,10 @@ if (program.generator_settings) {
       const generatorSettings = this.buildGeneratorSettings();
 
       const programData: NewProgramData = {
-        title: formValue.title ?? this.generatedProgram.title,
-        description: formValue.description ?? this.generatedProgram.description,
+        title: this.generatedProgram.title || formValue.title || 'Custom Generated Program',
+        description: this.generatedProgram.description || formValue.description || null,
         cover_color: '#6c5ce7',
-        difficulty: formValue.difficulty ?? 'intermediate',
+        difficulty: (this.generatedProgram.generator_settings as any)?.difficulty || formValue.difficulty || 'intermediate',
         goal_category: formValue.goal_category ?? [],
         is_public: !!formValue.is_public,
         generator_settings: generatorSettings,

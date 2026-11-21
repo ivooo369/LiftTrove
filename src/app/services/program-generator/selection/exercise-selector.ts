@@ -89,10 +89,47 @@ export class ExerciseSelector {
 
   private orderByRole(exercises: GeneratedProgramExercise[]): GeneratedProgramExercise[] {
     return [...exercises].sort((a, b) => {
-      const aCompound = a.exercise.mechanic === 'compound' ? 1 : 0;
-      const bCompound = b.exercise.mechanic === 'compound' ? 1 : 0;
-      return bCompound - aCompound;
+      const scoreA = this.getExerciseOrderScore(a.exercise);
+      const scoreB = this.getExerciseOrderScore(b.exercise);
+      return scoreB - scoreA;
     });
+  }
+
+  private getExerciseOrderScore(ex: DbExercise): number {
+    const name = (ex.name || '').toLowerCase();
+    const targets = (ex.target_muscles || []).map((m) => m.toLowerCase());
+    const isExplicitIso = ex.mechanic === 'isolation';
+    const isArmOrAccessory = ['biceps', 'triceps', 'calves', 'abs', 'abdominals', 'obliques'].some((m) => targets.includes(m));
+
+    // Core / Abs are always scheduled as session finishers
+    if (targets.some((m) => ['abs', 'abdominals', 'obliques', 'rectus abdominis'].includes(m)) || ex.movement_category === 'core') {
+      return 10;
+    }
+
+    // Calves come right before core
+    if (targets.some((m) => ['calves', 'calf'].includes(m)) || ex.movement_category === 'legs_calves') {
+      return 25;
+    }
+
+    // Single-joint isolation accessories
+    if (isExplicitIso || (ex.mechanic == null && isArmOrAccessory)) {
+      return 50;
+    }
+
+    // Primary heavy multi-joint / axial compound lifts (highest CNS demand)
+    const primaryPillars = [
+      'barbell squat', 'back squat', 'front squat',
+      'deadlift', 'barbell deadlift', 'sumo deadlift',
+      'barbell bench press', 'bench press',
+      'overhead press', 'military press', 'standing barbell press',
+      'barbell row', 'bent over row', 'bent-over row', 'pendlay row'
+    ];
+    if (primaryPillars.some((p) => name.includes(p))) {
+      return 100;
+    }
+
+    // Secondary multi-joint compound (dumbbell presses, pullups, dips, leg press, lunges, etc.)
+    return 80;
   }
 
   private markLastCompoundAmrap(exercises: GeneratedProgramExercise[]): void {
@@ -135,9 +172,16 @@ export class ExerciseSelector {
       }
     }
 
-    const bothCompound = ex1.mechanic === 'compound' && ex2.mechanic === 'compound';
-    const mixed = ex1.mechanic !== ex2.mechanic;
-    return bothCompound || mixed;
+    // Heavy axial compound lifts (e.g. Squat + Deadlift) should never be supersetted due to spinal/CNS safety
+    const name1 = (ex1.name ?? '').toLowerCase();
+    const name2 = (ex2.name ?? '').toLowerCase();
+    const isHeavyAxial1 = name1.includes('squat') || name1.includes('deadlift');
+    const isHeavyAxial2 = name2.includes('squat') || name2.includes('deadlift');
+    if (isHeavyAxial1 && isHeavyAxial2) return false;
+
+    // Both isolations (e.g. Biceps + Triceps, Quads + Hamstrings), mixed (Compound + non-overlapping isolation),
+    // and compatible compounds are all valid
+    return true;
   }
 
   private assignRotationGroups(exercises: GeneratedProgramExercise[]): void {
@@ -225,9 +269,71 @@ export class ExerciseSelector {
       picked = [...picked, ...adjacentPicked];
     }
 
+    if (picked.length < slot.count) {
+      const siblingPicked = this.pickFromMatchingForceCategories(
+        slot.category,
+        pool,
+        settings,
+        new Set([...usedIds, ...picked.map((p) => p.exercise.id)]),
+        slot.count - picked.length,
+        weekUsedIds
+      );
+      picked = [...picked, ...siblingPicked];
+    }
+
     return picked.map((entry) =>
       this.createProgramExercise(entry, slot, settings, dayIndex, daysPerWeek, weekIndex, dayName)
     );
+  }
+
+  private pickFromMatchingForceCategories(
+    category: MovementCategory,
+    pool: Map<MovementCategory, ExercisePoolEntry[]>,
+    settings: GeneratorSettings,
+    usedIds: Set<string>,
+    needed: number,
+    weekUsedIds: Set<string>
+  ): ExercisePoolEntry[] {
+    if (needed <= 0) return [];
+
+    const siblingMap: Record<string, MovementCategory[]> = {
+      push_chest: ['push_shoulder', 'push_triceps', 'full_body'],
+      push_shoulder: ['push_chest', 'push_triceps', 'full_body'],
+      push_triceps: ['push_chest', 'push_shoulder', 'full_body'],
+      pull_back: ['pull_biceps', 'full_body'],
+      pull_biceps: ['pull_back', 'full_body'],
+      legs_quad: ['legs_hamstring', 'legs_glutes', 'legs_calves', 'core'],
+      legs_hamstring: ['legs_glutes', 'legs_quad', 'legs_calves', 'core'],
+      legs_glutes: ['legs_hamstring', 'legs_quad', 'legs_calves', 'core'],
+      legs_calves: ['legs_quad', 'legs_glutes', 'core'],
+      core: ['full_body', 'legs_quad'],
+      full_body: ['core', 'push_chest', 'pull_back'],
+      cardio: ['core', 'full_body'],
+    };
+
+    const siblings = siblingMap[category] ?? [];
+    const result: ExercisePoolEntry[] = [];
+    const takenIds = new Set(usedIds);
+
+    for (const sib of siblings) {
+      if (result.length >= needed) break;
+      const entries = pool.get(sib) ?? [];
+      const candidates = entries.filter(
+        (entry) =>
+          !takenIds.has(entry.exercise.id) &&
+          entry.injury_risk !== 'caution' &&
+          exerciseFitsEquipment(entry.exercise.equipment_tags, entry.exercise.equipments, settings.equipment)
+      );
+      if (!candidates.length) continue;
+
+      const chosen = this.pickBest(candidates, needed - result.length, settings, undefined, weekUsedIds);
+      for (const entry of chosen) {
+        takenIds.add(entry.exercise.id);
+        result.push(entry);
+      }
+    }
+
+    return result;
   }
 
   private softEquipmentMatch(exercise: DbExercise, userEquipment: string[]): boolean {
@@ -238,8 +344,12 @@ export class ExerciseSelector {
     // Check if any tag matches user equipment
     if (tags.some((tag) => user.has(tag))) return true;
     
-    // Allow bodyweight as ultimate fallback
-    return user.has('bodyweight');
+    // Allow bodyweight only if the exercise itself can be done with bodyweight
+    if (user.has('bodyweight') && (tags.includes('bodyweight') || tags.includes('none'))) {
+      return true;
+    }
+
+    return false;
   }
 
   private getExpectedForceForCategory(category: MovementCategory): string | null {
@@ -324,7 +434,7 @@ export class ExerciseSelector {
     ) ?? false;
     if (usesFallback) score -= 10;
 
-    if (ctx.weekUsedIds?.has(entry.exercise.id)) score -= 30;
+    if (ctx.weekUsedIds?.has(entry.exercise.id)) score -= 50;
 
     const force = entry.exercise.force;
     if (ctx.pushPull === 'push' && force === 'push') score += 10;

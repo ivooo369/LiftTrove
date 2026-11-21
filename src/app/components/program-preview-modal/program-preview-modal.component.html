@@ -123,27 +123,50 @@
             <span>Primary muscles count as 1× per set, secondary muscles as 0.5× per set. Total = primary + (secondary ×
               0.5).</span>
           </div>
+          <div class="volume-legend">
+            <span class="legend-chip legend-low">
+              <span class="legend-indicator"></span>
+              <span class="legend-label">&lt;70% Maintenance</span>
+            </span>
+            <span class="legend-chip legend-approaching">
+              <span class="legend-indicator"></span>
+              <span class="legend-label">70-89% Moderate</span>
+            </span>
+            <span class="legend-chip legend-optimal">
+              <span class="legend-indicator"></span>
+              <span class="legend-label">90-125% Optimal</span>
+            </span>
+            <span class="legend-chip legend-high">
+              <span class="legend-indicator"></span>
+              <span class="legend-label">126-160% High / Compound</span>
+            </span>
+            <span class="legend-chip legend-excessive">
+              <span class="legend-indicator"></span>
+              <span class="legend-label">&gt;160% Recovery Watch</span>
+            </span>
+          </div>
           <div class="volume-grid">
             @for (muscle of muscleKeys; track muscle) {
+            @let mStatus = getMuscleStatus(muscle);
             <div class="volume-item" [style.--muscle-accent]="muscleMeta(muscle).color">
               <div class="volume-main">
                 <div class="volume-top">
-                  <span class="muscle-name">{{ formatMuscleName(muscle) }}</span>
+                  <div class="volume-title-group">
+                    <span class="muscle-name">{{ formatMuscleName(muscle) }}</span>
+                    @if (mStatus.breakdown) {
+                    <span class="volume-breakdown">({{ mStatus.breakdown }})</span>
+                    }
+                  </div>
                   <div class="volume-stats">
-                    <span class="volume-text" [class]="'status-' + getMuscleStatus(muscle).status">
-                      {{ getMuscleStatus(muscle).text }}
-                      @if (getMuscleStatus(muscle).status === 'good') {
-                      <ion-icon name="checkmark-circle"></ion-icon>
-                      } @else {
-                      <ion-icon name="alert-circle"></ion-icon>
-                      }
+                    <span class="volume-text" [class]="'status-' + mStatus.status">
+                      <span class="volume-ratio">{{ mStatus.ratioText }}</span>
+                      <span class="volume-pct-pill" [class]="'pill-' + mStatus.status">{{ mStatus.percentText }}</span>
+                      <ion-icon [name]="mStatus.icon"></ion-icon>
                     </span>
                   </div>
                 </div>
                 <div class="volume-bar">
-                  <div class="volume-fill" [class.good]="getMuscleStatus(muscle).status === 'good'"
-                    [class.low]="getMuscleStatus(muscle).status === 'low'"
-                    [class.high]="getMuscleStatus(muscle).status === 'high'"
+                  <div class="volume-fill" [class]="'fill-' + mStatus.status"
                     [style.width.%]="getVolumePercentage(muscle)"></div>
                 </div>
               </div>
@@ -155,42 +178,83 @@
         <div class="section-card days-section">
           <div class="section-header">
             <span class="section-icon" style="--icon-color: #E5B13A">
-              <ion-icon name="list-outline"></ion-icon>
+              <ion-icon name="calendar-outline"></ion-icon>
             </span>
-            <h2>Workout Days (Week 1)</h2>
+            <h2>Weekly Workout Schedule</h2>
+            <span class="schedule-summary-badge">
+              {{ getWeeklyWorkoutCount() }} Training Days • {{ 7 - getWeeklyWorkoutCount() }} Rest Days
+            </span>
           </div>
 
-          @for (day of program.days; let dayIndex = $index; track trackByDay(dayIndex, day)) {
-          <div class="day-card" (click)="toggleDay(dayIndex)">
-            <div class="day-header">
-              <div class="day-info">
-                <h3 class="day-name">{{ day.day_name }}</h3>
-                <div class="day-meta">
-                  <span class="meta-item" style="--meta-accent: #a29bfe">
-                    <ion-icon name="barbell-outline"></ion-icon>{{ getDayExerciseCount(day) }} exercises
-                  </span>
-                  <span class="meta-item" style="--meta-accent: #00cec9">
-                    <ion-icon name="time-outline"></ion-icon>~{{ getDayEstimatedTime(day) }} min
-                  </span>
-                  @if (getDaySets(day) > 0) {
-                  <span class="meta-item" style="--meta-accent: #E5B13A">
-                    <ion-icon name="reorder-four-outline"></ion-icon>{{ getDaySets(day) }} total sets
+          <!-- 7-Day Weekly Calendar Strip (Monday through Sunday) -->
+          <div class="weekly-schedule-card">
+            <div class="week-strip">
+              @for (slot of getWeekSlots(); track slot.dayFull) {
+              <div
+                class="week-day-col"
+                [class.is-workout]="slot.isWorkout"
+                [class.is-rest]="!slot.isWorkout"
+                (click)="scrollToSlot(slot)"
+                role="button"
+                tabindex="0"
+              >
+                <div class="col-day-header">
+                  <span class="col-day-name">{{ slot.dayShort }}</span>
+                </div>
+                <div class="col-content">
+                  @if (slot.isWorkout) {
+                  <span class="col-badge">Day {{ slot.workoutDayIndex! + 1 }}</span>
+                  <span class="col-workout-title" [title]="slot.workoutDayName">{{ slot.workoutDayName }}</span>
+                  <span class="col-moves">{{ getDayExerciseCount(slot.day!) }} exercises</span>
+                  } @else {
+                  <span class="col-rest-badge">
+                    <ion-icon name="bed-outline"></ion-icon>
+                    <span>Rest</span>
                   </span>
                   }
                 </div>
               </div>
-              <ion-icon [name]="isDayExpanded(dayIndex) ? 'chevron-up-outline' : 'chevron-down-outline'"
+              }
+            </div>
+          </div>
+
+          <!-- Chronological Weekly Day Blocks (Workout Days + Rest Days) -->
+          @for (item of getDetailedSchedule(); track trackByScheduleItem($index, item); let i = $index) {
+          @if (item.type === 'workout' && item.day) {
+          <div class="day-card" [id]="'preview-day-block-' + item.workoutDayIndex" (click)="toggleDay(item.workoutDayIndex!)">
+            <div class="day-header">
+              <div class="day-info">
+                <h3 class="day-name">
+                  <span class="day-number-badge">{{ item.workoutDayIndex! + 1 }}</span>
+                  <span class="day-weekday-pill">{{ item.weekdayFull }}</span>
+                  <span class="day-title-text">{{ item.cleanTitle }}</span>
+                </h3>
+                <div class="day-meta">
+                  <span class="meta-item" style="--meta-accent: #a29bfe">
+                    <ion-icon name="barbell-outline"></ion-icon>{{ getDayExerciseCount(item.day) }} exercises
+                  </span>
+                  <span class="meta-item" style="--meta-accent: #00cec9">
+                    <ion-icon name="time-outline"></ion-icon>~{{ getDayEstimatedTime(item.day) }} min
+                  </span>
+                  @if (getDaySets(item.day) > 0) {
+                  <span class="meta-item" style="--meta-accent: #E5B13A">
+                    <ion-icon name="reorder-four-outline"></ion-icon>{{ getDaySets(item.day) }} total sets
+                  </span>
+                  }
+                </div>
+              </div>
+              <ion-icon [name]="isDayExpanded(item.workoutDayIndex!) ? 'chevron-up-outline' : 'chevron-down-outline'"
                 class="expand-icon">
               </ion-icon>
             </div>
 
-            @if (isDayExpanded(dayIndex)) {
+            @if (isDayExpanded(item.workoutDayIndex!)) {
             <div class="day-exercises" (click)="$event.stopPropagation()">
-              @for (ex of day.exercises; let exIndex = $index; track trackByExercise(exIndex, ex)) {
+              @for (ex of item.day.exercises; let exIndex = $index; track trackByExercise(exIndex, ex)) {
               <div class="exercise-with-details" (click)="openExercise(ex.exercise)" style="cursor: pointer;">
                 <div class="card-with-details" [appHoverAnim]="ex.exercise.images">
                   <app-exercise-card [exercise]="ex.exercise" [fullHeight]="true" [hoverSwap]="true"
-                    [disableClick]="true" [style.--card-index]="exIndex"></app-exercise-card>
+                    [disableClick]="true" [squareBottom]="true" [style.--card-index]="exIndex"></app-exercise-card>
                   <div class="card-details-section">
                     @if (ex.sets && ex.reps) {
                     <div class="detail-item sets-reps">
@@ -229,7 +293,7 @@
                       type="button"
                       class="preview-swap-btn"
                       title="Swap biomechanically equivalent exercise"
-                      (click)="openExerciseSwap($event, dayIndex, exIndex, ex.exercise)"
+                      (click)="openExerciseSwap($event, item.workoutDayIndex!, exIndex, ex.exercise)"
                     >
                       <ion-icon name="swap-horizontal-outline"></ion-icon>
                       <span>Swap</span>
@@ -241,6 +305,54 @@
             </div>
             }
           </div>
+          } @else {
+          <!-- REST DAY CARD IN PREVIEW -->
+          <div class="day-card day-card--rest" [id]="'preview-day-block-' + item.weekdayShort.toLowerCase()">
+            <div class="day-header day-header--rest">
+              <div class="day-info">
+                <div class="day-title-row">
+                  <span class="rest-pill">
+                    <ion-icon name="bed-outline"></ion-icon>
+                    Rest Day
+                  </span>
+                  <span class="day-weekday-pill day-weekday-pill--rest">{{ item.weekdayFull }}</span>
+                  <h3 class="rest-headline">Active Recovery & Muscle Rebuilding</h3>
+                </div>
+                <div class="rest-meta">
+                  <ion-icon name="sparkles-outline"></ion-icon>
+                  <span>Scheduled Recovery Window</span>
+                </div>
+              </div>
+            </div>
+            <div class="rest-card-body">
+              <p class="rest-summary">
+                Muscle protein synthesis and neuromuscular repair consolidate during scheduled rest. Maintain hydration, hit your protein targets, and prioritize restorative sleep today.
+              </p>
+              <div class="recovery-pillars">
+                <div class="recovery-pillar">
+                  <ion-icon name="water-outline"></ion-icon>
+                  <span class="pillar-title">Hydration</span>
+                  <span class="pillar-sub">3-4L electrolytes</span>
+                </div>
+                <div class="recovery-pillar">
+                  <ion-icon name="nutrition-outline"></ion-icon>
+                  <span class="pillar-title">Protein</span>
+                  <span class="pillar-sub">1.6-2.2g/kg</span>
+                </div>
+                <div class="recovery-pillar">
+                  <ion-icon name="moon-outline"></ion-icon>
+                  <span class="pillar-title">Sleep</span>
+                  <span class="pillar-sub">7-9 hrs restorative</span>
+                </div>
+                <div class="recovery-pillar">
+                  <ion-icon name="walk-outline"></ion-icon>
+                  <span class="pillar-title">Mobility</span>
+                  <span class="pillar-sub">Light walking & stretch</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          }
           }
         </div>
       </div>
@@ -297,18 +409,28 @@
 
     @if (program) {
     <ion-footer class="preview-footer">
+      <button type="button" class="preview-btn preview-btn-ai" (click)="polishWithAi()"
+        [disabled]="aiPolishing || saving || generating" title="Polish program title & description with AI Coach">
+        @if (aiPolishing) {
+        <ion-spinner name="crescent"></ion-spinner>
+        <span>Polishing...</span>
+        } @else {
+        <ion-icon name="sparkles"></ion-icon>
+        <span>AI Polish</span>
+        }
+      </button>
       <button type="button" class="preview-btn preview-btn-ghost" (click)="exportPdf()"
-        [disabled]="generating || saving" title="Export as PDF">
+        [disabled]="generating || saving || aiPolishing" title="Export as PDF">
         <ion-icon name="document-text-outline"></ion-icon>
         Export PDF
       </button>
       <button type="button" class="preview-btn preview-btn-ghost" (click)="regenerate()"
-        [disabled]="generating || saving">
+        [disabled]="generating || saving || aiPolishing">
         <ion-icon name="refresh-outline"></ion-icon>
         Regenerate
       </button>
       <button type="button" class="preview-btn preview-btn-primary" (click)="confirm()"
-        [disabled]="generating || saving">
+        [disabled]="generating || saving || aiPolishing">
         @if (saving) {
         <ion-spinner name="crescent"></ion-spinner>
         Saving...

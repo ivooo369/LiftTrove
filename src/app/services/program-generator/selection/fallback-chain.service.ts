@@ -9,7 +9,6 @@ export class FallbackChainService {
   constructor(private supabaseService: SupabaseService) {}
 
   async getFallbackChains(): Promise<Map<string, FallbackChain[]>> {
-    console.log('[FallbackChains] Fetching chains...');
     if (this.chainsCache) {
       return this.chainsCache;
     }
@@ -50,7 +49,6 @@ export class FallbackChainService {
       chainsMap.set(chain.from_tag, existing);
     }
 
-    console.log('[FallbackChains] Loaded:', chainsMap.size, 'chains');
     this.chainsCache = chainsMap;
     return chainsMap;
   }

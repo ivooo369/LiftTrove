@@ -1,0 +1,319 @@
+<ion-modal
+  class="routine-import-modal-sheet"
+  [isOpen]="isOpen"
+  (didDismiss)="dismiss()"
+  [backdropDismiss]="true"
+  [canDismiss]="true"
+  [keyboardClose]="true"
+  [showBackdrop]="true"
+  [animated]="true"
+>
+  <ng-template>
+    <div class="routine-import-modal-dialog">
+
+    <!-- Modal Header -->
+    <header class="modal-header">
+      <div class="header-title-wrap">
+        <div class="header-badge">
+          <ion-icon name="sparkles"></ion-icon>
+          <span>AI Vision & NLP</span>
+        </div>
+        <h2 class="modal-title">Smart Routine Importer</h2>
+        <p class="modal-subtitle">
+          Paste workout notes or upload a screenshot. AI extracts exercises, sets, reps, and maps them to our database.
+        </p>
+      </div>
+
+      <button type="button" class="close-btn" (click)="dismiss()" aria-label="Close modal">
+        <ion-icon name="close-outline"></ion-icon>
+      </button>
+    </header>
+
+    <!-- Modal Body -->
+    <div class="modal-body">
+
+      <!-- Processing State Overlay -->
+      <div class="processing-state" *ngIf="isProcessing">
+        <div class="processing-spinner-box">
+          <ion-spinner name="crescent" color="warning"></ion-spinner>
+          <div class="processing-glow"></div>
+        </div>
+        <h3 class="processing-title">Analyzing Routine</h3>
+        <p class="processing-step">{{ processingStep }}</p>
+        <div class="processing-indicators" aria-label="Loading progress">
+          <span class="indicator-dot"></span>
+          <span class="indicator-dot"></span>
+          <span class="indicator-dot"></span>
+        </div>
+      </div>
+
+      <!-- Result View (When routine is imported) -->
+      <div class="import-result-view" *ngIf="importResult && !isProcessing">
+        <div class="result-hero-card">
+          <div class="result-badge-row">
+            <span class="split-pill">
+              <ion-icon name="barbell-outline"></ion-icon>
+              {{ importResult.generatedProgram.generator_settings?.split_type | uppercase }} SPLIT
+            </span>
+            <span class="difficulty-pill">
+              {{ importResult.rawProgram.difficulty | titlecase }}
+            </span>
+          </div>
+
+          <h3 class="result-title">{{ importResult.generatedProgram.title }}</h3>
+          <p class="result-desc">{{ importResult.generatedProgram.description }}</p>
+
+          <!-- Quick Metrics Bar -->
+          <div class="result-stats-grid">
+            <div class="stat-card">
+              <span class="stat-value">{{ importResult.matchedDays.length }}</span>
+              <span class="stat-label">Training Days</span>
+            </div>
+            <div class="stat-card">
+              <span class="stat-value">{{ getTotalExercisesCount() }}</span>
+              <span class="stat-label">Exercises</span>
+            </div>
+            <div class="stat-card">
+              <span class="stat-value">{{ getExactMatchPercent() }}%</span>
+              <span class="stat-label">DB Matched</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Weekly Workout Schedule with Rest Days & Calendar Strip -->
+        <div class="days-summary-section">
+          <div class="section-title-bar">
+            <h4 class="section-heading">Weekly Workout Schedule</h4>
+            <span class="schedule-summary-badge">
+              {{ getWeeklyWorkoutCount() }} Training Days • {{ 7 - getWeeklyWorkoutCount() }} Rest Days
+            </span>
+          </div>
+
+          <!-- 7-Day Weekly Calendar Strip (Monday through Sunday) -->
+          <div class="weekly-schedule-card">
+            <div class="week-strip">
+              @for (slot of getWeekSlots(); track slot.dayFull) {
+                <div
+                  class="week-day-col"
+                  [class.is-workout]="slot.isWorkout"
+                  [class.is-rest]="!slot.isWorkout"
+                >
+                  <div class="col-day-header">
+                    <span class="col-day-name">{{ slot.dayShort }}</span>
+                  </div>
+                  <div class="col-content">
+                    @if (slot.isWorkout) {
+                      <span class="col-badge">Day {{ slot.workoutDayIndex! + 1 }}</span>
+                      <span class="col-workout-title" [title]="slot.workoutDayName">{{ slot.workoutDayName }}</span>
+                      <span class="col-moves">{{ slot.day?.exercises?.length || 0 }} moves</span>
+                    } @else {
+                      <span class="col-rest-badge">
+                        <ion-icon name="bed-outline"></ion-icon>
+                        <span>Rest</span>
+                      </span>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+
+          <!-- Chronological Weekly Day Cards (Workout Days + Rest Days) -->
+          <div class="day-cards-list">
+            @for (item of getDetailedSchedule(); track trackByScheduleItem($index, item); let i = $index) {
+              @if (item.type === 'workout' && item.day) {
+                <div class="day-preview-card">
+                  <div class="day-header">
+                    <span class="day-num-badge">{{ item.workoutDayIndex! + 1 }}</span>
+                    <span class="day-weekday-pill">{{ item.weekdayFull }}</span>
+                    <span class="day-name-text">{{ item.cleanTitle }}</span>
+                    <span class="day-count-badge">{{ item.day.exercises.length }} exercises</span>
+                  </div>
+
+                  <div class="exercise-chips-flow">
+                    <div class="exercise-chip" *ngFor="let ex of item.day.exercises">
+                      <span class="ex-name">{{ ex.matchedExercise.name }}</span>
+                      <span class="ex-scheme">{{ ex.extracted.sets }}x{{ ex.extracted.reps }}</span>
+                      <span class="ex-match-dot" [class.partial]="!ex.isExactMatch" [title]="ex.isExactMatch ? 'Exact DB match' : 'Fuzzy matched'"></span>
+                    </div>
+                  </div>
+                </div>
+              } @else {
+                <!-- Rest Day Card -->
+                <div class="day-preview-card day-preview-card--rest">
+                  <div class="day-header day-header--rest">
+                    <span class="rest-pill">
+                      <ion-icon name="bed-outline"></ion-icon>
+                      Rest Day
+                    </span>
+                    <span class="day-weekday-pill day-weekday-pill--rest">{{ item.weekdayFull }}</span>
+                    <span class="rest-headline">Active Recovery & Muscle Rebuilding</span>
+                  </div>
+                  <div class="rest-preview-body">
+                    <p class="rest-preview-text">
+                      Scheduled rest day. Muscles repair, glycogen stores replenish, and central nervous system fatigue dissipates.
+                    </p>
+                  </div>
+                </div>
+              }
+            }
+          </div>
+        </div>
+      </div>
+
+      <!-- Input View (When no result yet) -->
+      <div class="import-input-view" *ngIf="!importResult && !isProcessing">
+
+        <!-- Tabs Switcher -->
+        <div class="tab-switcher">
+          <button
+            type="button"
+            class="tab-btn"
+            [class.active]="activeTab === 'text'"
+            (click)="selectTab('text')"
+          >
+            <ion-icon name="document-text-outline"></ion-icon>
+            <span>Paste Workout Notes</span>
+          </button>
+
+          <button
+            type="button"
+            class="tab-btn"
+            [class.active]="activeTab === 'image'"
+            (click)="selectTab('image')"
+          >
+            <ion-icon name="image-outline"></ion-icon>
+            <span>Upload Screenshot</span>
+          </button>
+        </div>
+
+        <!-- Tab 1: Text Input -->
+        <div class="tab-pane" *ngIf="activeTab === 'text'">
+          <div class="textarea-wrapper">
+            <textarea
+              class="routine-textarea"
+              rows="9"
+              [(ngModel)]="rawText"
+              placeholder="Paste any workout text here... (e.g. from Reddit, Notes app, Instagram, or Discord)
+
+Example:
+Push Day:
+- Incline DB Press: 3 sets x 8-10 reps
+- Barbell Flat Bench: 3 sets x 6 reps
+- Lateral Raises: 4 sets x 15 reps
+- Tricep Rope Pushdowns: 3 sets x 12 reps
+
+Pull Day:
+- Lat Pulldowns: 3 sets x 10 reps
+- Chest Supported Row: 3 sets x 8-10 reps
+- Incline Bicep Curls: 4 sets x 10-12 reps"
+            ></textarea>
+
+            <button
+              type="button"
+              class="clear-text-btn"
+              *ngIf="rawText.length > 0"
+              (click)="clearText()"
+              title="Clear text"
+            >
+              <ion-icon name="trash-outline"></ion-icon>
+            </button>
+          </div>
+        </div>
+
+        <!-- Tab 2: Image / Screenshot Input -->
+        <div class="tab-pane" *ngIf="activeTab === 'image'">
+          <input
+            #fileInput
+            type="file"
+            accept="image/*"
+            class="hidden-file-input"
+            (change)="onFileSelected($event)"
+          />
+
+          <!-- Drag and drop zone -->
+          <div
+            class="drop-zone"
+            [class.dragging]="isDragging"
+            (dragover)="onDragOver($event)"
+            (dragleave)="onDragLeave($event)"
+            (drop)="onDrop($event)"
+            (click)="triggerFileInput()"
+            *ngIf="!imageBase64"
+          >
+            <div class="drop-zone-icon">
+              <ion-icon name="cloud-upload-outline"></ion-icon>
+            </div>
+            <h4 class="drop-zone-title">Click to upload or drag & drop</h4>
+            <p class="drop-zone-sub">
+              Screenshots from Hevy, Strong, Apple Notes, Instagram, PDFs, or gym whiteboards (PNG, JPG, WebP)
+            </p>
+            <button type="button" class="drop-zone-btn">
+              <ion-icon name="image-outline"></ion-icon>
+              <span>Browse Image</span>
+            </button>
+          </div>
+
+          <!-- Uploaded Image Preview -->
+          <div class="image-preview-card" *ngIf="imageBase64">
+            <div class="preview-img-container">
+              <img [src]="imageBase64" alt="Workout Screenshot" class="preview-img" />
+            </div>
+            <div class="preview-meta">
+              <div class="preview-info">
+                <span class="preview-name">{{ imageFileName || 'workout-screenshot.png' }}</span>
+                <span class="preview-size">{{ imageFileSize || 'Image Ready' }}</span>
+              </div>
+              <button type="button" class="remove-img-btn" (click)="removeImage()" title="Remove image">
+                <ion-icon name="trash-outline"></ion-icon>
+                <span>Remove</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+
+    <!-- Modal Footer Actions -->
+    <footer class="modal-footer">
+      <!-- Actions when results are ready -->
+      <div class="footer-actions-grid" *ngIf="importResult && !isProcessing">
+        <button type="button" class="footer-btn secondary-btn" (click)="resetImport()">
+          <ion-icon name="refresh-outline"></ion-icon>
+          <span>Import Another</span>
+        </button>
+
+        <button type="button" class="footer-btn purple-btn" (click)="openInManual()">
+          <ion-icon name="construct-outline"></ion-icon>
+          <span>Edit in Manual Builder</span>
+        </button>
+
+        <button type="button" class="footer-btn gold-btn" (click)="previewRoutine()">
+          <ion-icon name="sparkles-sharp"></ion-icon>
+          <span>Preview & Save Routine</span>
+        </button>
+      </div>
+
+      <!-- Actions when in input mode -->
+      <div class="footer-actions-input" *ngIf="!importResult && !isProcessing">
+        <button type="button" class="footer-btn cancel-btn" (click)="dismiss()">
+          Cancel
+        </button>
+
+        <button
+          type="button"
+          class="footer-btn gold-btn submit-btn"
+          [disabled]="(activeTab === 'text' && !rawText.trim()) || (activeTab === 'image' && !imageBase64)"
+          (click)="startExtraction()"
+        >
+          <ion-icon name="sparkles-sharp"></ion-icon>
+          <span>{{ activeTab === 'image' ? 'Analyze & Extract Screenshot' : 'Analyze & Extract Notes' }}</span>
+        </button>
+      </div>
+    </footer>
+
+    </div>
+  </ng-template>
+</ion-modal>

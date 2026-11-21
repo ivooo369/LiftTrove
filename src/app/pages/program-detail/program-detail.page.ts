@@ -15,6 +15,7 @@ import { WorkoutSessionService } from '../../services/workout-session.service';
 import { ActiveWorkoutModalComponent } from '../../components/active-workout-modal/active-workout-modal.component';
 import { PlateCalculatorModalComponent } from '../../components/plate-calculator-modal/plate-calculator-modal.component';
 import { ExerciseSwapModalComponent } from '../../components/exercise-swap-modal/exercise-swap-modal.component';
+import { AiService, AiProgramCritique } from '../../services/ai.service';
 
 type ProgramWithDays = DbWorkoutProgram & {
   days: DbDayWithExercises[];
@@ -59,6 +60,11 @@ export class ProgramDetailPage implements OnInit {
   readonly isBookmarked = signal(false);
   readonly exerciseDetailModalOpen = signal(false);
   readonly selectedExerciseId = signal<string | null>(null);
+  readonly aiCritique = signal<AiProgramCritique | null>(null);
+  readonly aiLoading = signal(false);
+  readonly aiProgress = signal(0);
+  readonly aiProgressPhase = signal('Initializing analysis...');
+  private aiProgressInterval?: any;
 
   programId: string | null = null;
 
@@ -74,6 +80,7 @@ export class ProgramDetailPage implements OnInit {
     private pdfExportService: PdfExportService,
     private modalCtrl: ModalController,
     readonly workoutSessionService: WorkoutSessionService,
+    readonly aiService: AiService,
     private cdr: ChangeDetectorRef,
     private ngZone: NgZone,
   ) {}
@@ -99,6 +106,9 @@ export class ProgramDetailPage implements OnInit {
     try {
       const program = await this.programService.getProgramById(id);
       this.program.set(program);
+      if (program.ai_critique) {
+        this.aiCritique.set(program.ai_critique);
+      }
       this.isOwner.set(this.authService.user?.id === program.author_id);
       if (this.authService.user) {
         this.isBookmarked.set(await this.programService.isBookmarked(id));
@@ -107,6 +117,87 @@ export class ProgramDetailPage implements OnInit {
       this.error.set(err instanceof Error ? err.message : 'Failed to load program.');
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  
+  
+  private startAiProgress() {
+    const phases = [
+      'Parsing workout structure & exercise taxonomy...',
+      'Evaluating weekly volume distribution & push/pull ratio...',
+      'Analyzing muscle recovery spacing & systemic fatigue...',
+      'Synthesizing Coach Score & recommendations...',
+      'Polishing evidence-based coach feedback...',
+    ];
+    let idx = 0;
+    this.aiProgressPhase.set(phases[0]);
+    if (this.aiProgressInterval) clearInterval(this.aiProgressInterval);
+
+    this.aiProgressInterval = setInterval(() => {
+      idx = (idx + 1) % phases.length;
+      this.aiProgressPhase.set(phases[idx]);
+      this.cdr.markForCheck();
+    }, 3500);
+  }
+
+  private stopAiProgress(success: boolean) {
+    if (this.aiProgressInterval) {
+      clearInterval(this.aiProgressInterval);
+      this.aiProgressInterval = undefined;
+    }
+    if (success) {
+      this.aiProgressPhase.set('Analysis complete!');
+    }
+    this.cdr.markForCheck();
+  }
+
+  async generateAiCritique(forceRefresh = false) {
+    const prog = this.program();
+    if (!prog) return;
+
+    if (!this.isSignedIn) {
+      await this.toastService.info('Please sign in to request an AI coach review.');
+      return;
+    }
+
+    const totalExercises = (prog.days || []).reduce((acc, d) => acc + (d.exercises || []).length, 0);
+    if (totalExercises === 0) {
+      await this.toastService.info('Add at least one exercise to your program before requesting an AI review.');
+      return;
+    }
+
+    this.aiLoading.set(true);
+    this.startAiProgress();
+    try {
+      const payload = {
+        title: prog.title,
+        difficulty: prog.difficulty,
+        goalCategory: prog.goal_category || [],
+        days: (prog.days || []).map(d => ({
+          name: d.day_name,
+          exercises: (d.exercises || []).map(e => ({
+            name: e.exercise?.name || 'Exercise',
+            sets: e.sets || 3,
+            reps: e.reps || '8-12',
+            targetMuscles: e.exercise?.target_muscles || []
+          }))
+        }))
+      };
+
+      const critique = await this.aiService.critiqueProgram(payload, prog.id, forceRefresh);
+      if (critique) {
+        this.stopAiProgress(true);
+        this.aiCritique.set(critique);
+        await this.toastService.success(forceRefresh ? 'AI Coach review refreshed!' : 'AI Coach review generated!');
+      } else {
+        this.stopAiProgress(false);
+      }
+    } catch (err) {
+      this.stopAiProgress(false);
+    } finally {
+      this.aiLoading.set(false);
+      this.cdr.markForCheck();
     }
   }
 

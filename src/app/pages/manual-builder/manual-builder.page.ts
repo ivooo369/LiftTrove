@@ -6,6 +6,8 @@ import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import { ProgramService, NewProgramData } from '../../services/program.service';
 import { ToastService } from '../../services/toast.service';
+import { AiService } from '../../services/ai.service';
+import { AuthService } from '../../services/auth.service';
 import {
   DbExercise,
   DbDayWithExercises,
@@ -14,6 +16,7 @@ import {
 import { ExercisePickerModalComponent } from '../../components/exercise-picker-modal/exercise-picker-modal.component';
 import { ExerciseSwapModalComponent } from '../../components/exercise-swap-modal/exercise-swap-modal.component';
 import { GeneratedProgram, GeneratedProgramDay } from '../../services/program-generator/models/generator.types';
+import { ImportRoutineResult } from '../../services/routine-importer.service';
 import {
   INJURY_PROFILE_OPTIONS,
   InjuryArea,
@@ -95,6 +98,8 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
   saving = false;
   isEditMode = false;
   programId: string | null = null;
+  aiPolishing = false;
+  importModalOpen = false;
 
   private destroy$ = new Subject<void>();
 
@@ -107,7 +112,9 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
     private modalCtrl: ModalController,
     private toastService: ToastService,
     private cdr: ChangeDetectorRef,
-    private ngZone: NgZone
+    private ngZone: NgZone,
+    private aiService: AiService,
+    private authService: AuthService
   ) {}
 
   ngOnInit() {
@@ -361,6 +368,37 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
     const updated = [...this.days];
     [updated[dayIndex], updated[dayIndex + 1]] = [updated[dayIndex + 1], updated[dayIndex]];
     this.days = updated;
+    this.cdr.markForCheck();
+  }
+
+  openImportModal() {
+    this.importModalOpen = true;
+    this.cdr.markForCheck();
+  }
+
+  closeImportModal() {
+    this.importModalOpen = false;
+    this.cdr.markForCheck();
+  }
+
+  applyImportedRoutine(result: ImportRoutineResult) {
+    const gen = result.generatedProgram;
+    const gs = gen.generator_settings as Record<string, any> | undefined;
+
+    this.form.patchValue({
+      title: gen.title || this.form.value.title || '',
+      description: gen.description || this.form.value.description || '',
+      difficulty: gs?.['difficulty'] || this.form.value.difficulty || 'intermediate',
+      goal_category: gs?.['goal_category'] ? [gs['goal_category']] : (this.form.value.goal_category || ['hypertrophy']),
+      session_time_minutes: gs?.['session_time_minutes'] || 60,
+      default_rest_seconds: gs?.['default_rest_seconds'] || 90,
+    });
+
+    this.days = gen.days.map((day) => this.buildDayFromGenerated(day));
+    if (this.days.length === 0) {
+      this.addDay('Day 1');
+    }
+    this.importModalOpen = false;
     this.cdr.markForCheck();
   }
 
@@ -659,6 +697,90 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
   canSave(): boolean {
     const title = this.form.controls.title.value;
     return this.form.valid && !!title && title.trim().length > 0 && this.days.length > 0;
+  }
+
+  async polishWithAi() {
+    if (!this.authService.user) {
+      await this.toastService.info('Please sign in to polish your routine with AI.');
+      return;
+    }
+
+    if (this.totalExercises === 0) {
+      await this.toastService.info('Please add at least one exercise before requesting AI Polish.');
+      return;
+    }
+
+    this.aiPolishing = true;
+    this.cdr.markForCheck();
+
+    try {
+      // Collect unique equipment across all picked exercises
+      const equipmentSet = new Set<string>();
+      for (const d of this.days) {
+        for (const e of d.exercises) {
+          const eqList = e.equipments || [];
+          if (Array.isArray(eqList)) {
+            eqList.forEach((eq: string) => equipmentSet.add(eq));
+          } else if (typeof eqList === 'string') {
+            equipmentSet.add(eqList);
+          }
+        }
+      }
+
+      const formVal = this.form.value;
+      const payload = {
+        days: this.days.map((d) => ({
+          name: d.day_name,
+          exercises: d.exercises.map((e) => ({
+            name: e.name,
+            sets: d.sets[e.id] || 3,
+            targetMuscles: e.target_muscles || [],
+          })),
+        })),
+        equipment: Array.from(equipmentSet),
+        sessionTimeMinutes: typeof formVal.session_time_minutes === 'number' ? formVal.session_time_minutes : 60,
+        defaultRestSeconds: formVal.default_rest_seconds || 90,
+        focusMuscles: formVal.focus_muscles || [],
+        exerciseType: formVal.exercise_type || 'all',
+        pushPullBalance: formVal.push_pull_balance || 'balanced',
+        supersets: !!formVal.supersets_enabled,
+        rpeTargets: !!formVal.rpe_targets_enabled,
+        tempo: !!formVal.tempo_enabled,
+        splitType: `${this.days.length}-Day Custom Split`,
+      };
+
+      const result = await this.aiService.polishMetadata(payload);
+      if (result) {
+        // Map returned goal tags to valid internal goal keys
+        const validGoals: string[] = [];
+        for (const tag of result.goalTags || []) {
+          const lower = tag.toLowerCase().replace(/\s+/g, '-');
+          const matched = this.goals.find((g) => g === lower || g.includes(lower) || lower.includes(g));
+          if (matched && !validGoals.includes(matched) && validGoals.length < 3) {
+            validGoals.push(matched);
+          }
+        }
+
+        const validDiff = (['beginner', 'intermediate', 'expert'] as const).includes(result.difficulty)
+          ? result.difficulty
+          : 'intermediate';
+
+        this.form.patchValue({
+          title: result.title || this.form.controls.title.value,
+          description: result.description || this.form.controls.description.value,
+          difficulty: validDiff,
+          goal_category: validGoals.length > 0 ? validGoals : this.form.controls.goal_category.value,
+        });
+
+        await this.toastService.success('Program polished by AI Coach!');
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to polish program.';
+      await this.toastService.error(msg);
+    } finally {
+      this.aiPolishing = false;
+      this.cdr.markForCheck();
+    }
   }
 
   trackByDay(index: number, day: ManualDay): string {

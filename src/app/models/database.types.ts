@@ -40,6 +40,8 @@ export interface DbWorkoutProgram {
   generator_settings: GeneratorSettings | null;
   tags: string[];
   schedule_days: string[];
+  ai_critique?: any | null;
+  ai_summary?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -129,6 +131,9 @@ export interface DbProfile {
   bio: string | null;
   units: string | null;
   gender: string | null;
+  birth_date?: string | null;
+  height?: number | null;
+  weight?: number | null;
   equipment?: string[];
   created_at?: string;
   updated_at?: string;

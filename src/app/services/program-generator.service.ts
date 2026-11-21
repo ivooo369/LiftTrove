@@ -55,15 +55,10 @@ export class ProgramGeneratorService {
   ) {}
 
   async generate(settings: GeneratorSettings, userId: string): Promise<GeneratedProgram> {
-    console.log('[Generator] Starting generation with settings:', settings);
     const normalizedSettings = this.normalizeSettings(settings);
-    console.log('[Generator] Normalized settings:', normalizedSettings);
 
-    console.log('[Generator] Building exercise pool...');
     const pool = await this.exercisePoolService.buildPool(normalizedSettings, userId);
-    console.log('[Generator] Pool built, size:', pool.size);
 
-    console.log('[Generator] Fetching templates...');
     const variant = getSplitVariant(normalizedSettings.split_type, normalizedSettings.split_variant) ?? getPrimaryVariant(normalizedSettings.split_type);
     const templates = await this.dayTemplatesService.getTemplates(
       normalizedSettings.split_type,
@@ -72,16 +67,13 @@ export class ProgramGeneratorService {
       normalizedSettings.split_variant,
       normalizedSettings.volume_level ?? 'medium'
     );
-    console.log('[Generator] Templates fetched:', templates.length);
 
-    console.log('[Generator] Filling slots...');
     let days = await this.exerciseSelector.fillSlots(
       this.convertTemplatesToDays(templates),
       pool,
       normalizedSettings,
       0
     );
-    console.log('[Generator] Slots filled, days:', days.length);
 
     days = this.volumeBalancer.balanceVolume(days, normalizedSettings, pool, 0);
 
@@ -120,7 +112,6 @@ export class ProgramGeneratorService {
       program
     );
 
-    console.log('[Generator] Generation complete:', finalProgram);
     return finalProgram;
   }
 

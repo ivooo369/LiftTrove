@@ -32,7 +32,6 @@ export class DayTemplatesService {
     const config = getSplitConfig(split);
     const targetDays = variant?.daysPerWeek ?? config.primaryDays;
 
-    console.log('[DayTemplates] Fetching templates for:', { split, goal, difficulty, variant: variant?.key, targetDays, volumeLevel });
     const supabase = this.supabaseService.supabase;
 
     // Add timeout to prevent infinite loading
@@ -65,14 +64,46 @@ export class DayTemplatesService {
     const templates = (data as DayTemplate[]) ?? [];
 
     if (templates.length === 0) {
-      console.log('[DayTemplates] No templates found, using fallback');
       return this.getFallbackTemplates(split, goal, difficulty, targetDays, config.templatePattern, volumeLevel);
     }
 
     const sortedTemplates = this.sortTemplatesBySplit(split, templates);
-    console.log('[DayTemplates] Found templates:', sortedTemplates.length);
     const grouped = this.groupByDay(sortedTemplates);
+    this.normalizeTemplateSlots(grouped);
     return this.sliceDaysForVariant(grouped, targetDays, config.templatePattern);
+  }
+
+  private normalizeTemplateSlots(days: DayTemplateGroup[]): void {
+    // 1. Ensure core/abs is present in at least 1-2 workout days (e.g. lower body or leg days)
+    const hasCore = days.some((d) => d.slots.some((s) => s.category === 'core'));
+    if (!hasCore && days.length > 0) {
+      const legDays = days.filter((d) => {
+        const lower = d.day_name.toLowerCase();
+        return lower.includes('leg') || lower.includes('lower') || lower.includes('full body');
+      });
+      const attachDays = legDays.length > 0 ? legDays : [days[days.length - 1]];
+      for (const host of attachDays) {
+        if (!host.slots.some((s) => s.category === 'core')) {
+          host.slots.push({
+            category: 'core',
+            count: 1,
+            sets: 3,
+            reps: '10-15',
+            rest_seconds: 60,
+          });
+        }
+      }
+    }
+
+    // 2. Prevent triceps overload: cap push_triceps count to 1 per push day
+    // (compound chest + shoulder pressing already provides heavy secondary triceps stimulus)
+    for (const day of days) {
+      for (const slot of day.slots) {
+        if (slot.category === 'push_triceps' && slot.count > 1) {
+          slot.count = 1;
+        }
+      }
+    }
   }
 
   private sliceDaysForVariant(
@@ -219,22 +250,22 @@ export class DayTemplatesService {
   private getBaseTemplates(split: SplitType): { name: string; categories: MovementCategory[] }[] {
     const templates: Record<SplitType, { name: string; categories: MovementCategory[] }[]> = {
       ppl: [
-        { name: 'Push Day 1', categories: ['push_chest', 'push_chest', 'push_shoulder', 'push_triceps', 'push_triceps'] },
-        { name: 'Pull Day 1', categories: ['pull_back', 'pull_biceps'] },
-        { name: 'Legs Day 1', categories: ['legs_quad', 'legs_hamstring', 'legs_calves'] },
-        { name: 'Push Day 2', categories: ['push_chest', 'push_chest', 'push_shoulder', 'push_triceps', 'push_triceps'] },
-        { name: 'Pull Day 2', categories: ['pull_back', 'pull_biceps'] },
-        { name: 'Legs Day 2', categories: ['legs_quad', 'legs_hamstring', 'legs_calves'] },
+        { name: 'Push Day 1', categories: ['push_chest', 'push_chest', 'push_shoulder', 'push_triceps'] },
+        { name: 'Pull Day 1', categories: ['pull_back', 'pull_back', 'pull_biceps'] },
+        { name: 'Legs Day 1', categories: ['legs_quad', 'legs_hamstring', 'legs_glutes', 'legs_calves', 'core'] },
+        { name: 'Push Day 2', categories: ['push_chest', 'push_chest', 'push_shoulder', 'push_triceps'] },
+        { name: 'Pull Day 2', categories: ['pull_back', 'pull_back', 'pull_biceps'] },
+        { name: 'Legs Day 2', categories: ['legs_quad', 'legs_hamstring', 'legs_glutes', 'legs_calves', 'core'] },
       ],
       'upper-lower': [
         { name: 'Upper Body A', categories: ['push_chest', 'push_shoulder', 'pull_back', 'pull_biceps', 'push_triceps'] },
-        { name: 'Lower Body A', categories: ['legs_quad', 'legs_hamstring', 'legs_glutes', 'legs_calves'] },
+        { name: 'Lower Body A', categories: ['legs_quad', 'legs_hamstring', 'legs_glutes', 'legs_calves', 'core'] },
         { name: 'Upper Body B', categories: ['push_chest', 'push_shoulder', 'pull_back', 'pull_biceps', 'push_triceps'] },
-        { name: 'Lower Body B', categories: ['legs_quad', 'legs_hamstring', 'legs_glutes', 'legs_calves'] },
+        { name: 'Lower Body B', categories: ['legs_quad', 'legs_hamstring', 'legs_glutes', 'legs_calves', 'core'] },
       ],
       'full-body': [
         { name: 'Full Body Day 1', categories: ['push_chest', 'pull_back', 'legs_quad', 'legs_hamstring', 'push_shoulder', 'pull_biceps'] },
-        { name: 'Full Body Day 2', categories: ['push_chest', 'pull_back', 'legs_quad', 'legs_glutes', 'push_triceps', 'legs_calves'] },
+        { name: 'Full Body Day 2', categories: ['push_chest', 'pull_back', 'legs_quad', 'legs_glutes', 'push_triceps', 'legs_calves', 'core'] },
         { name: 'Full Body Day 3', categories: ['push_shoulder', 'pull_back', 'legs_quad', 'legs_hamstring', 'push_chest', 'core'] },
         { name: 'Full Body Day 4', categories: ['push_chest', 'pull_back', 'legs_quad', 'legs_hamstring', 'push_shoulder', 'pull_biceps'] },
       ],
@@ -248,16 +279,16 @@ export class DayTemplatesService {
       ],
       phul: [
         { name: 'Upper Power', categories: ['push_chest', 'pull_back', 'push_shoulder', 'push_triceps', 'pull_biceps'] },
-        { name: 'Lower Power', categories: ['legs_quad', 'legs_hamstring', 'legs_glutes'] },
+        { name: 'Lower Power', categories: ['legs_quad', 'legs_hamstring', 'legs_glutes', 'core'] },
         { name: 'Upper Hypertrophy', categories: ['push_chest', 'pull_back', 'push_shoulder', 'push_triceps', 'pull_biceps'] },
-        { name: 'Lower Hypertrophy', categories: ['legs_quad', 'legs_hamstring', 'legs_glutes', 'legs_calves'] },
+        { name: 'Lower Hypertrophy', categories: ['legs_quad', 'legs_hamstring', 'legs_glutes', 'legs_calves', 'core'] },
       ],
       bro: [
         { name: 'Chest Day', categories: ['push_chest', 'push_triceps'] },
         { name: 'Back Day', categories: ['pull_back', 'pull_back', 'pull_biceps'] },
         { name: 'Shoulder Day', categories: ['push_shoulder', 'push_triceps'] },
-        { name: 'Leg Day', categories: ['legs_quad', 'legs_quad', 'legs_hamstring', 'legs_glutes', 'legs_calves'] },
-        { name: 'Arm Day', categories: ['push_triceps', 'pull_biceps'] },
+        { name: 'Leg Day', categories: ['legs_quad', 'legs_quad', 'legs_hamstring', 'legs_glutes', 'legs_calves', 'core'] },
+        { name: 'Arm Day', categories: ['push_triceps', 'pull_biceps', 'core'] },
       ],
     };
 

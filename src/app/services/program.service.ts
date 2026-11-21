@@ -416,6 +416,95 @@ export class ProgramService {
     return prog;
   }
 
+  async saveGeneratedProgram(
+    generated: {
+      title: string;
+      description?: string | null;
+      days: Array<{
+        day_name: string;
+        exercises: Array<{
+          exercise: { id: string };
+          sets: number;
+          reps: string;
+          rest_seconds: number;
+          notes?: string | null;
+        }>;
+      }>;
+      generator_settings?: GeneratorSettings | null;
+    },
+    isPublic = true
+  ): Promise<DbWorkoutProgram> {
+    const user = this.authService.user;
+    if (!user) {
+      throw new Error('You must be signed in to save a program.');
+    }
+
+    const gs = generated.generator_settings as any;
+    const programData: NewProgramData = {
+      title: generated.title || 'Custom Routine',
+      description: generated.description || null,
+      cover_color: '#6c5ce7',
+      difficulty: gs?.difficulty || 'intermediate',
+      goal_category: gs?.goal_category || ['hypertrophy'],
+      is_public: isPublic,
+      generator_settings: generated.generator_settings,
+      days: generated.days.map((d) => ({ day_name: d.day_name })),
+    };
+
+    const program = await this.createProgram(programData);
+
+    const supabase = this.supabaseService.supabase;
+    const { data: existingDays } = await supabase
+      .from('workout_days')
+      .select('id, day_name')
+      .eq('program_id', program.id)
+      .order('day_order', { ascending: true });
+
+    if (!existingDays || existingDays.length === 0) {
+      return program;
+    }
+
+    const dayMap = new Map(existingDays.map((d) => [d.day_name, d.id]));
+    const allExercises: {
+      day_id: string;
+      exercise_id: string;
+      sets: number;
+      reps: string;
+      rest_seconds: number;
+      notes: string | null;
+      sort_order: number;
+    }[] = [];
+
+    for (const genDay of generated.days) {
+      const dayId = dayMap.get(genDay.day_name);
+      if (!dayId) continue;
+
+      for (let j = 0; j < genDay.exercises.length; j++) {
+        const genEx = genDay.exercises[j];
+        allExercises.push({
+          day_id: dayId,
+          exercise_id: genEx.exercise.id,
+          sets: Math.max(1, Math.round(genEx.sets)),
+          reps: genEx.reps || '8-12',
+          rest_seconds: Math.max(15, Math.round(genEx.rest_seconds || 90)),
+          notes: genEx.notes ?? null,
+          sort_order: j,
+        });
+      }
+    }
+
+    const BATCH_SIZE = 50;
+    for (let i = 0; i < allExercises.length; i += BATCH_SIZE) {
+      const batch = allExercises.slice(i, i + BATCH_SIZE);
+      const { error } = await supabase.from('workout_exercises').insert(batch);
+      if (error) {
+        throw new Error(`Failed to insert exercises: ${error.message}`);
+      }
+    }
+
+    return program;
+  }
+
   async updateProgram(id: string, data: Partial<NewProgramData>): Promise<DbWorkoutProgram> {
     const supabase = this.supabaseService.supabase;
 

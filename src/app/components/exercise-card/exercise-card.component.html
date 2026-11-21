@@ -1,4 +1,4 @@
-<div class="exercise-card" [appHoverAnim]="hoverSwap ? exercise.images : []" (click)="open()">
+<div class="exercise-card" [class.square-bottom]="squareBottom" [appHoverAnim]="hoverSwap ? exercise.images : []" (click)="open()">
   <div class="exercise-media" [class.loaded]="loaded()">
     @if (exercise.level) {
       <span class="level-badge level-{{ exercise.level }}">{{ exercise.level }}</span>

@@ -13,9 +13,8 @@ export class PhasePlannerService {
         if (weekIndex < 11) return 'peak';
         return 'deload';
       case 'strength-power':
-        if (weekIndex < 4) return 'build';
-        if (weekIndex < 8) return 'peak';
-        if (weekIndex < 11) return 'build';
+        if (weekIndex < 5) return 'build';
+        if (weekIndex < 11) return 'peak';
         return 'deload';
       case 'custom-12':
         if (weekIndex < 3) return 'prep';

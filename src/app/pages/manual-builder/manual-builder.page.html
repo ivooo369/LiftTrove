@@ -27,6 +27,10 @@
               <span>Manual Architect</span>
             </div>
             <div class="hero-nav-actions">
+              <button type="button" class="hero-switch-btn import-btn" (click)="openImportModal()">
+                <ion-icon name="cloud-upload-outline"></ion-icon>
+                <span>Import Routine</span>
+              </button>
               <button type="button" class="hero-switch-btn" routerLink="/programs/generate">
                 <ion-icon name="sparkles-outline"></ion-icon>
                 <span>Auto Generator</span>
@@ -66,6 +70,16 @@
                   <h3>Program Basics</h3>
                   <p>Define program identity, target goals, and community discovery settings.</p>
                 </div>
+                <button type="button" class="ai-polish-btn" (click)="polishWithAi()" [disabled]="aiPolishing || saving"
+                  title="Generate title, description, and target goals using AI">
+                  @if (aiPolishing) {
+                  <ion-spinner name="crescent"></ion-spinner>
+                  <span>Polishing...</span>
+                  } @else {
+                  <ion-icon name="sparkles"></ion-icon>
+                  <span>AI Polish</span>
+                  }
+                </button>
               </header>
 
               <div class="field">
@@ -598,6 +612,14 @@
       </div>
       }
     </div>
+
+    <!-- Smart Routine Importer Modal -->
+    <app-routine-import-modal
+      [isOpen]="importModalOpen"
+      (onDismiss)="closeImportModal()"
+      (onImportComplete)="applyImportedRoutine($event)"
+      (onOpenManualBuilder)="applyImportedRoutine($event)"
+    ></app-routine-import-modal>
 
     <app-footer></app-footer>
   </div>

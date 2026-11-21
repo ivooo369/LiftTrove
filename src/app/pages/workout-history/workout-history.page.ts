@@ -4,7 +4,7 @@ import { AlertController } from '@ionic/angular';
 import { WorkoutHistoryService } from '../../services/workout-history.service';
 import { AuthService } from '../../services/auth.service';
 import { ToastService } from '../../services/toast.service';
-import { DbWorkoutLog, DbExerciseProgressionPoint } from '../../models/database.types';
+import { DbWorkoutLog, DbExerciseProgressionPoint, DbUserExercisePr } from '../../models/database.types';
 
 export interface SvgChartPoint {
   x: number;
@@ -147,6 +147,56 @@ export class WorkoutHistoryPage implements OnInit {
 
   setTab(tab: 'analytics' | 'history' | 'prs' | 'backup'): void {
     this.activeTab.set(tab);
+  }
+
+  get athleteBodyweight(): number | null {
+    const meta = this.authService.user?.user_metadata;
+    const w = meta?.['weight'] ? Number(meta['weight']) : null;
+    return w && w > 0 && !isNaN(w) ? w : null;
+  }
+
+  get athleteUnits(): string {
+    return this.authService.user?.user_metadata?.['units'] === 'lbs' ? 'lbs' : 'kg';
+  }
+
+  /**
+   * Calculate Relative Strength Ratio (Estimated 1RM / Bodyweight).
+   * Follows peer-reviewed strength standard thresholds (Kilgore, Rippetoe & Pendlay).
+   */
+  getRelativeStrength(pr: DbUserExercisePr): { ratio: number; label: string; classTag: string } | null {
+    const bw = this.athleteBodyweight;
+    if (!bw || !pr.best_e1rm || pr.best_e1rm <= 0) return null;
+
+    let liftWeight = Number(pr.best_e1rm);
+    const userUnit = this.athleteUnits;
+    if (pr.unit !== userUnit) {
+      if (pr.unit === 'lbs' && userUnit === 'kg') {
+        liftWeight = liftWeight * 0.45359237;
+      } else if (pr.unit === 'kg' && userUnit === 'lbs') {
+        liftWeight = liftWeight * 2.20462;
+      }
+    }
+
+    const ratio = Math.round((liftWeight / bw) * 100) / 100;
+    if (ratio <= 0 || isNaN(ratio)) return null;
+
+    let label = 'Novice';
+    let classTag = 'tier-novice';
+    if (ratio >= 2.5) {
+      label = 'Elite';
+      classTag = 'tier-elite';
+    } else if (ratio >= 2.0) {
+      label = 'Advanced';
+      classTag = 'tier-advanced';
+    } else if (ratio >= 1.5) {
+      label = 'Proficient';
+      classTag = 'tier-proficient';
+    } else if (ratio >= 1.0) {
+      label = 'Intermediate';
+      classTag = 'tier-intermediate';
+    }
+
+    return { ratio, label, classTag };
   }
 
   onExerciseChange(event: Event): void {

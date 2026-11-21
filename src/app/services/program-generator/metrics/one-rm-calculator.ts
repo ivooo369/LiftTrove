@@ -48,49 +48,61 @@ export class OneRMCalculator {
   }
 
   private find1RMForExercise(exercise: any, oneRMMap: Record<string, number>): number | null {
-    const name = exercise.name.toLowerCase();
+    // Only apply 1RM load percentages to compound multi-joint movements
+    if (exercise.mechanic === 'isolation') {
+      return null;
+    }
+
+    const name = (exercise.name || '').toLowerCase();
 
     // Check direct key match first (e.g., "bench press" matches "bench_press")
     for (const [key, value] of Object.entries(oneRMMap)) {
       const keyName = key.replace(/_/g, ' ');
-      if (name.includes(keyName)) {
+      if (name === keyName || name.startsWith(keyName + ' ') || name.endsWith(' ' + keyName)) {
         return value;
       }
     }
 
-    // Check common exercise name patterns
-    const patterns: Record<string, string[]> = {
-      bench_press: ['bench press', 'bench'],
-      squat: ['squat'],
-      deadlift: ['deadlift', 'dead lift', 'romanian deadlift', 'rdl'],
-      overhead_press: ['overhead press', 'military press', 'shoulder press', 'ohp'],
-      barbell_row: ['barbell row', 'bent over row', 'row', 'pendlay row'],
-      pull_up: ['pull up', 'chin up', 'pull-up', 'chin-up'],
-    };
-
-    for (const [key, aliases] of Object.entries(patterns)) {
-      if (oneRMMap[key] && aliases.some((alias) => name.includes(alias))) {
-        return oneRMMap[key];
+    // Specific compound barbell / dumbbell variations
+    if (oneRMMap['bench_press']) {
+      if (name.includes('barbell bench press') || name === 'bench press' || name.includes('flat bench press')) {
+        return oneRMMap['bench_press'];
+      }
+      if (name.includes('incline bench press') || name.includes('close-grip bench press')) {
+        return Math.round(oneRMMap['bench_press'] * 0.85);
       }
     }
 
-    // Fallback to muscle-based estimation (90% of main lift 1RM)
-    if (exercise.target_muscles && Array.isArray(exercise.target_muscles)) {
-      const lowerMuscles = exercise.target_muscles.map((m: string) => m.toLowerCase());
-      if (lowerMuscles.includes('chest') && oneRMMap['bench_press']) {
-        return oneRMMap['bench_press'] * 0.9;
+    if (oneRMMap['squat']) {
+      if (name.includes('back squat') || name.includes('barbell squat') || name === 'squat') {
+        return oneRMMap['squat'];
       }
-      if (lowerMuscles.includes('shoulders') && oneRMMap['overhead_press']) {
-        return oneRMMap['overhead_press'] * 0.9;
+      if (name.includes('front squat')) {
+        return Math.round(oneRMMap['squat'] * 0.80);
       }
-      if (lowerMuscles.includes('back') && oneRMMap['barbell_row']) {
-        return oneRMMap['barbell_row'] * 0.9;
+    }
+
+    if (oneRMMap['deadlift']) {
+      if (name.includes('barbell deadlift') || name === 'deadlift' || name.includes('sumo deadlift')) {
+        return oneRMMap['deadlift'];
       }
-      if ((lowerMuscles.includes('quads') || lowerMuscles.includes('quadriceps') || lowerMuscles.includes('legs')) && oneRMMap['squat']) {
-        return oneRMMap['squat'] * 0.9;
+      if (name.includes('romanian deadlift') || name.includes('rdl')) {
+        return Math.round(oneRMMap['deadlift'] * 0.70);
       }
-      if (lowerMuscles.includes('hamstrings') && oneRMMap['deadlift']) {
-        return oneRMMap['deadlift'] * 0.9;
+    }
+
+    if (oneRMMap['overhead_press']) {
+      if (name.includes('overhead press') || name.includes('military press') || name.includes('standing barbell press')) {
+        return oneRMMap['overhead_press'];
+      }
+      if (name.includes('seated dumbbell press') || name.includes('dumbbell shoulder press')) {
+        return Math.round(oneRMMap['overhead_press'] * 0.80);
+      }
+    }
+
+    if (oneRMMap['barbell_row']) {
+      if (name.includes('barbell row') || name.includes('bent over row') || name.includes('bent-over row') || name.includes('pendlay row')) {
+        return oneRMMap['barbell_row'];
       }
     }
 

@@ -1,6 +1,7 @@
 import { Injectable, signal, computed } from '@angular/core';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import { DbExercise, DbDayWithExercises, DbWorkoutProgram } from '../models/database.types';
+import { AuthService } from './auth.service';
 
 export interface ActiveWorkoutSet {
   setNumber: number;
@@ -74,13 +75,50 @@ export class WorkoutSessionService {
     return this.exercises().reduce((sum, ex) => sum + ex.sets.length, 0);
   });
 
+  /**
+   * Biomechanically accurate effective weight for volume/tonnage calculations.
+   * If exercise is bodyweight, uses peer-reviewed kinesiology percentage of body mass (Suprak et al., Ebben et al.)
+   * - Pull-up / Chin-up: 95% BW + added weight
+   * - Dip: 90% BW + added weight
+   * - Push-up: 64% BW + added weight
+   * - Other bodyweight: 80% BW + added weight
+   */
+  getEffectiveWeight(ex: ActiveWorkoutExercise, enteredWeight: number): number {
+    const rawWeight = Number(enteredWeight) || 0;
+    const isBodyweight =
+      ex.exercise?.equipments?.includes('bodyweight') ||
+      ex.exercise?.category === 'calisthenics' ||
+      /pull-?up|chin-?up|dip|push-?up/i.test(ex.exercise?.name || '');
+
+    if (!isBodyweight) {
+      return rawWeight;
+    }
+
+    const bw = Number(this.authService.user?.user_metadata?.['weight']) || 0;
+    if (bw <= 0) {
+      return rawWeight;
+    }
+
+    const name = (ex.exercise?.name || '').toLowerCase();
+    let bwFactor = 0.80;
+    if (name.includes('pull-up') || name.includes('chin-up') || name.includes('pullup') || name.includes('chinup')) {
+      bwFactor = 0.95;
+    } else if (name.includes('dip')) {
+      bwFactor = 0.90;
+    } else if (name.includes('push-up') || name.includes('pushup')) {
+      bwFactor = 0.64;
+    }
+
+    return Math.round((bw * bwFactor + rawWeight) * 10) / 10;
+  }
+
   readonly totalVolume = computed(() => {
     return this.exercises().reduce((sum, ex) => {
       return (
         sum +
         ex.sets
           .filter((s) => s.isCompleted)
-          .reduce((sub, s) => sub + (Number(s.weight) || 0) * (Number(s.reps) || 0), 0)
+          .reduce((sub, s) => sub + this.getEffectiveWeight(ex, s.weight) * (Number(s.reps) || 0), 0)
       );
     }, 0);
   });
@@ -96,7 +134,7 @@ export class WorkoutSessionService {
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   });
 
-  constructor() {
+  constructor(private authService: AuthService) {
     this.restoreSession();
   }
 

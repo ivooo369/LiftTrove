@@ -22,38 +22,71 @@
         </div>
       </header>
 
-      <!-- Builder method selection cards -->
-      <div class="choice-grid">
-
-        <div class="choice-card auto-card">
-          <div class="card-badge gold">
-            <ion-icon name="sparkles-sharp"></ion-icon>
-            <span>AI Powered</span>
+      <!-- Instant AI Prompt Bar -->
+      <section class="choice-ai-prompt-bar">
+        <div class="ai-bar-header">
+          <div class="ai-bar-icon">
+            <ion-icon name="sparkles"></ion-icon>
           </div>
-
-          <div class="choice-media gold-glow">
-            <ion-icon name="flash-sharp" aria-hidden="true"></ion-icon>
-          </div>
-
-          <div class="choice-body">
-            <h2>Auto Generator</h2>
-            <p>
-              Answer 4 quick steps about your goals, equipment, level, and schedule. Our smart engine generates your periodized workout routine automatically.
-            </p>
-
-            <div class="feature-tags">
-              <span class="ft-tag"><ion-icon name="checkmark-sharp"></ion-icon> Smart Fallback Chains</span>
-              <span class="ft-tag"><ion-icon name="checkmark-sharp"></ion-icon> Muscle Volume Balancer</span>
-              <span class="ft-tag"><ion-icon name="checkmark-sharp"></ion-icon> Multi-Phase Cycles</span>
+          <div class="ai-bar-title-wrap">
+            <div class="ai-bar-heading">
+              <span class="ai-bar-title">Prompt-to-Program</span>
+              <span class="ai-bar-badge">AI Assistant</span>
             </div>
-
-            <button type="button" class="cta-button gold-btn" (click)="goToGenerator($event)">
-              <span>Launch Auto Generator</span>
-              <ion-icon name="arrow-forward-outline" aria-hidden="true"></ion-icon>
-            </button>
+            <p class="ai-bar-sub">Type what you want in plain English and let AI configure & build your routine instantly.</p>
           </div>
         </div>
 
+        <form class="ai-bar-form" (submit)="submitAiPrompt($event)">
+          <div class="ai-bar-input-row">
+            <input
+              type="text"
+              class="ai-bar-input"
+              [(ngModel)]="aiPrompt"
+              name="aiPrompt"
+              placeholder="e.g. 4-day dumbbell-only upper/lower split focusing on shoulders, 45 min"
+            />
+            <button
+              type="submit"
+              class="ai-bar-submit-btn"
+              [disabled]="!aiPrompt.trim()"
+            >
+              <ion-icon name="sparkles-sharp"></ion-icon>
+              <span>Build with AI</span>
+            </button>
+          </div>
+
+          <div class="ai-bar-chips">
+            <span class="ai-bar-chips-label">Quick ideas:</span>
+            <button
+              type="button"
+              class="ai-bar-chip"
+              (click)="setAiSuggestion('4-day upper/lower focusing on chest and arms, 50 mins, dumbbell & barbell')"
+            >
+              4-day Upper/Lower
+            </button>
+            <button
+              type="button"
+              class="ai-bar-chip"
+              (click)="setAiSuggestion('3-day full body for strength & hypertrophy, barbell only')"
+            >
+              3-day Full Body
+            </button>
+            <button
+              type="button"
+              class="ai-bar-chip"
+              (click)="setAiSuggestion('6-day PPL high volume bodybuilding routine')"
+            >
+              6-day PPL
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Builder method selection cards -->
+      <div class="choice-grid">
+
+        <!-- 1. Manual Builder -->
         <div class="choice-card manual-card">
           <div class="card-badge purple">
             <ion-icon name="construct-sharp"></ion-icon>
@@ -83,9 +116,90 @@
           </div>
         </div>
 
+        <!-- 2. Auto Generator -->
+        <div class="choice-card auto-card">
+          <div class="card-badge gold">
+            <ion-icon name="sparkles-sharp"></ion-icon>
+            <span>AI Powered</span>
+          </div>
+
+          <div class="choice-media gold-glow">
+            <ion-icon name="flash-sharp" aria-hidden="true"></ion-icon>
+          </div>
+
+          <div class="choice-body">
+            <h2>Auto Generator</h2>
+            <p>
+              Answer 4 quick steps about your goals, equipment, level, and schedule. Our smart engine generates your periodized workout routine automatically.
+            </p>
+
+            <div class="feature-tags">
+              <span class="ft-tag"><ion-icon name="checkmark-sharp"></ion-icon> Smart Fallback Chains</span>
+              <span class="ft-tag"><ion-icon name="checkmark-sharp"></ion-icon> Muscle Volume Balancer</span>
+              <span class="ft-tag"><ion-icon name="checkmark-sharp"></ion-icon> Multi-Phase Cycles</span>
+            </div>
+
+            <button type="button" class="cta-button gold-btn" (click)="goToGenerator($event)">
+              <span>Launch Auto Generator</span>
+              <ion-icon name="arrow-forward-outline" aria-hidden="true"></ion-icon>
+            </button>
+          </div>
+        </div>
+
+        <!-- 3. Smart Notes / Screenshot Importer -->
+        <div class="choice-card import-card">
+          <div class="card-badge emerald">
+            <ion-icon name="sparkles-sharp"></ion-icon>
+            <span>AI Smart Importer</span>
+          </div>
+
+          <div class="choice-media emerald-glow">
+            <ion-icon name="document-text-sharp" aria-hidden="true"></ion-icon>
+          </div>
+
+          <div class="choice-body">
+            <h2>Import Routine</h2>
+            <p>
+              Paste unstructured routine notes from Reddit, notes apps, or upload a workout screenshot. AI extracts and matches exercises directly.
+            </p>
+
+            <div class="feature-tags">
+              <span class="ft-tag"><ion-icon name="checkmark-sharp"></ion-icon> Reddit & Notes Text Parser</span>
+              <span class="ft-tag"><ion-icon name="checkmark-sharp"></ion-icon> Workout Screenshot Vision</span>
+              <span class="ft-tag"><ion-icon name="checkmark-sharp"></ion-icon> 870+ Exercise Database Matching</span>
+            </div>
+
+            <button type="button" class="cta-button emerald-btn" (click)="openImportModal($event)">
+              <span>Import Text or Image</span>
+              <ion-icon name="arrow-forward-outline" aria-hidden="true"></ion-icon>
+            </button>
+          </div>
+        </div>
+
       </div>
 
     </div>
+
+    <!-- Smart Routine Importer Modal -->
+    <app-routine-import-modal
+      [isOpen]="importModalOpen"
+      (onDismiss)="closeImportModal()"
+      (onImportComplete)="onImportCompleted($event)"
+      (onOpenManualBuilder)="openManualWithImport($event)"
+      (onPreviewProgram)="openPreviewWithImport($event)"
+    ></app-routine-import-modal>
+
+    <!-- Program Preview Modal (For direct 1-click preview and save of imported routine) -->
+    <app-program-preview-modal
+      *ngIf="previewProgram"
+      [program]="previewProgram"
+      [isOpen]="previewModalOpen"
+      [saving]="saving"
+      (onDismiss)="closePreview()"
+      (onConfirm)="saveImportedProgram()"
+      (programChange)="onProgramUpdated($event)"
+      (onEditInBuilder)="openManualWithImport({ rawProgram: null!, matchedDays: [], generatedProgram: previewProgram })"
+    ></app-program-preview-modal>
 
     <app-footer></app-footer>
   </div>

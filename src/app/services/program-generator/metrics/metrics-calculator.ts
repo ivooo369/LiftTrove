@@ -9,7 +9,7 @@ import {
   MUSCLE_GROUPS,
   LEVEL_VALUES,
   DIFFICULTY_CAPS,
-  computeVolumeTargets,
+  computeAdjustedVolumeTargets,
   getSplitVariant,
   getPrimaryVariant,
 } from '../models/generator.types';
@@ -52,7 +52,7 @@ export class MetricsCalculator {
     const primarySets: Record<string, number> = {};
     const secondarySets: Record<string, number> = {};
 
-    const targets = computeVolumeTargets(
+    const targets = computeAdjustedVolumeTargets(
       settings.goal_category[0] as GoalType ?? 'hypertrophy',
       settings.split_type,
       settings.volume_level ?? 'medium',
@@ -72,15 +72,24 @@ export class MetricsCalculator {
         const primary = ex.exercise.target_muscles ?? [];
         const secondary = ex.exercise.secondary_muscles ?? [];
 
-        // Primary muscles count as 1.0
+        // Deduplicate normalized primary muscles so synonyms don't double-count
+        const normalizedPrimary = new Set<string>();
         for (const rawMuscle of primary) {
-          const muscle = this.normalizeMuscleName(rawMuscle);
+          normalizedPrimary.add(this.normalizeMuscleName(rawMuscle));
+        }
+        for (const muscle of normalizedPrimary) {
           primarySets[muscle] = (primarySets[muscle] ?? 0) + ex.sets;
         }
 
-        // Secondary muscles count as 0.5 (fractional counting)
+        // Secondary muscles count as 0.5 (exclude any muscle already counted as primary for this exercise)
+        const normalizedSecondary = new Set<string>();
         for (const rawMuscle of secondary) {
-          const muscle = this.normalizeMuscleName(rawMuscle);
+          const m = this.normalizeMuscleName(rawMuscle);
+          if (!normalizedPrimary.has(m)) {
+            normalizedSecondary.add(m);
+          }
+        }
+        for (const muscle of normalizedSecondary) {
           secondarySets[muscle] = (secondarySets[muscle] ?? 0) + ex.sets * 0.5;
         }
       }

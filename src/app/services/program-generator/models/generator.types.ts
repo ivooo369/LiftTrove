@@ -282,9 +282,25 @@ export function computeVolumeTargets(
 
   // Apply focus muscles boost
   if (focusMuscles) {
-    for (const muscle of focusMuscles) {
-      if (baseTargets[muscle as MuscleGroup] !== undefined) {
-        baseTargets[muscle as MuscleGroup] = Math.round(baseTargets[muscle as MuscleGroup] * 1.25);
+    const normalizeFocus = (m: string): MuscleGroup | null => {
+      const lower = m.toLowerCase().trim();
+      const map: Record<string, MuscleGroup> = {
+        quadriceps: 'quads', quad: 'quads', legs: 'quads',
+        lats: 'back', latissimus: 'back', trapezius: 'back', traps: 'back', rhomboids: 'back',
+        gluteus: 'glutes', 'gluteus maximus': 'glutes', 'glute medius': 'glutes',
+        abdominals: 'abs', abdominal: 'abs', obliques: 'abs', 'rectus abdominis': 'abs', core: 'abs',
+        hamstring: 'hamstrings', hams: 'hamstrings',
+        bicep: 'biceps', tricep: 'triceps',
+        shoulder: 'shoulders', deltoid: 'shoulders', delts: 'shoulders',
+        calf: 'calves',
+      };
+      return map[lower] ?? (MUSCLE_GROUPS.includes(lower as MuscleGroup) ? (lower as MuscleGroup) : null);
+    };
+
+    for (const rawMuscle of focusMuscles) {
+      const group = normalizeFocus(rawMuscle);
+      if (group && baseTargets[group] !== undefined) {
+        baseTargets[group] = Math.round(baseTargets[group] * 1.25);
       }
     }
   }

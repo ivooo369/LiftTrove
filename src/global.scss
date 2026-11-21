@@ -104,14 +104,45 @@ ion-alert.alert-gold::part(message) {
   -webkit-user-select: text;
 }
 
-/* Remove default sharp borders from ion-button globally */
-ion-button,
-ion-button::part(native) {
+/* Remove default sharp borders and background corner clipping from ion-button globally */
+ion-button {
+  background: transparent !important;
   border: none;
   box-shadow: none;
   --border-width: 0;
   --border-color: transparent;
   --box-shadow: none;
+
+  &::part(native) {
+    border: none;
+    box-shadow: none;
+    --border-width: 0;
+    --border-color: transparent;
+    --box-shadow: none;
+  }
+}
+
+/* ==========================================================================
+   Hide number input spin buttons / arrows globally
+   Prevents arrows from appearing on hover/focus and colliding with placeholders
+   or trailing unit badges across the application.
+   ========================================================================== */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button,
+ion-input[type="number"] input::-webkit-outer-spin-button,
+ion-input[type="number"] input::-webkit-inner-spin-button,
+ion-input[type="number"]::part(native)::-webkit-outer-spin-button,
+ion-input[type="number"]::part(native)::-webkit-inner-spin-button {
+  -webkit-appearance: none !important;
+  margin: 0 !important;
+  display: none !important;
+}
+
+input[type="number"],
+ion-input[type="number"],
+ion-input[type="number"]::part(native) {
+  -moz-appearance: textfield !important;
+  appearance: textfield !important;
 }
 
 /* Multi-select popover: keep option text readable, only the checkmark changes */
@@ -487,6 +518,158 @@ ion-modal.go-to-page-modal {
   }
 }
 
+/* Birthday Calendar Modal */
+ion-modal.birthday-modal {
+  --width: 92%;
+  --max-width: 390px;
+  --height: auto;
+  --border-radius: 20px;
+  --box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(229, 177, 58, 0.25);
+  align-items: center;
+  justify-content: center;
+
+  &::part(content) {
+    border-radius: 20px;
+    overflow: hidden;
+    border: 1px solid rgba(229, 177, 58, 0.25);
+    background: #181926;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85);
+  }
+
+  &::part(backdrop) {
+    background: rgba(0, 0, 0, 0.72);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+}
+
+.calendar-modal-wrapper {
+  background: #181926;
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+
+  .cal-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    .cal-modal-title {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.9375rem;
+      font-weight: 700;
+      color: #ffffff;
+      letter-spacing: 0.02em;
+
+      .gold-icon {
+        color: #e5b13a;
+        font-size: 1.125rem;
+      }
+    }
+
+    .cal-close-btn {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 50%;
+      width: 2rem;
+      height: 2rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #8a8aa3;
+      cursor: pointer;
+      transition: all 0.15s ease;
+
+      &:hover {
+        background: rgba(255, 255, 255, 0.12);
+        color: #ffffff;
+      }
+    }
+  }
+
+  .cal-preview-strip {
+    background: rgba(229, 177, 58, 0.08);
+    border: 1px solid rgba(229, 177, 58, 0.2);
+    border-radius: 0.625rem;
+    padding: 0.5rem 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+
+    .preview-label {
+      font-size: 0.6875rem;
+      color: #e5b13a;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .preview-value {
+      font-size: 0.875rem;
+      color: #ffffff;
+      font-weight: 600;
+    }
+  }
+
+  ion-datetime.custom-gold-datetime {
+    --background: #141520;
+    --ion-color-primary: #e5b13a;
+    --ion-color-primary-tint: #f3c759;
+    --ion-color-primary-contrast: #12121c;
+    border-radius: 0.875rem;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    color: #ffffff;
+    width: 100%;
+    margin: 0 auto;
+  }
+
+  .cal-modal-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    margin-top: 0.25rem;
+
+    .cal-action-btn {
+      flex: 1;
+      height: 2.625rem;
+      border-radius: 0.625rem;
+      font-weight: 700;
+      font-size: 0.875rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.15s ease;
+
+      &.cal-clear-btn {
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        color: #a0a0b5;
+
+        &:hover {
+          background: rgba(255, 255, 255, 0.1);
+          color: #ffffff;
+        }
+      }
+
+      &.cal-confirm-btn {
+        background: linear-gradient(135deg, #e5b13a, #eab839);
+        border: none;
+        color: #12121c;
+        box-shadow: 0 0.25rem 0.875rem rgba(229, 177, 58, 0.3);
+
+        &:hover {
+          filter: brightness(1.08);
+          transform: translateY(-1px);
+        }
+      }
+    }
+  }
+}
+
 /* Exercise Swap & Picker Modal Sheets */
 ion-modal.exercise-swap-modal-sheet,
 ion-modal.exercise-picker-modal {
@@ -520,6 +703,45 @@ ion-modal.exercise-picker-modal {
   &::part(backdrop) {
     background: rgba(0, 0, 0, 0.7);
     backdrop-filter: blur(4px);
+  }
+}
+
+/* Routine Import Modal Sheet */
+ion-modal.routine-import-modal-sheet {
+  --width: 100%;
+  --max-width: 680px;
+  --height: auto;
+  --max-height: 90vh;
+  --border-radius: 20px 20px 0 0;
+  --box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.8), 0 0 32px rgba(229, 177, 58, 0.08);
+  align-items: flex-end;
+  justify-content: center;
+
+  @media (min-width: 768px) {
+    align-items: center;
+    justify-content: center;
+    --border-radius: 20px;
+    --height: auto;
+    --max-height: 85vh;
+  }
+
+  &::part(content) {
+    border-radius: 20px 20px 0 0;
+    overflow: hidden;
+    background: linear-gradient(180deg, #181d26 0%, #11141b 100%);
+    border-top: 1px solid rgba(229, 177, 58, 0.25);
+    display: flex;
+    flex-direction: column;
+
+    @media (min-width: 768px) {
+      border-radius: 20px;
+      border: 1px solid rgba(229, 177, 58, 0.25);
+    }
+  }
+
+  &::part(backdrop) {
+    background: rgba(5, 7, 10, 0.82);
+    backdrop-filter: blur(10px);
   }
 }
 

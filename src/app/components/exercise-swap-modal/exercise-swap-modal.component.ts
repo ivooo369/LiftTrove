@@ -19,6 +19,9 @@ import { Subject, Subscription } from 'rxjs';
 import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
 import { DbExercise } from '../../models/database.types';
 import { ExerciseService, ExerciseQuery } from '../../services/exercise.service';
+import { AiService, AiExerciseSwapRecommendation } from '../../services/ai.service';
+import { AuthService } from '../../services/auth.service';
+import { ToastService } from '../../services/toast.service';
 import {
   InjuryArea,
   InjuryRiskLevel,
@@ -55,6 +58,8 @@ export class ExerciseSwapModalComponent implements OnInit, AfterViewInit, OnDest
   readonly selectedEquipment = signal<string>('all');
   readonly searchQuery = signal<string>('');
   readonly selectedExercise = signal<DbExercise | null>(null);
+  readonly aiRecommending = signal<boolean>(false);
+  readonly aiRecommendation = signal<AiExerciseSwapRecommendation | null>(null);
 
   readonly activeInjuryLabel = computed(() => formatInjuryListLabel(this.activeInjuries()));
   readonly excludedCount = computed(() =>
@@ -188,7 +193,10 @@ export class ExerciseSwapModalComponent implements OnInit, AfterViewInit, OnDest
   constructor(
     private exerciseService: ExerciseService,
     private modalCtrl: ModalController,
-    private cdr: ChangeDetectorRef
+    private cdr: ChangeDetectorRef,
+    private aiService: AiService,
+    private authService: AuthService,
+    private toastService: ToastService
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -616,6 +624,67 @@ export class ExerciseSwapModalComponent implements OnInit, AfterViewInit, OnDest
   setEquipmentFilter(filter: string): void {
     this.selectedEquipment.set(filter);
     setTimeout(() => this.updateScrollState(), 50);
+  }
+
+  async askAiRecommendation(): Promise<void> {
+    if (!this.authService.user) {
+      await this.toastService.info('Please sign in to ask AI Coach for a recommendation.');
+      return;
+    }
+
+    const availableCandidates = this.visibleSubstitutes()
+      .filter((item) => item.exercise.id !== this.currentExercise.id && item.injuryRisk !== 'excluded')
+      .slice(0, 15);
+
+    if (availableCandidates.length === 0) {
+      await this.toastService.info('No eligible candidate exercises found to recommend.');
+      return;
+    }
+
+    this.aiRecommending.set(true);
+    this.cdr.markForCheck();
+
+    try {
+      const payload = {
+        currentExercise: {
+          name: this.currentExercise.name,
+          target_muscles: this.currentExercise.target_muscles || [],
+          equipments: this.currentExercise.equipments || [],
+          mechanic: this.currentExercise.mechanic,
+        },
+        candidateExercises: availableCandidates.map((item) => ({
+          id: item.exercise.id,
+          name: item.exercise.name,
+          target_muscles: item.exercise.target_muscles || [],
+          equipments: item.exercise.equipments || [],
+          mechanic: item.exercise.mechanic,
+        })),
+        injuryAreas: this.activeInjuries(),
+        equipmentFilter: this.selectedEquipment(),
+      };
+
+      const result = await this.aiService.recommendExerciseSwap(payload);
+      if (result) {
+        this.aiRecommendation.set(result);
+
+        // Find the recommended exercise in our candidates and select it automatically
+        const matched = availableCandidates.find(
+          (item) => item.exercise.id === result.recommendedExerciseId
+        );
+        if (matched) {
+          this.selectExercise(matched.exercise);
+          // Highlight with AI Badge
+          matched.matchReason = result.matchReason || 'AI Coach Choice';
+        }
+        await this.toastService.success(`AI Coach recommends: ${result.recommendedExerciseName}`);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'AI Coach recommendation failed.';
+      await this.toastService.error(msg);
+    } finally {
+      this.aiRecommending.set(false);
+      this.cdr.markForCheck();
+    }
   }
 
   selectExercise(exercise: DbExercise): void {

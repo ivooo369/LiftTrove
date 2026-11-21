@@ -49,6 +49,15 @@ export class ProfileService {
       bio: null,
       units: isOwner ? (this.authService.user?.user_metadata?.['units'] as string) || 'kg' : 'kg',
       gender: null,
+      birth_date: isOwner
+        ? (this.authService.user?.user_metadata?.['birth_date'] as string) || null
+        : null,
+      height: isOwner
+        ? (this.authService.user?.user_metadata?.['height'] as number) ?? null
+        : null,
+      weight: isOwner
+        ? (this.authService.user?.user_metadata?.['weight'] as number) ?? null
+        : null,
       equipment: ['bodyweight'],
     };
 
@@ -114,6 +123,9 @@ export class ProfileService {
     bio?: string;
     units?: string;
     gender?: string;
+    birth_date?: string | null;
+    height?: number | null;
+    weight?: number | null;
     equipment?: string[];
     avatar_url?: string | null;
   }): Promise<{ error: Error | null }> {
@@ -147,6 +159,9 @@ export class ProfileService {
       if (updates.bio !== undefined) profilePayload['bio'] = updates.bio.trim() || null;
       if (updates.units !== undefined) profilePayload['units'] = updates.units;
       if (updates.gender !== undefined) profilePayload['gender'] = updates.gender;
+      if (updates.birth_date !== undefined) profilePayload['birth_date'] = updates.birth_date || null;
+      if (updates.height !== undefined) profilePayload['height'] = updates.height;
+      if (updates.weight !== undefined) profilePayload['weight'] = updates.weight;
       if (updates.equipment !== undefined) profilePayload['equipment'] = updates.equipment;
       if (updates.avatar_url !== undefined) profilePayload['avatar_url'] = updates.avatar_url;
 
@@ -165,6 +180,9 @@ export class ProfileService {
       if (updates.bio !== undefined) metaPayload['bio'] = updates.bio.trim();
       if (updates.units !== undefined) metaPayload['units'] = updates.units;
       if (updates.gender !== undefined) metaPayload['gender'] = updates.gender;
+      if (updates.birth_date !== undefined) metaPayload['birth_date'] = updates.birth_date || null;
+      if (updates.height !== undefined) metaPayload['height'] = updates.height;
+      if (updates.weight !== undefined) metaPayload['weight'] = updates.weight;
       if (updates.equipment !== undefined) metaPayload['equipment'] = updates.equipment;
       if (updates.avatar_url !== undefined) metaPayload['avatar_url'] = updates.avatar_url;
 

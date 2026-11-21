@@ -27,7 +27,7 @@ export class ExerciseDetailPage implements OnInit {
     private navCtrl: NavController,
     private exerciseService: ExerciseService
   ) {
-    addIcons({ 'bench-outline': 'assets/icons/bench-outline.svg' });
+    addIcons({ 'bench-outline': 'assets/images/bench-outline.svg' });
   }
 
   ngOnInit() {

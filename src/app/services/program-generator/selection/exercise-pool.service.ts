@@ -58,6 +58,46 @@ export class ExercisePoolService {
     let filtered = (exercises as DbExercise[]) ?? [];
     filtered = filtered.filter((ex) => !hardExcluded.has(ex.id));
 
+    // Normalize equipment data anomalies where equipment-requiring exercises had empty arrays in the DB
+    filtered = filtered.map((ex) => {
+      let equipments = ex.equipments ? [...ex.equipments] : [];
+      let equipment_tags = ex.equipment_tags ? [...ex.equipment_tags] : [];
+      const lowerName = (ex.name || '').toLowerCase();
+
+      // Fix exercises with specialty/strongman gear that had empty equipment arrays in DB
+      const specialtyKeywords = [
+        'balance board',
+        'ab roller',
+        'car deadlift',
+        'circus bell',
+        'conan',
+        'keg load',
+        'log lift',
+        'atlas stone',
+        'tire flip',
+        'yoke walk',
+        'wrist roller',
+        'sledgehammer',
+        'prowler',
+        'rickshaw',
+      ];
+      if (specialtyKeywords.some((kw) => lowerName.includes(kw))) {
+        if (!equipments.includes('specialty')) equipments.push('specialty');
+        if (!equipment_tags.includes('specialty')) equipment_tags.push('specialty');
+      }
+
+      if (lowerName.includes('rope jumping') || lowerName.includes('jump rope')) {
+        if (!equipments.includes('rope')) equipments.push('rope');
+        if (!equipment_tags.includes('rope')) equipment_tags.push('rope');
+      }
+
+      return {
+        ...ex,
+        equipments,
+        equipment_tags,
+      };
+    });
+
     filtered = filtered.filter((ex) => {
       if (!settings.has_partner && ex.requires_partner) {
         return false;

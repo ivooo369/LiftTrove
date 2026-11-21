@@ -380,6 +380,19 @@
                   </div>
                 </div>
 
+                @if (getRelativeStrength(pr); as rel) {
+                  <div class="pr-relative-strip">
+                    <div class="rel-meta">
+                      <ion-icon name="speedometer-outline"></ion-icon>
+                      <span class="rel-title">RELATIVE STRENGTH</span>
+                    </div>
+                    <div class="rel-content">
+                      <span class="rel-multiplier"><strong>{{ rel.ratio }}x</strong> BW</span>
+                      <span class="rel-badge" [class]="rel.classTag">{{ rel.label }}</span>
+                    </div>
+                  </div>
+                }
+
                 <div class="pr-date">
                   <ion-icon name="calendar-outline"></ion-icon>
                   <span>Achieved {{ formatDate(pr.best_weight_date) }}</span>

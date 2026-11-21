@@ -23,6 +23,15 @@ import { HoverAnimDirective } from '../hover-anim/hover-anim.directive';
 import { addIcons } from 'ionicons';
 import { PdfExportService } from '../../services/pdf-export.service';
 import { ToastService } from '../../services/toast.service';
+import { AiService } from '../../services/ai.service';
+import { AuthService } from '../../services/auth.service';
+import {
+  buildWeeklySlots,
+  buildDetailedSchedule,
+  cleanDayName,
+  WeekDaySlot,
+  DetailedScheduleItem,
+} from '../../shared/schedule-planner.utils';
 
 const MUSCLE_META: Record<string, { label: string; icon: string; color: string }> = {
   chest: { label: 'Chest', icon: 'heart-outline', color: '#ff6b6b' },
@@ -67,6 +76,21 @@ const EQUIPMENT_COLORS: Record<string, string> = {
 
 const EQUIPMENT_COLOR_FALLBACKS = ['#74b9ff', '#fd79a8', '#55efc4', '#fdcb6e', '#a29bfe', '#00cec9', '#ff7675', '#81ecec'];
 
+export type VolumeStatusType = 'low' | 'approaching' | 'optimal' | 'high' | 'excessive';
+
+export interface VolumeStatusInfo {
+  status: VolumeStatusType;
+  text: string;
+  ratioText: string;
+  percentText: string;
+  breakdown: string;
+  label: string;
+  icon: string;
+  color: string;
+  gradient: string;
+  percentage: number;
+}
+
 @Component({
   selector: 'app-program-preview-modal',
   templateUrl: './program-preview-modal.component.html',
@@ -102,14 +126,100 @@ export class ProgramPreviewModalComponent implements OnInit, OnChanges {
     'quads', 'hamstrings', 'glutes', 'calves', 'abs'
   ];
 
+  aiPolishing = false;
+
   constructor(
     private pdfExportService: PdfExportService,
     private toastService: ToastService,
     private modalCtrl: ModalController,
     private cdr: ChangeDetectorRef,
     private ngZone: NgZone,
+    private aiService: AiService,
+    private authService: AuthService
   ) {
-    addIcons({ 'bench-outline': 'assets/icons/bench-outline.svg' });
+    addIcons({ 'bench-outline': 'assets/images/bench-outline.svg' });
+  }
+
+  async polishWithAi() {
+    if (!this.program) return;
+
+    if (!this.authService.user) {
+      await this.toastService.info('Please sign in to polish your routine with AI.');
+      return;
+    }
+
+    const totalExercises = (this.program.days || []).reduce((acc, d) => acc + (d.exercises || []).length, 0);
+    if (totalExercises === 0) {
+      await this.toastService.info('No exercises found in this generated program.');
+      return;
+    }
+
+    this.aiPolishing = true;
+    this.cdr.markForCheck();
+
+    try {
+      const gs = this.program.generator_settings as any;
+      const payload = {
+        days: this.program.days.map((d) => ({
+          name: d.day_name,
+          exercises: d.exercises.map((e) => ({
+            name: e.exercise.name,
+            sets: e.sets,
+            targetMuscles: e.exercise.target_muscles || [],
+          })),
+        })),
+        equipment: gs?.equipment || this.uniqueEquipment || [],
+        sessionTimeMinutes: gs?.session_time_minutes || 60,
+        focusMuscles: gs?.focus_muscles || this.primaryMuscles || [],
+        exerciseType: gs?.exercise_type || 'all',
+        pushPullBalance: gs?.push_pull_balance || 'balanced',
+        supersets: !!gs?.supersets,
+        rpeTargets: !!gs?.rpe_targets,
+        tempo: !!gs?.tempo,
+        splitType: gs?.split_type || `${this.program.days.length}-Day Split`,
+      };
+
+      const result = await this.aiService.polishMetadata(payload);
+      if (result) {
+        // Map returned goal tags to valid internal goal keys
+        const validGoals: string[] = [];
+        for (const tag of result.goalTags || []) {
+          const lower = tag.toLowerCase().replace(/\s+/g, '-');
+          if (!validGoals.includes(lower) && validGoals.length < 3) {
+            validGoals.push(lower);
+          }
+        }
+
+        const validDiff = (['beginner', 'intermediate', 'expert'] as const).includes(result.difficulty)
+          ? result.difficulty
+          : 'intermediate';
+
+        // Update generator_settings with polished difficulty and goals if present
+        const currentSettings = this.program.generator_settings || {};
+        const updatedSettings = {
+          ...currentSettings,
+          difficulty: validDiff,
+          goal_category: validGoals.length > 0 ? validGoals[0] : (currentSettings as any).goal_category,
+        };
+
+        const updatedProgram: GeneratedProgram = {
+          ...this.program,
+          title: result.title || this.program.title,
+          description: result.description || this.program.description,
+          generator_settings: updatedSettings as any,
+        };
+
+        this.program = updatedProgram;
+        this.programChange.emit(updatedProgram);
+        await this.toastService.success('Program polished by AI Coach!');
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to polish program.';
+      await this.toastService.error(msg);
+    } finally {
+      this.aiPolishing = false;
+      this.cdr.markForCheck();
+    }
   }
 
   async openExerciseSwap(event: Event, dayIndex: number, exIndex: number, currentEx: DbExercise) {
@@ -240,6 +350,41 @@ export class ProgramPreviewModalComponent implements OnInit, OnChanges {
     return day.exercises.reduce((sum, ex) => sum + ex.sets, 0);
   }
 
+  getWeekSlots(): WeekDaySlot<GeneratedProgramDay>[] {
+    if (!this.program?.days) return [];
+    const pref = this.program.generator_settings?.selected_days || (this.program as any).schedule_days;
+    return buildWeeklySlots(this.program.days, (d) => d.day_name, pref);
+  }
+
+  getDetailedSchedule(): DetailedScheduleItem<GeneratedProgramDay>[] {
+    if (!this.program?.days) return [];
+    const pref = this.program.generator_settings?.selected_days || (this.program as any).schedule_days;
+    return buildDetailedSchedule(this.program.days, (d) => d.day_name, pref);
+  }
+
+  getWeeklyWorkoutCount(): number {
+    return this.getWeekSlots().filter((s) => s.isWorkout).length;
+  }
+
+  cleanDayName(name: string): string {
+    return cleanDayName(name);
+  }
+
+  scrollToSlot(slot: WeekDaySlot<GeneratedProgramDay>): void {
+    if (!slot.isWorkout || slot.workoutDayIndex === undefined) return;
+    const el = document.getElementById(`preview-day-block-${slot.workoutDayIndex}`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
+  trackByScheduleItem(index: number, item: DetailedScheduleItem<GeneratedProgramDay>): string {
+    if (item.type === 'workout' && item.day) {
+      return `workout-${item.workoutDayIndex}-${item.day.day_name}`;
+    }
+    return `rest-${item.weekdayShort}`;
+  }
+
   private collectUniqueEquipment(): string[] {
     if (!this.program) return [];
     const equipment = new Set<string>();
@@ -290,22 +435,106 @@ export class ProgramPreviewModalComponent implements OnInit, OnChanges {
     };
   }
 
-  getMuscleStatus(muscle: string): { status: 'good' | 'low' | 'high'; text: string } {
+  getMuscleStatus(muscle: string): VolumeStatusInfo {
     const data = this.program?.metrics.sets_per_muscle[muscle];
-    if (!data) return { status: 'good', text: 'N/A' };
+    if (!data || data.target <= 0) {
+      return {
+        status: 'optimal',
+        text: 'N/A',
+        ratioText: 'N/A',
+        percentText: '0%',
+        breakdown: '',
+        label: 'Optimal',
+        icon: 'checkmark-circle',
+        color: '#2ed573',
+        gradient: 'linear-gradient(90deg, #00cec9, #2ed573)',
+        percentage: 0,
+      };
+    }
+
     const { target, actual, secondary_sets } = data;
     const total = actual + secondary_sets;
-    const breakdown = secondary_sets > 0 ? ` (${actual} primary + ${secondary_sets} secondary)` : '';
-    if (total >= target) return { status: 'good', text: `${total}/${target}${breakdown}` };
-    if (total >= target * 0.75) return { status: 'low', text: `${total}/${target}${breakdown}` };
-    return { status: 'high', text: `${total}/${target}${breakdown}` };
+    const ratio = total / target;
+    const percentage = Math.round(ratio * 100);
+    const breakdown = secondary_sets > 0
+      ? (actual > 0 ? `${actual} direct + ${secondary_sets} secondary` : `${secondary_sets} secondary`)
+      : '';
+
+    if (ratio < 0.70) {
+      return {
+        status: 'low',
+        text: `${total}/${target} (${percentage}%)`,
+        ratioText: `${total}/${target}`,
+        percentText: `${percentage}%`,
+        breakdown,
+        label: 'Maintenance',
+        icon: 'arrow-down-circle-outline',
+        color: '#74b9ff',
+        gradient: 'linear-gradient(90deg, #74b9ff, #0984e3)',
+        percentage,
+      };
+    }
+    if (ratio < 0.90) {
+      return {
+        status: 'approaching',
+        text: `${total}/${target} (${percentage}%)`,
+        ratioText: `${total}/${target}`,
+        percentText: `${percentage}%`,
+        breakdown,
+        label: 'Moderate',
+        icon: 'checkmark-circle-outline',
+        color: '#00cec9',
+        gradient: 'linear-gradient(90deg, #74b9ff, #00cec9)',
+        percentage,
+      };
+    }
+    if (ratio <= 1.25) {
+      return {
+        status: 'optimal',
+        text: `${total}/${target} (${percentage}%)`,
+        ratioText: `${total}/${target}`,
+        percentText: `${percentage}%`,
+        breakdown,
+        label: 'Optimal',
+        icon: 'checkmark-circle',
+        color: '#2ed573',
+        gradient: 'linear-gradient(90deg, #00cec9, #2ed573)',
+        percentage,
+      };
+    }
+    if (ratio <= 1.60) {
+      return {
+        status: 'high',
+        text: `${total}/${target} (${percentage}%)`,
+        ratioText: `${total}/${target}`,
+        percentText: `${percentage}%`,
+        breakdown,
+        label: 'High Stimulus',
+        icon: 'trending-up-outline',
+        color: '#e5b13a',
+        gradient: 'linear-gradient(90deg, #f1c40f, #e5b13a)',
+        percentage,
+      };
+    }
+    return {
+      status: 'excessive',
+      text: `${total}/${target} (${percentage}%)`,
+      ratioText: `${total}/${target}`,
+      percentText: `${percentage}%`,
+      breakdown,
+      label: 'Recovery Watch',
+      icon: 'alert-circle',
+      color: '#ff7675',
+      gradient: 'linear-gradient(90deg, #ff7675, #d63031)',
+      percentage,
+    };
   }
 
   getVolumePercentage(muscle: string): number {
     const data = this.program?.metrics.sets_per_muscle[muscle];
-    if (!data) return 0;
+    if (!data || data.target <= 0) return 0;
     const total = data.actual + data.secondary_sets;
-    return Math.min(100, (total / data.target) * 100);
+    return Math.min(100, Math.round((total / data.target) * 100));
   }
 
   getSecondarySets(muscle: string): number {

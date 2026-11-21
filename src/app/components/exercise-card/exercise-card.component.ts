@@ -35,12 +35,13 @@ export class ExerciseCardComponent implements OnChanges {
   @Input() fullHeight = true;
   @Input() hoverSwap = true;
   @Input() disableClick = false;
+  @Input() squareBottom = false;
   @Output() opened = new EventEmitter<DbExercise>();
 
   readonly loaded = signal(false);
 
   constructor(private cdr: ChangeDetectorRef) {
-    addIcons({ 'bench-outline': 'assets/icons/bench-outline.svg' });
+    addIcons({ 'bench-outline': 'assets/images/bench-outline.svg' });
   }
 
   ngOnChanges(changes: SimpleChanges): void {

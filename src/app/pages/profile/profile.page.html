@@ -1,430 +1,791 @@
-<ion-content class="ion-padding">
-  @if (isLoggedIn) {
-    <div class="profile-wrap">
-      <div class="profile-hero">
-         <div class="avatar-stack">
-           @if (avatarUrl) {
-             <img [src]="avatarUrl" class="profile-avatar" alt="Profile picture" />
-           } @else {
-             <div class="profile-avatar avatar-fallback">
-               <ion-icon name="person-circle-outline"></ion-icon>
-             </div>
-           }
-          <button
-            type="button"
-            class="avatar-edit"
-            [disabled]="busy !== null"
-            (click)="fileInput.click()"
-            aria-label="Change profile picture"
-          >
-            <ion-icon name="camera-outline"></ion-icon>
-          </button>
+<ion-content [fullscreen]="true" class="profile-page-content">
+  <div class="page-footer-shell">
+    <div class="page-footer-shell__body">
+      @if (isLoggedIn) {
+        <div class="profile-wrap">
+          <!-- HERO HEADER -->
+          <div class="profile-hero">
+            <div class="avatar-stack">
+              @if (avatarUrl) {
+                <img [src]="avatarUrl" class="profile-avatar" alt="Profile picture" />
+              } @else {
+                <div class="profile-avatar avatar-fallback">
+                  <ion-icon name="person-circle-outline"></ion-icon>
+                </div>
+              }
+              <button
+                type="button"
+                class="avatar-edit"
+                [disabled]="busy !== null"
+                (click)="fileInput.click()"
+                aria-label="Change profile picture"
+              >
+                <ion-icon name="camera-outline"></ion-icon>
+              </button>
+              <button
+                type="button"
+                class="avatar-remove"
+                [disabled]="busy !== null || !avatarUrl"
+                (click)="removeAvatar()"
+                aria-label="Remove profile picture"
+              >
+                <ion-icon name="trash-outline"></ion-icon>
+              </button>
+            </div>
+
+            <h1>{{ displayName }}</h1>
+            @if (username) {
+              <div class="hero-username-badge">
+                <span class="at">&#64;</span><span>{{ username }}</span>
+              </div>
+            } @else {
+              <div class="hero-username-badge unset">
+                <ion-icon name="at-outline"></ion-icon>
+                <span>No @username claimed</span>
+              </div>
+            }
+            <p class="hero-email">
+              <ion-icon name="mail-outline"></ion-icon>
+              <span>{{ email }}</span>
+            </p>
+
+            <button type="button" class="view-public-profile-btn" (click)="viewPublicProfile()">
+              <ion-icon name="open-outline"></ion-icon>
+              <span>View Public Profile</span>
+            </button>
+
+            <input
+              #fileInput
+              class="avatar-file-input"
+              type="file"
+              accept="image/*"
+              (change)="onFileSelected($event)"
+            />
+          </div>
+
+          <!-- SLEEK PROFILE NAVIGATION TABS -->
+          <nav class="profile-tabs-strip" aria-label="Profile navigation">
             <button
               type="button"
-              class="avatar-remove"
-              [disabled]="busy !== null || !avatarUrl"
-              (click)="removeAvatar()"
-              aria-label="Remove profile picture"
+              class="profile-tab-btn"
+              [class.active]="activeTab === 'profile'"
+              (click)="setTab('profile')"
             >
-             <ion-icon name="trash-outline"></ion-icon>
-           </button>
-        </div>
-
-        <h1>{{ displayName }}</h1>
-        @if (username) {
-          <div class="hero-username-badge">
-            <span class="at">&#64;</span><span>{{ username }}</span>
-          </div>
-        } @else {
-          <div class="hero-username-badge unset">
-            <ion-icon name="at-outline"></ion-icon>
-            <span>No @username claimed</span>
-          </div>
-        }
-        <p class="hero-email">
-          <ion-icon name="mail-outline"></ion-icon>
-          <span>{{ email }}</span>
-        </p>
-
-        <button type="button" class="view-public-profile-btn" (click)="viewPublicProfile()">
-          <ion-icon name="open-outline"></ion-icon>
-          <span>View Public Profile</span>
-        </button>
-
-        <input
-          #fileInput
-          class="avatar-file-input"
-          type="file"
-          accept="image/*"
-          (change)="onFileSelected($event)"
-        />
-      </div>
-
-      <section class="profile-card history-shortcut-card" routerLink="/tabs/history">
-        <div class="history-shortcut-content">
-          <div class="shortcut-icon-wrap">
-            <ion-icon name="trending-up-outline"></ion-icon>
-          </div>
-          <div class="shortcut-texts">
-            <h3 class="shortcut-title">Training Logbook & Analytics</h3>
-            <p class="shortcut-sub">Strength curves, all-time PR trophy shelf, and data exports.</p>
-          </div>
-          <ion-icon name="chevron-forward-outline" class="shortcut-arrow"></ion-icon>
-        </div>
-      </section>
-
-      <section class="profile-card">
-        <div class="card-title">
-          <ion-icon name="person-outline"></ion-icon>
-          Personal Information
-        </div>
-
-        @if (pendingEmail) {
-          <div class="pending-email-card">
-            <div class="pending-badge">
-              <ion-icon name="time-outline"></ion-icon>
-              <span>Email Confirmation Pending</span>
-            </div>
-            <p class="pending-msg">
-              A change was requested to: <strong class="pending-target">{{ pendingEmail }}</strong>
-            </p>
-            <p class="pending-hint">
-              <ion-icon name="information-circle-outline"></ion-icon>
-              <span>
-                <strong>Did you click the link?</strong> By default, Supabase sends confirmation links to <strong>both</strong> your current email (<em>{{ email }}</em>) and your new email (<em>{{ pendingEmail }}</em>). Both must be confirmed to complete the change.
-              </span>
-            </p>
-            <div class="pending-actions">
-              <button type="button" class="pending-action-btn check" (click)="checkEmailStatus()">
-                <ion-icon name="refresh-outline"></ion-icon>
-                <span>Check Confirmation Status</span>
-              </button>
-              <button type="button" class="pending-action-btn cancel" (click)="cancelPendingEmail()">
-                <ion-icon name="close-circle-outline"></ion-icon>
-                <span>Cancel Request</span>
-              </button>
-            </div>
-          </div>
-        }
-
-        <!-- Row 1: Username & Email -->
-        <div class="field-row">
-          <div class="field-col">
-            <div class="field-label">Username</div>
-            <div class="field">
-              <span class="field-at-sign">&#64;</span>
-              <ion-input [(ngModel)]="username" placeholder="username" autocomplete="username"></ion-input>
-            </div>
-          </div>
-
-          <div class="field-col">
-            <div class="field-label">Email Address</div>
-            <div class="field">
-              <ion-icon name="mail-outline"></ion-icon>
-              <ion-input [(ngModel)]="emailInput" type="email" placeholder="athlete@example.com" autocomplete="email"></ion-input>
-            </div>
-          </div>
-        </div>
-
-        <!-- Row 2: First Name & Last Name -->
-        <div class="field-row">
-          <div class="field-col">
-            <div class="field-label">First name</div>
-            <div class="field">
               <ion-icon name="person-outline"></ion-icon>
-              <ion-input [(ngModel)]="firstName" placeholder="First name" autocomplete="given-name"></ion-input>
-            </div>
-          </div>
-
-          <div class="field-col">
-            <div class="field-label">Last name <span class="optional-tag">optional</span></div>
-            <div class="field">
-              <ion-icon name="person-outline"></ion-icon>
-              <ion-input [(ngModel)]="lastName" placeholder="Last name" autocomplete="family-name"></ion-input>
-            </div>
-          </div>
-        </div>
-
-        <!-- Row 3: Units & Gender -->
-        <div class="field-row">
-          <div class="field-col">
-            <div class="field-label">Units</div>
-            <div class="field field-dropdown">
-              <ion-icon name="scale-outline"></ion-icon>
-              <button type="button" class="dropdown-trigger" [class.active]="activeDropdown === 'units'"
-                (click)="toggleDropdown('units')" aria-haspopup="listbox"
-                [attr.aria-expanded]="activeDropdown === 'units'">
-                <span class="dropdown-selected">{{ units }}</span>
-                <ion-icon class="dropdown-caret" name="chevron-down"></ion-icon>
-              </button>
-              <div class="dd-menu" *ngIf="activeDropdown === 'units'">
-                @for (opt of unitOptions; track opt) {
-                  <div class="dd-option" (click)="selectUnits(opt.value)"
-                    [class.checked]="units === opt.value">
-                    <ion-checkbox [checked]="units === opt.value"></ion-checkbox>
-                    <span class="dd-option-label">{{ opt.label }}</span>
-                  </div>
-                }
-              </div>
-            </div>
-          </div>
-
-          <div class="field-col">
-            <div class="field-label">Gender <span class="optional-tag">optional</span></div>
-            <div class="field field-dropdown">
-              <ion-icon name="person-outline"></ion-icon>
-              <button type="button" class="dropdown-trigger" [class.active]="activeDropdown === 'gender'"
-                (click)="toggleDropdown('gender')" aria-haspopup="listbox"
-                [attr.aria-expanded]="activeDropdown === 'gender'">
-                <span class="dropdown-selected" [class.placeholder]="!gender">{{ genderLabel }}</span>
-                <ion-icon class="dropdown-caret" name="chevron-down"></ion-icon>
-              </button>
-              <div class="dd-menu" *ngIf="activeDropdown === 'gender'">
-                @for (opt of genderOptions; track opt) {
-                  <div class="dd-option" (click)="selectGender(opt.value)"
-                    [class.checked]="gender === opt.value">
-                    <ion-checkbox [checked]="gender === opt.value"></ion-checkbox>
-                    <span class="dd-option-label">{{ opt.label }}</span>
-                  </div>
-                }
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Row 4: Bio -->
-        <div class="field-row single-col">
-          <div class="field-col full-width">
-            <div class="field-label">Bio <span class="optional-tag">optional</span></div>
-            <div class="field field-textarea">
-              <ion-textarea
-                [(ngModel)]="bio"
-                placeholder="Tell other athletes about your training goals, favorite lifts, or athletic background..."
-                [autoGrow]="true"
-                rows="3"
-                maxlength="300"
-              ></ion-textarea>
-            </div>
-            <div class="char-count">{{ bio.length }}/300</div>
-          </div>
-        </div>
-
-          <!-- Equipment Selection -->
-          <section class="equipment-section">
-            <div class="field-label">Equipment <span class="optional-tag">optional</span></div>
-            <p class="equipment-hint">Select what you have access to. This helps us generate better programs.</p>
-            @for (cat of equipmentCategories; track cat) {
-              <div class="equip-category" [class.primary]="cat.primary">
-                <button type="button" class="equip-header" (click)="toggleCategory(cat.label)"
-                  [attr.aria-expanded]="isCategoryExpanded(cat.label)">
-                  <span class="equip-title">{{ cat.label }}</span>
-                  <ion-icon [name]="isCategoryExpanded(cat.label) ? 'chevron-up-outline' : 'chevron-down-outline'"
-                  class="category-toggle-icon"></ion-icon>
-                </button>
-                @if (isCategoryExpanded(cat.label)) {
-                  <div class="equip-grid" [class.expanded]="isCategoryExpanded(cat.label)"
-                    >
-                  @for (item of cat.items; track item) {
-                    <button type="button" class="equip-item"
-                      [class.active]="isEquipmentSelected(item)" [class.always]="item === 'bodyweight'"
-                      (click)="onEquipmentToggle(item)" [attr.aria-pressed]="isEquipmentSelected(item)"
-                      [disabled]="item === 'bodyweight'">
-                      <span class="equip-check" [class.checked]="isEquipmentSelected(item)" aria-hidden="true">
-                        @if (isEquipmentSelected(item)) {
-                          <ion-icon name="checkmark"></ion-icon>
-                        }
-                      </span>
-                      <span class="equip-name">{{ formatEquipmentName(item) }}</span>
-                    </button>
-                  }
-                  </div>
-                }
-              </div>
-            }
-          </section>
-
-         <ion-button
-           expand="block"
-           class="submit-btn card-save"
-           [disabled]="busy !== null || !profileDirty"
-           (click)="saveProfile()"
-         >
-           @if (busy === 'save') {
-             <ion-spinner name="crescent"></ion-spinner>
-           } @else {
-             <span>Save Changes</span>
-           }
-         </ion-button>
-      </section>
-
-      <section class="profile-card">
-        <div class="card-title">
-          <ion-icon name="shield-checkmark-outline"></ion-icon>
-          Password
-        </div>
-         <p class="card-sub">
-           @if (hasPassword) {
-             Enter your current password to change it. Forgot it? Send a reset
-             link below.
-           } @else {
-             Set a password to sign in with email too - works even if you joined
-             with Google.
-           }
-         </p>
-
-           @if (hasPassword) {
-             <div class="field-label">Current password</div>
-             <div class="field has-eye">
-               <ion-icon name="lock-closed-outline"></ion-icon>
-               <ion-input
-                 [type]="showCurrentPassword ? 'text' : 'password'"
-                 autocomplete="current-password"
-                 clearOnEdit="false"
-                 [(ngModel)]="currentPassword"
-                 placeholder="Current password"
-               ></ion-input>
-               <button type="button" class="eye-btn" (click)="showCurrentPassword = !showCurrentPassword"
-                 aria-label="Toggle password visibility">
-                 <ion-icon [name]="showCurrentPassword ? 'eye-outline' : 'eye-off-outline'"></ion-icon>
-               </button>
-             </div>
-           }
-
-        <div class="field-label">New password</div>
-        <div class="field has-eye">
-          <ion-icon name="lock-closed-outline"></ion-icon>
-          <ion-input
-            [type]="showNewPassword ? 'text' : 'password'"
-            autocomplete="new-password"
-            clearOnEdit="false"
-            [(ngModel)]="newPassword"
-            placeholder="At least 8 characters"
-          ></ion-input>
-          <button type="button" class="eye-btn" (click)="showNewPassword = !showNewPassword"
-            aria-label="Toggle password visibility">
-            <ion-icon [name]="showNewPassword ? 'eye-outline' : 'eye-off-outline'"></ion-icon>
-          </button>
-        </div>
-
-        <div class="field-label">Confirm password</div>
-        <div class="field has-eye">
-          <ion-icon name="shield-checkmark-outline"></ion-icon>
-          <ion-input
-            [type]="showConfirmPassword ? 'text' : 'password'"
-            autocomplete="new-password"
-            clearOnEdit="false"
-            [(ngModel)]="confirmPassword"
-            placeholder="Repeat password"
-          ></ion-input>
-          <button type="button" class="eye-btn" (click)="showConfirmPassword = !showConfirmPassword"
-            aria-label="Toggle password visibility">
-            <ion-icon [name]="showConfirmPassword ? 'eye-outline' : 'eye-off-outline'"></ion-icon>
-          </button>
-        </div>
-
-         <ion-button
-           expand="block"
-           class="submit-btn card-save"
-           [disabled]="busy !== null || !newPassword || !confirmPassword || (hasPassword && !currentPassword)"
-           (click)="changePassword()"
-         >
-           @if (busy === 'password') {
-             <ion-spinner name="crescent"></ion-spinner>
-           } @else {
-             <span>Update Password</span>
-           }
-         </ion-button>
-
-        @if (hasPassword) {
-          <div class="forgot-row">
-            <button type="button" class="forgot-btn" [disabled]="busy !== null" (click)="sendResetLink()">
-              @if (busy === 'reset') {
-                <ion-spinner name="crescent" class="forgot-spinner"></ion-spinner>
-              } @else {
-                <span>Forgot your password? Send a reset link</span>
+              <span class="tab-label">Profile</span>
+              @if (profileDirty) {
+                <span class="tab-dirty-indicator" title="Unsaved changes"></span>
               }
             </button>
-            @if (resetSent) {
-              <p class="reset-note">
-                Reset link sent to {{ email }} - check your inbox.
-              </p>
-            }
+
+            <button
+              type="button"
+              class="profile-tab-btn"
+              [class.active]="activeTab === 'science'"
+              (click)="setTab('science')"
+            >
+              <ion-icon name="pulse-outline"></ion-icon>
+              <span class="tab-label">Physiology</span>
+              @if (hasAnyPhysioStats) {
+                <span class="tab-pill-badge active">Active</span>
+              }
+            </button>
+
+            <button
+              type="button"
+              class="profile-tab-btn"
+              [class.active]="activeTab === 'equipment'"
+              (click)="setTab('equipment')"
+            >
+              <ion-icon name="barbell-outline"></ion-icon>
+              <span class="tab-label">Equipment</span>
+              <span class="tab-pill-badge">{{ selectedEquipmentCount }}</span>
+            </button>
+
+            <button
+              type="button"
+              class="profile-tab-btn"
+              [class.active]="activeTab === 'security'"
+              (click)="setTab('security')"
+            >
+              <ion-icon name="shield-checkmark-outline"></ion-icon>
+              <span class="tab-label">Account</span>
+            </button>
+          </nav>
+
+          <!-- ========================================== -->
+          <!-- TAB 1: ATHLETE PERSONAL PROFILE            -->
+          <!-- ========================================== -->
+          @if (activeTab === 'profile') {
+            <div class="tab-pane-container fade-in">
+              <section class="profile-card">
+                <div class="card-header-row">
+                  <div class="card-title">
+                    <ion-icon name="person-outline"></ion-icon>
+                    Personal Information
+                  </div>
+                  @if (profileDirty) {
+                    <span class="dirty-badge">Unsaved Changes</span>
+                  }
+                </div>
+
+                @if (pendingEmail) {
+                  <div class="pending-email-card">
+                    <div class="pending-badge">
+                      <ion-icon name="time-outline"></ion-icon>
+                      <span>Email Confirmation Pending</span>
+                    </div>
+                    <p class="pending-msg">
+                      A change was requested to: <strong class="pending-target">{{ pendingEmail }}</strong>
+                    </p>
+                    <p class="pending-hint">
+                      <ion-icon name="information-circle-outline"></ion-icon>
+                      <span>
+                        <strong>Did you click the link?</strong> By default, Supabase sends confirmation links to <strong>both</strong> your current email (<em>{{ email }}</em>) and your new email (<em>{{ pendingEmail }}</em>). Both must be confirmed to complete the change.
+                      </span>
+                    </p>
+                    <div class="pending-actions">
+                      <button type="button" class="pending-action-btn check" (click)="checkEmailStatus()">
+                        <ion-icon name="refresh-outline"></ion-icon>
+                        <span>Check Confirmation Status</span>
+                      </button>
+                      <button type="button" class="pending-action-btn cancel" (click)="cancelPendingEmail()">
+                        <ion-icon name="close-circle-outline"></ion-icon>
+                        <span>Cancel Request</span>
+                      </button>
+                    </div>
+                  </div>
+                }
+
+                <!-- Row 1: Username & Email -->
+                <div class="field-row">
+                  <div class="field-col">
+                    <div class="field-label">Username</div>
+                    <div class="field">
+                      <span class="field-at-sign">&#64;</span>
+                      <ion-input [(ngModel)]="username" placeholder="username" autocomplete="username"></ion-input>
+                    </div>
+                  </div>
+
+                  <div class="field-col">
+                    <div class="field-label">Email Address</div>
+                    <div class="field">
+                      <ion-icon name="mail-outline"></ion-icon>
+                      <ion-input [(ngModel)]="emailInput" type="email" placeholder="athlete@example.com" autocomplete="email"></ion-input>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Row 2: First Name & Last Name -->
+                <div class="field-row">
+                  <div class="field-col">
+                    <div class="field-label">First name</div>
+                    <div class="field">
+                      <ion-icon name="person-outline"></ion-icon>
+                      <ion-input [(ngModel)]="firstName" placeholder="First name" autocomplete="given-name"></ion-input>
+                    </div>
+                  </div>
+
+                  <div class="field-col">
+                    <div class="field-label">Last name <span class="optional-tag">optional</span></div>
+                    <div class="field">
+                      <ion-icon name="person-outline"></ion-icon>
+                      <ion-input [(ngModel)]="lastName" placeholder="Last name" autocomplete="family-name"></ion-input>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Row 3: Preferred Units & Gender -->
+                <div class="field-row">
+                  <div class="field-col">
+                    <div class="field-label">Preferred Units</div>
+                    <div class="field field-dropdown">
+                      <ion-icon name="scale-outline"></ion-icon>
+                      <button type="button" class="dropdown-trigger" [class.active]="activeDropdown === 'units'"
+                        (click)="toggleDropdown('units')" aria-haspopup="listbox"
+                        [attr.aria-expanded]="activeDropdown === 'units'">
+                        <span class="dropdown-selected">{{ unitsDisplay }}</span>
+                        <ion-icon class="dropdown-caret" name="chevron-down"></ion-icon>
+                      </button>
+                      <div class="dd-menu" *ngIf="activeDropdown === 'units'">
+                        @for (opt of unitOptions; track opt) {
+                          <div class="dd-option" (click)="selectUnits(opt.value)"
+                            [class.checked]="units === opt.value">
+                            <ion-checkbox [checked]="units === opt.value"></ion-checkbox>
+                            <div class="dd-option-text">
+                              <span class="dd-option-label">{{ opt.label }}</span>
+                              <span class="dd-option-hint">{{ opt.hint }}</span>
+                            </div>
+                          </div>
+                        }
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="field-col">
+                    <div class="field-label">Gender <span class="optional-tag">optional</span></div>
+                    <div class="field field-dropdown">
+                      <ion-icon name="person-outline"></ion-icon>
+                      <button type="button" class="dropdown-trigger" [class.active]="activeDropdown === 'gender'"
+                        (click)="toggleDropdown('gender')" aria-haspopup="listbox"
+                        [attr.aria-expanded]="activeDropdown === 'gender'">
+                        <span class="dropdown-selected" [class.placeholder]="!gender">{{ genderLabel }}</span>
+                        <ion-icon class="dropdown-caret" name="chevron-down"></ion-icon>
+                      </button>
+                      <div class="dd-menu" *ngIf="activeDropdown === 'gender'">
+                        @for (opt of genderOptions; track opt) {
+                          <div class="dd-option" (click)="selectGender(opt.value)"
+                            [class.checked]="gender === opt.value">
+                            <ion-checkbox [checked]="gender === opt.value"></ion-checkbox>
+                            <span class="dd-option-label">{{ opt.label }}</span>
+                          </div>
+                        }
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Row 4: Height & Weight -->
+                <div class="field-row">
+                  <div class="field-col">
+                    <div class="field-label">
+                      Height <span class="unit-badge">({{ units === 'lbs' ? 'ft / in' : 'cm' }})</span>
+                      <span class="optional-tag">optional</span>
+                    </div>
+                    @if (units === 'lbs') {
+                      <div class="field imperial-height-field">
+                        <ion-icon name="resize-outline"></ion-icon>
+                        <div class="imperial-subfields">
+                          <div class="sub-input-wrap">
+                            <ion-input [(ngModel)]="heightFeet" type="number" inputmode="decimal" min="0" max="8" step="any"
+                              (ionInput)="onHeightImperialChange()" placeholder="5"></ion-input>
+                            <span class="sub-unit">ft</span>
+                          </div>
+                          <div class="sub-input-separator">'</div>
+                          <div class="sub-input-wrap">
+                            <ion-input [(ngModel)]="heightInches" type="number" inputmode="decimal" min="0" max="11" step="any"
+                              (ionInput)="onHeightImperialChange()" placeholder="9"></ion-input>
+                            <span class="sub-unit">in</span>
+                          </div>
+                        </div>
+                      </div>
+                    } @else {
+                      <div class="field has-trailing-unit">
+                        <ion-icon name="resize-outline"></ion-icon>
+                        <ion-input [(ngModel)]="height" type="number" inputmode="decimal" min="0" step="any"
+                          placeholder="e.g. 175"></ion-input>
+                        <span class="trailing-unit">cm</span>
+                      </div>
+                    }
+                  </div>
+
+                  <div class="field-col">
+                    <div class="field-label">
+                      Body Weight <span class="unit-badge">({{ units }})</span>
+                      <span class="optional-tag">optional</span>
+                    </div>
+                    <div class="field has-trailing-unit">
+                      <ion-icon name="fitness-outline"></ion-icon>
+                      <ion-input [(ngModel)]="weight" type="number" inputmode="decimal" min="0" step="any"
+                        [placeholder]="units === 'lbs' ? 'e.g. 165' : 'e.g. 75'"></ion-input>
+                      <span class="trailing-unit">{{ units }}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Row 5: Birthday -->
+                <div class="field-row single-col">
+                  <div class="field-col">
+                    <div class="field-label">Birthday <span class="optional-tag">optional</span></div>
+                    <div class="field field-date-trigger" (click)="openBirthDatePicker()">
+                      <ion-icon name="calendar" class="clickable-cal-icon"></ion-icon>
+                      <div class="date-val-display" [class.placeholder]="!birthDate">
+                        <span class="date-digits">{{ formattedBirthDate || 'DD / MM / YYYY' }}</span>
+                        <span class="date-format-hint">day-month-year</span>
+                      </div>
+                      @if (birthDate) {
+                        <button type="button" class="clear-date-icon-btn" (click)="clearBirthDate($event)" aria-label="Clear date">
+                          <ion-icon name="close-circle"></ion-icon>
+                        </button>
+                      }
+                      @if (!birthDate) {
+                        <ion-icon name="chevron-down" class="cal-dropdown-arrow"></ion-icon>
+                      }
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Row 6: Bio -->
+                <div class="field-row single-col">
+                  <div class="field-col full-width">
+                    <div class="field-label">Bio <span class="optional-tag">optional</span></div>
+                    <div class="field field-textarea">
+                      <ion-textarea
+                        [(ngModel)]="bio"
+                        placeholder="Tell other athletes about your training goals, favorite lifts, or athletic background..."
+                        [autoGrow]="true"
+                        rows="3"
+                        maxlength="300"
+                      ></ion-textarea>
+                    </div>
+                    <div class="char-count">{{ bio.length }}/300</div>
+                  </div>
+                </div>
+
+                <!-- Save Changes Button -->
+                <ion-button
+                  expand="block"
+                  class="submit-btn card-save"
+                  [disabled]="busy !== null || !profileDirty"
+                  (click)="saveProfile()"
+                >
+                  @if (busy === 'save') {
+                    <ion-spinner name="crescent"></ion-spinner>
+                  } @else {
+                    <span>Save Profile Changes</span>
+                  }
+                </ion-button>
+              </section>
+            </div>
+          }
+
+          <!-- ========================================== -->
+          <!-- TAB 2: PHYSIOLOGY & NUTRITION BENCHMARKS  -->
+          <!-- ========================================== -->
+          @if (activeTab === 'science') {
+            <div class="tab-pane-container fade-in">
+              <section class="profile-card science-benchmarks-card">
+                <div class="card-header-row">
+                  <div class="card-title">
+                    <ion-icon name="pulse-outline"></ion-icon>
+                    Athlete Physiology & Nutrition
+                  </div>
+                  <span class="science-tag">Evidence-Based</span>
+                </div>
+                <p class="card-sub">
+                  Clinically validated metrics computed directly from your age, height, weight, and training frequency using peer-reviewed sports science.
+                </p>
+
+                @if (!hasAnyPhysioStats) {
+                  <div class="science-empty-callout">
+                    <ion-icon name="information-circle-outline"></ion-icon>
+                    <div class="callout-content">
+                      <strong>Unlock Your Personalized Benchmarks</strong>
+                      <p>Add your birthday, height, or weight in your Profile tab to automatically calculate your BMR (Mifflin-St Jeor), daily protein targets (Morton et al.), and relative strength ratios.</p>
+                      <button type="button" class="empty-action-link" (click)="setTab('profile')">
+                        <span>Go to Profile Setup &rarr;</span>
+                      </button>
+                    </div>
+                  </div>
+                } @else {
+                  <!-- Quick Stat Tiles -->
+                  <div class="science-metrics-grid">
+                    <!-- Age Tile -->
+                    <div class="science-metric-tile">
+                      <span class="tile-label">BIOLOGICAL AGE</span>
+                      <span class="tile-value">{{ athleteAge != null ? athleteAge + ' yrs' : 'Set Birthday' }}</span>
+                      <span class="tile-sub">Recovery & Volume Baseline</span>
+                    </div>
+
+                    <!-- BMI Tile -->
+                    <div class="science-metric-tile">
+                      <span class="tile-label">BODY MASS INDEX</span>
+                      @if (bmi; as b) {
+                        <span class="tile-value">{{ b.value }}</span>
+                        <span class="tile-sub" [class]="b.classTag">{{ b.label }}</span>
+                      } @else {
+                        <span class="tile-value empty">—</span>
+                        <span class="tile-sub">Needs Height & Weight</span>
+                      }
+                    </div>
+
+                    <!-- BMR Tile -->
+                    <div class="science-metric-tile">
+                      <span class="tile-label">BASAL METABOLIC RATE</span>
+                      @if (bmr) {
+                        <span class="tile-value highlight">{{ bmr | number }} <small>kcal</small></span>
+                        <span class="tile-sub">Mifflin-St Jeor Formula</span>
+                      } @else {
+                        <span class="tile-value empty">—</span>
+                        <span class="tile-sub">Needs Age, Ht & Wt</span>
+                      }
+                    </div>
+
+                    <!-- Protein Tile -->
+                    <div class="science-metric-tile">
+                      <span class="tile-label">DAILY PROTEIN TARGET</span>
+                      @if (proteinTarget; as p) {
+                        <span class="tile-value highlight">{{ p.minGrams }} - {{ p.maxGrams }} <small>g</small></span>
+                        <span class="tile-sub">BJSM Meta-Analysis ({{ p.unitStr }})</span>
+                      } @else {
+                        <span class="tile-value empty">—</span>
+                        <span class="tile-sub">Needs Body Weight</span>
+                      }
+                    </div>
+                  </div>
+
+                  <!-- Detailed Science Breakdown -->
+                  <div class="science-details-panel">
+                    @if (tdee; as t) {
+                      <div class="detail-row">
+                        <div class="detail-header">
+                          <ion-icon name="flame-outline"></ion-icon>
+                          <strong>Total Daily Energy Expenditure (TDEE)</strong>
+                          <span class="science-ref">3-5 Lifter Sessions/wk</span>
+                        </div>
+                        <div class="tdee-pill-strip">
+                          <div class="tdee-pill">
+                            <span class="tp-lbl">Deficit (Fat Loss):</span>
+                            <span class="tp-val">{{ t.deficit | number }} kcal</span>
+                          </div>
+                          <div class="tdee-pill active">
+                            <span class="tp-lbl">Maintenance:</span>
+                            <span class="tp-val">{{ t.maintenance | number }} kcal</span>
+                          </div>
+                          <div class="tdee-pill">
+                            <span class="tp-lbl">Surplus (Muscle Growth):</span>
+                            <span class="tp-val">{{ t.surplus | number }} kcal</span>
+                          </div>
+                        </div>
+                      </div>
+                    }
+
+                    @if (hydrationTarget; as h) {
+                      <div class="detail-row">
+                        <div class="detail-header">
+                          <ion-icon name="water-outline"></ion-icon>
+                          <strong>Recommended Athletic Hydration Baseline</strong>
+                          <span class="science-ref">ACSM Standards (35-40 ml/kg)</span>
+                        </div>
+                        <div class="hydration-display">
+                          <span class="hyd-val">{{ units === 'lbs' ? h.flOz : h.liters }}</span>
+                          <span class="hyd-hint">Scales automatically for intense resistance training sessions.</span>
+                        </div>
+                      </div>
+                    }
+
+                    <div class="science-disclaimer-note">
+                      <ion-icon name="shield-checkmark-outline"></ion-icon>
+                      <span><strong>Sports Science Note:</strong> Formulas adhere to American College of Sports Medicine (ACSM), British Journal of Sports Medicine (BJSM - Morton et al. 2018), and Mifflin-St Jeor clinical equations. BMI does not separate skeletal muscle mass from adipose tissue in strength-trained individuals.</span>
+                    </div>
+                  </div>
+
+                  <!-- Quick action to edit stats -->
+                  <div class="science-quick-nav">
+                    <button type="button" class="science-nav-edit-btn" (click)="setTab('profile')">
+                      <ion-icon name="create-outline"></ion-icon>
+                      <span>Update Physical Stats in Profile</span>
+                    </button>
+                  </div>
+                }
+              </section>
+            </div>
+          }
+
+          <!-- ========================================== -->
+          <!-- TAB 3: GYM & EQUIPMENT SETUP              -->
+          <!-- ========================================== -->
+          @if (activeTab === 'equipment') {
+            <div class="tab-pane-container fade-in">
+              <section class="profile-card equipment-card">
+                <div class="card-header-row">
+                  <div class="card-title">
+                    <ion-icon name="barbell-outline"></ion-icon>
+                    Gym & Equipment Setup
+                  </div>
+                  <span class="equipment-count-badge">{{ selectedEquipmentCount }} selected</span>
+                </div>
+                <p class="card-sub">
+                  Select the training equipment you have access to. The Program Builder, AI Coach, and Exercise Pool will filter movements according to your setup.
+                </p>
+
+                <section class="equipment-section">
+                  @for (cat of equipmentCategories; track cat) {
+                    <div class="equip-category" [class.primary]="cat.primary">
+                      <button type="button" class="equip-header" (click)="toggleCategory(cat.label)"
+                        [attr.aria-expanded]="isCategoryExpanded(cat.label)">
+                        <span class="equip-title">{{ cat.label }}</span>
+                        <ion-icon [name]="isCategoryExpanded(cat.label) ? 'chevron-up-outline' : 'chevron-down-outline'"
+                          class="category-toggle-icon"></ion-icon>
+                      </button>
+                      @if (isCategoryExpanded(cat.label)) {
+                        <div class="equip-grid" [class.expanded]="isCategoryExpanded(cat.label)">
+                          @for (item of cat.items; track item) {
+                            <button type="button" class="equip-item"
+                              [class.active]="isEquipmentSelected(item)" [class.always]="item === 'bodyweight'"
+                              (click)="onEquipmentToggle(item)" [attr.aria-pressed]="isEquipmentSelected(item)"
+                              [disabled]="item === 'bodyweight'">
+                              <span class="equip-check" [class.checked]="isEquipmentSelected(item)" aria-hidden="true">
+                                @if (isEquipmentSelected(item)) {
+                                  <ion-icon name="checkmark"></ion-icon>
+                                }
+                              </span>
+                              <span class="equip-name">{{ formatEquipmentName(item) }}</span>
+                            </button>
+                          }
+                        </div>
+                      }
+                    </div>
+                  }
+                </section>
+
+                <!-- Save Equipment Button -->
+                <ion-button
+                  expand="block"
+                  class="submit-btn card-save"
+                  [disabled]="busy !== null || !profileDirty"
+                  (click)="saveProfile()"
+                >
+                  @if (busy === 'save') {
+                    <ion-spinner name="crescent"></ion-spinner>
+                  } @else {
+                    <span>Save Equipment Setup ({{ selectedEquipmentCount }} items)</span>
+                  }
+                </ion-button>
+              </section>
+            </div>
+          }
+
+          <!-- ========================================== -->
+          <!-- TAB 4: ACCOUNT, LOGBOOK & SECURITY         -->
+          <!-- ========================================== -->
+          @if (activeTab === 'security') {
+            <div class="tab-pane-container security-tab-pane fade-in">
+              <!-- Training Logbook & Analytics Shortcut -->
+              <section class="profile-card history-shortcut-card" routerLink="/tabs/history">
+                <div class="history-shortcut-content">
+                  <div class="shortcut-icon-wrap">
+                    <ion-icon name="trending-up-outline"></ion-icon>
+                  </div>
+                  <div class="shortcut-texts">
+                    <h3 class="shortcut-title">Training Logbook & Analytics</h3>
+                    <p class="shortcut-sub">Strength curves, all-time PR trophy shelf, and data exports.</p>
+                  </div>
+                  <ion-icon name="chevron-forward-outline" class="shortcut-arrow"></ion-icon>
+                </div>
+              </section>
+
+              <!-- Password Card -->
+              <section class="profile-card">
+                <div class="card-title">
+                  <ion-icon name="shield-checkmark-outline"></ion-icon>
+                  Password & Security
+                </div>
+                <p class="card-sub">
+                  @if (hasPassword) {
+                    Enter your current password to change it. Forgot it? Send a reset link below.
+                  } @else {
+                    Set a password to sign in with email too - works even if you joined with Google.
+                  }
+                </p>
+
+                @if (hasPassword) {
+                  <div class="field-label">Current password</div>
+                  <div class="field has-eye">
+                    <ion-icon name="lock-closed-outline"></ion-icon>
+                    <ion-input
+                      [type]="showCurrentPassword ? 'text' : 'password'"
+                      autocomplete="current-password"
+                      clearOnEdit="false"
+                      [(ngModel)]="currentPassword"
+                      placeholder="Current password"
+                    ></ion-input>
+                    <button type="button" class="eye-btn" (click)="showCurrentPassword = !showCurrentPassword"
+                      aria-label="Toggle password visibility">
+                      <ion-icon [name]="showCurrentPassword ? 'eye-outline' : 'eye-off-outline'"></ion-icon>
+                    </button>
+                  </div>
+                }
+
+                <div class="field-label">New password</div>
+                <div class="field has-eye">
+                  <ion-icon name="lock-closed-outline"></ion-icon>
+                  <ion-input
+                    [type]="showNewPassword ? 'text' : 'password'"
+                    autocomplete="new-password"
+                    clearOnEdit="false"
+                    [(ngModel)]="newPassword"
+                    placeholder="At least 8 characters"
+                  ></ion-input>
+                  <button type="button" class="eye-btn" (click)="showNewPassword = !showNewPassword"
+                    aria-label="Toggle password visibility">
+                    <ion-icon [name]="showNewPassword ? 'eye-outline' : 'eye-off-outline'"></ion-icon>
+                  </button>
+                </div>
+
+                <div class="field-label">Confirm password</div>
+                <div class="field has-eye">
+                  <ion-icon name="shield-checkmark-outline"></ion-icon>
+                  <ion-input
+                    [type]="showConfirmPassword ? 'text' : 'password'"
+                    autocomplete="new-password"
+                    clearOnEdit="false"
+                    [(ngModel)]="confirmPassword"
+                    placeholder="Repeat password"
+                  ></ion-input>
+                  <button type="button" class="eye-btn" (click)="showConfirmPassword = !showConfirmPassword"
+                    aria-label="Toggle password visibility">
+                    <ion-icon [name]="showConfirmPassword ? 'eye-outline' : 'eye-off-outline'"></ion-icon>
+                  </button>
+                </div>
+
+                <ion-button
+                  expand="block"
+                  class="submit-btn card-save"
+                  [disabled]="busy !== null || !newPassword || !confirmPassword || (hasPassword && !currentPassword)"
+                  (click)="changePassword()"
+                >
+                  @if (busy === 'password') {
+                    <ion-spinner name="crescent"></ion-spinner>
+                  } @else {
+                    <span>Update Password</span>
+                  }
+                </ion-button>
+
+                @if (hasPassword) {
+                  <div class="forgot-row">
+                    <button type="button" class="forgot-btn" [disabled]="busy !== null" (click)="sendResetLink()">
+                      @if (busy === 'reset') {
+                        <ion-spinner name="crescent" class="forgot-spinner"></ion-spinner>
+                      } @else {
+                        <span>Forgot your password? Send a reset link</span>
+                      }
+                    </button>
+                    @if (resetSent) {
+                      <p class="reset-note">
+                        Reset link sent to {{ email }} - check your inbox.
+                      </p>
+                    }
+                  </div>
+                }
+              </section>
+
+              <!-- Account Details Card -->
+              <section class="profile-card">
+                <div class="card-title">
+                  <ion-icon name="id-card-outline"></ion-icon>
+                  Account Details
+                </div>
+                <div class="info-row">
+                  <span>Email</span>
+                  <strong>{{ email }}</strong>
+                </div>
+                <div class="info-row">
+                  <span>Member since</span>
+                  <strong>{{ memberSince || '-' }}</strong>
+                </div>
+              </section>
+
+              <!-- Sign Out Button -->
+              <ion-button
+                expand="block"
+                fill="solid"
+                class="sign-out-btn"
+                [disabled]="busy !== null"
+                (click)="logout()"
+              >
+                @if (busy === 'signout') {
+                  <ion-spinner name="crescent"></ion-spinner>
+                } @else {
+                  <ion-icon name="log-out-outline" slot="start"></ion-icon>
+                  <span>Sign Out</span>
+                }
+              </ion-button>
+
+              <!-- Danger Zone: Delete Account -->
+              <section class="profile-card danger-card">
+                <div class="card-title card-title--danger">
+                  <ion-icon name="warning-outline"></ion-icon>
+                  Danger Zone
+                </div>
+                <p class="card-sub danger-sub">
+                  Permanently delete your account, published workout programs, and profile. This action cannot be reversed.
+                </p>
+                <button
+                  type="button"
+                  class="delete-account-btn"
+                  [disabled]="busy !== null"
+                  (click)="confirmDeleteAccount()"
+                >
+                  @if (busy === 'delete') {
+                    <ion-spinner name="crescent"></ion-spinner>
+                  } @else {
+                    <ion-icon name="trash-outline"></ion-icon>
+                    <span>Delete Account & Profile</span>
+                  }
+                </button>
+              </section>
+            </div>
+          }
+        </div>
+      } @else {
+        <div class="profile-wrap">
+          <div class="profile-hero">
+            <div class="avatar-stack hint-hide">
+              <div class="profile-avatar avatar-fallback">
+                <ion-icon name="person-circle-outline"></ion-icon>
+              </div>
+            </div>
+            <h1>Welcome</h1>
+            <p class="hero-email">
+              Sign in to manage your profile, units and workout programs.
+            </p>
+            <ion-button expand="block" class="submit-btn" routerLink="/auth/sign-in">
+              Sign In
+            </ion-button>
+            <ion-button expand="block" fill="outline" class="sign-up-outline" routerLink="/auth/sign-up">
+              Sign Up
+            </ion-button>
           </div>
-        }
-      </section>
+        </div>
+      }
+    </div>
 
-      <section class="profile-card">
-        <div class="card-title">
-          <ion-icon name="id-card-outline"></ion-icon>
-          Account
-        </div>
-        <div class="info-row">
-          <span>Email</span>
-          <strong>{{ email }}</strong>
-        </div>
-        <div class="info-row">
-          <span>Member since</span>
-          <strong>{{ memberSince || '-' }}</strong>
-        </div>
-      </section>
+    <!-- SITE-WIDE SHARED FOOTER -->
+    <app-footer></app-footer>
+  </div>
 
-      <!-- Danger Zone: Delete Account -->
-      <section class="profile-card danger-card">
-        <div class="card-title card-title--danger">
-          <ion-icon name="warning-outline"></ion-icon>
-          Danger Zone
+  <!-- Birthday Ionic Datepicker Modal -->
+  <ion-modal [isOpen]="isDatePickerOpen" (didDismiss)="isDatePickerOpen = false" class="birthday-modal">
+    <ng-template>
+      <div class="calendar-modal-wrapper">
+        <div class="cal-modal-header">
+          <div class="cal-modal-title">
+            <ion-icon name="calendar-outline"></ion-icon>
+            <span>Select Birth Date</span>
+          </div>
+          <button type="button" class="cal-modal-close" (click)="isDatePickerOpen = false" aria-label="Close">
+            <ion-icon name="close"></ion-icon>
+          </button>
         </div>
-        <p class="card-sub danger-sub">
-          Permanently delete your account, published workout programs, and profile. This action cannot be reversed.
-        </p>
-        <button
-          type="button"
-          class="delete-account-btn"
-          [disabled]="busy !== null"
-          (click)="confirmDeleteAccount()"
-        >
-          @if (busy === 'delete') {
-            <ion-spinner name="crescent"></ion-spinner>
-          } @else {
-            <ion-icon name="trash-outline"></ion-icon>
-            <span>Delete Account & Profile</span>
-          }
-        </button>
-      </section>
 
-        <ion-button
-          expand="block"
-          fill="solid"
-          class="sign-out-btn"
-          [disabled]="busy !== null"
-          (click)="logout()"
-        >
-          @if (busy === 'signout') {
-            <ion-spinner name="crescent"></ion-spinner>
-          } @else {
-            <span>Sign Out</span>
-          }
-        </ion-button>
-     </div>
-   } @else {
-     <div class="profile-wrap">
-       <div class="profile-hero">
-         <div class="avatar-stack hint-hide">
-           <div class="profile-avatar avatar-fallback">
-             <ion-icon name="person-circle-outline"></ion-icon>
-           </div>
-         </div>
-         <h1>Welcome</h1>
-         <p class="hero-email">
-           Sign in to manage your profile, units and workout programs.
-         </p>
-         <ion-button expand="block" class="submit-btn" routerLink="/auth/sign-in">
-           Sign In
-         </ion-button>
-         <ion-button expand="block" fill="outline" class="sign-up-outline" routerLink="/auth/sign-up">
-           Sign Up
-         </ion-button>
-       </div>
-     </div>
- }
+        <div class="cal-modal-body">
+          <ion-datetime
+            class="custom-gold-datetime"
+            presentation="date"
+            locale="en-GB"
+            [value]="tempBirthDate || '2000-01-01'"
+            [max]="maxBirthDate"
+            min="1920-01-01"
+            (ionChange)="tempBirthDate = $any($event).detail.value"
+          ></ion-datetime>
+        </div>
+
+        <div class="cal-modal-footer">
+          <div class="cal-formatted-preview">
+            <span class="preview-label">Selected:</span>
+            <span class="preview-date">{{ tempFormattedBirthDate || 'No date chosen' }}</span>
+          </div>
+          <div class="cal-footer-btns">
+            <button type="button" class="cal-btn cancel-btn" (click)="isDatePickerOpen = false">
+              Cancel
+            </button>
+            <button type="button" class="cal-btn confirm-btn" (click)="confirmBirthDate()">
+              Confirm
+            </button>
+          </div>
+        </div>
+      </div>
+    </ng-template>
+  </ion-modal>
 </ion-content>

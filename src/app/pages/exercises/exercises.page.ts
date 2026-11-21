@@ -212,7 +212,7 @@ export class ExercisesPage implements OnInit, OnDestroy {
     private router: Router,
     private route: ActivatedRoute
   ) {
-    addIcons({ 'bench-outline': 'assets/icons/bench-outline.svg' });
+    addIcons({ 'bench-outline': 'assets/images/bench-outline.svg' });
   }
 
   ngOnInit() {

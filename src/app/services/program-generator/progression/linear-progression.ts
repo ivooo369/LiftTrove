@@ -19,14 +19,14 @@ export class LinearProgression implements ProgressionStrategy {
         plan.push({
           week,
           phase: 'deload' as any,
-          notes: 'Deload week - reduce weight by 40%, volume by 40%',
+          notes: 'Deload week: reduce volume by 40-50% (fewer working sets), keep load at 85-90% to preserve neural adaptations while dissipating fatigue.',
           weight_adjustments: {},
         });
       } else {
         plan.push({
           week,
           phase: phase as any,
-          notes: `Week ${week}: Add 2.5-5kg to upper body, 5-10kg to lower body`,
+          notes: `Week ${week}: Progressively overload +1-2.5kg (or +1 rep in target bracket) on upper lifts, +2.5-5kg on lower lifts.`,
           weight_adjustments: {},
         });
       }

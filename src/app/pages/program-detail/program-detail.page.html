@@ -180,7 +180,117 @@
                   </div>
                 </div>
 
-                        <div class="days-section">
+                        
+                <!-- AI Coach Intelligence & Critique Card -->
+                <div class="ai-coach-card">
+                  <div class="ai-coach-header">
+                    <div class="ai-coach-title-wrap">
+                      <div class="ai-sparkle-badge">
+                        <ion-icon name="sparkles"></ion-icon>
+                        <span>AI COACH</span>
+                      </div>
+                      <h2 class="ai-coach-title">Program Intelligence</h2>
+                    </div>
+
+                    @if (!aiCritique() && !aiLoading()) {
+                      <button type="button" class="ai-analyze-btn" (click)="generateAiCritique()">
+                        <ion-icon name="sparkles-outline"></ion-icon>
+                        <span>Analyze Program</span>
+                      </button>
+                    } @else if (aiCritique() && !aiLoading()) {
+                      <button type="button" class="ai-reanalyze-btn" (click)="generateAiCritique(true)" title="Re-run AI Analysis">
+                        <ion-icon name="refresh-outline"></ion-icon>
+                        <span>Re-analyze</span>
+                      </button>
+                    }
+                  </div>
+
+                  @if (aiLoading()) {
+                    <div class="ai-progress-card">
+                      <div class="ai-progress-top">
+                        <div class="ai-progress-icon-pulse">
+                          <ion-icon name="sparkles"></ion-icon>
+                        </div>
+                        <div class="ai-progress-labels">
+                          <span class="ai-progress-status">{{ aiProgressPhase() }}</span>
+                          <span class="ai-status-pill">
+                            <span class="pulse-dot"></span>
+                            AI Computing
+                          </span>
+                        </div>
+                      </div>
+
+                      <div class="ai-progress-track">
+                        <div class="ai-progress-fill"></div>
+                      </div>
+
+                      <p class="ai-progress-note">
+                        <ion-icon name="information-circle-outline"></ion-icon>
+                        Evaluating weekly volume balance & muscle recovery metrics...
+                      </p>
+                    </div>
+                  } @else if (aiCritique(); as critique) {
+                    <div class="ai-critique-body">
+                      <!-- Summary & Score Header -->
+                      <div class="ai-summary-row">
+                        <p class="ai-summary-text">{{ critique.summary }}</p>
+                        <div class="ai-score-badge" [class.score-high]="critique.score >= 85" [class.score-mid]="critique.score >= 70 && critique.score < 85">
+                          <span class="score-num">{{ critique.score }}</span>
+                          <span class="score-label">COACH SCORE</span>
+                        </div>
+                      </div>
+
+                      <!-- Volume Balance Strip -->
+                      @if (critique.volumeBalance) {
+                        <div class="ai-volume-strip">
+                          <ion-icon name="stats-chart-outline"></ion-icon>
+                          <span>{{ critique.volumeBalance }}</span>
+                        </div>
+                      }
+
+                      <!-- Strengths & Suggestions Grid -->
+                      <div class="ai-insights-grid">
+                        <div class="ai-insight-col strengths">
+                          <div class="insight-col-header">
+                            <ion-icon name="checkmark-circle-outline"></ion-icon>
+                            <span>Program Strengths</span>
+                          </div>
+                          <ul class="insight-list">
+                            @for (item of critique.strengths; track item) {
+                              <li>{{ item }}</li>
+                            }
+                          </ul>
+                        </div>
+
+                        <div class="ai-insight-col improvements">
+                          <div class="insight-col-header">
+                            <ion-icon name="bulb-outline"></ion-icon>
+                            <span>Coach Recommendations</span>
+                          </div>
+                          <ul class="insight-list">
+                            @for (item of critique.improvements; track item) {
+                              <li>{{ item }}</li>
+                            }
+                          </ul>
+                        </div>
+                      </div>
+
+                      <!-- Fatigue & Recovery Note -->
+                      @if (critique.fatigueRecoveryNote) {
+                        <div class="ai-recovery-note">
+                          <ion-icon name="bed-outline"></ion-icon>
+                          <p><strong>Recovery Note:</strong> {{ critique.fatigueRecoveryNote }}</p>
+                        </div>
+                      }
+                    </div>
+                  } @else {
+                    <div class="ai-empty-prompt">
+                      <p>Get instant biomechanical feedback, volume balance analysis, and hypertrophy recommendations from Gemini AI.</p>
+                    </div>
+                  }
+                </div>
+
+                <div class="days-section">
                   <h2 class="days-title">
                     <ion-icon name="journal-outline"></ion-icon>
                     <span>Workout Plan</span>

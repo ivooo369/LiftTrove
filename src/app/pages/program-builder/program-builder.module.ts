@@ -12,6 +12,7 @@ import { ExerciseDetailModalComponent } from '../../components/exercise-detail-m
 import { HoverAnimDirective } from '../../components/hover-anim/hover-anim.directive';
 import { ProgramCreateChoiceComponent } from '../../components/program-create-choice/program-create-choice.component';
 import { ProgramPreviewModalComponent } from '../../components/program-preview-modal/program-preview-modal.component';
+import { RoutineImportModalComponent } from '../../components/routine-import-modal/routine-import-modal.component';
 import { PlateCalculatorModalComponent } from '../../components/plate-calculator-modal/plate-calculator-modal.component';
 import { ExerciseSwapModalComponent } from '../../components/exercise-swap-modal/exercise-swap-modal.component';
 import { ActiveWorkoutModalComponent } from '../../components/active-workout-modal/active-workout-modal.component';
@@ -22,6 +23,7 @@ import { InjuryIconComponent } from '../../components/injury-icon/injury-icon.co
   imports: [
     CommonModule,
     IonicModule,
+    FormsModule,
     ReactiveFormsModule,
     SharedModule,
     ExerciseCardComponent,
@@ -29,6 +31,7 @@ import { InjuryIconComponent } from '../../components/injury-icon/injury-icon.co
     HoverAnimDirective,
     ProgramCreateChoiceComponent,
     ProgramPreviewModalComponent,
+    RoutineImportModalComponent,
     PlateCalculatorModalComponent,
     ExerciseSwapModalComponent,
     ActiveWorkoutModalComponent,

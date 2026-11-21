@@ -113,25 +113,56 @@
       }
     </div>
 
-    <!-- Search Input -->
-    <div class="search-box">
-      <ion-icon name="search-outline"></ion-icon>
-      <input
-        type="text"
-        placeholder="Search alternatives by name..."
-        [ngModel]="searchQuery()"
-        (ngModelChange)="onSearchChange($event)"
-        class="search-input"
-      />
-      @if (searching()) {
-        <ion-spinner name="crescent" color="tertiary" style="width: 1rem; height: 1rem;"></ion-spinner>
-      }
-      @if (searchQuery()) {
-        <button type="button" class="clear-search-btn" (click)="onSearchChange('')">
-          <ion-icon name="close-circle"></ion-icon>
-        </button>
-      }
+    <!-- Search & AI Assist Row -->
+    <div class="search-ai-row">
+      <div class="search-box">
+        <ion-icon name="search-outline"></ion-icon>
+        <input
+          type="text"
+          placeholder="Search alternatives by name..."
+          [ngModel]="searchQuery()"
+          (ngModelChange)="onSearchChange($event)"
+          class="search-input"
+        />
+        @if (searching()) {
+          <ion-spinner name="crescent" color="tertiary" style="width: 1rem; height: 1rem;"></ion-spinner>
+        }
+        @if (searchQuery()) {
+          <button type="button" class="clear-search-btn" (click)="onSearchChange('')">
+            <ion-icon name="close-circle"></ion-icon>
+          </button>
+        }
+      </div>
+
+      <button
+        type="button"
+        class="ai-suggest-btn"
+        (click)="askAiRecommendation()"
+        [disabled]="aiRecommending() || loading()"
+        title="Ask AI Coach for biomechanically optimal substitute"
+      >
+        @if (aiRecommending()) {
+          <ion-spinner name="crescent"></ion-spinner>
+          <span>Analyzing...</span>
+        } @else {
+          <ion-icon name="sparkles"></ion-icon>
+          <span>AI Coach Choice</span>
+        }
+      </button>
     </div>
+
+    @if (aiRecommendation(); as rec) {
+      <div class="ai-coaching-banner">
+        <div class="ai-banner-header">
+          <div class="ai-banner-title">
+            <ion-icon name="sparkles"></ion-icon>
+            <span>AI Coach Recommendation: <strong>{{ rec.recommendedExerciseName }}</strong></span>
+          </div>
+          <span class="ai-match-badge">{{ rec.matchReason }}</span>
+        </div>
+        <p class="ai-banner-tip">{{ rec.coachingTip }}</p>
+      </div>
+    }
 
     @if (activeInjuries().length > 0) {
       <div class="injury-filter-bar">
