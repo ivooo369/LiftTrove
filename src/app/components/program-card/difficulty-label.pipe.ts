@@ -6,7 +6,7 @@ import { CommonModule } from '@angular/common';
   standalone: true,
 })
 export class DifficultyLabelPipe implements PipeTransform {
-  transform(value: 'beginner' | 'intermediate' | 'expert' | string): string {
+  transform(value: 'beginner' | 'intermediate' | 'advanced' | string): string {
     if (!value) return '';
     return value.charAt(0).toUpperCase() + value.slice(1);
   }

@@ -9,20 +9,9 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { IonicModule, ModalController } from '@ionic/angular';
+import type { PlateCount, BarOption } from '../../models/interfaces';
+export type { PlateCount, BarOption } from '../../models/interfaces';
 
-export interface PlateCount {
-  weight: number;
-  count: number;
-  color: string;
-  textColor: string;
-  heightPercent: number;
-}
-
-export interface BarOption {
-  label: string;
-  weightKg: number;
-  weightLbs: number;
-}
 
 @Component({
   selector: 'app-plate-calculator-modal',

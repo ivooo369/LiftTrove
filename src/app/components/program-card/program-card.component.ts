@@ -288,7 +288,7 @@ import { DbWorkoutProgramWithStats } from '../../models/database.types';
       border: 1px solid rgba(229, 177, 58, 0.4);
     }
 
-    .level-expert {
+    .level-advanced {
       color: #ff7171;
       background: rgba(255, 113, 113, 0.16);
       border: 1px solid rgba(255, 113, 113, 0.35);

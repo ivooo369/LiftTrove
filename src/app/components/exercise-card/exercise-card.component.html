@@ -1,36 +1,40 @@
-<div class="exercise-card" [class.square-bottom]="squareBottom" [appHoverAnim]="hoverSwap ? exercise.images : []" (click)="open()">
+<div class="exercise-card" [class.square-bottom]="squareBottom" [appHoverAnim]="hoverSwap ? exerciseImages : []" (click)="open()">
   <div class="exercise-media" [class.loaded]="loaded()">
-    @if (exercise.level) {
-      <span class="level-badge level-{{ exercise.level }}">{{ exercise.level }}</span>
+    @if (exercise.difficulty) {
+      <span class="level-badge level-{{ exercise.difficulty }}">{{ exercise.difficulty }}</span>
     }
-    @if (exercise.requires_partner) {
-      <span class="partner-badge" title="Partner Required">
-        <ion-icon name="people"></ion-icon> Partner
-      </span>
-    }
-    <img class="frame frame-0" [src]="exercise.images[0] || exercise.gif_url || ''" loading="lazy" fetchpriority="high"
-      decoding="async" alt="{{ exercise.name }}" (load)="onFrameLoad()" (error)="onFrameLoad()" />
-    @if (exercise.images[1]) {
-      <img class="frame frame-1" [src]="exercise.images[1]" loading="lazy" decoding="async"
+    <div class="top-badges-right">
+      @if (exercise.is_unilateral) {
+        <span class="unilateral-badge" title="Unilateral (Single-Limb)">
+          <ion-icon name="swap-horizontal-outline"></ion-icon>1-Limb
+        </span>
+      }
+      @if (exercise.met) {
+        <span class="met-badge" title="Metabolic Burn Intensity">
+          <ion-icon name="flame"></ion-icon>{{ exercise.met }} MET
+        </span>
+      }
+    </div>
+    <img class="frame frame-0" [src]="exerciseThumb" loading="lazy" fetchpriority="high"
+      decoding="async" alt="{{ exercise.name_en }}" (load)="onFrameLoad()" (error)="onFrameLoad()" />
+    @if (exercisePeak) {
+      <img class="frame frame-1" [src]="exercisePeak" loading="eager" decoding="async"
         alt="" aria-hidden="true" />
     }
   </div>
 
   <div class="exercise-body">
-    <h3 class="exercise-name">{{ exercise.name }}</h3>
+    <h3 class="exercise-name">{{ exercise.name_en }}</h3>
 
     <div class="exercise-tags" appTruncateChips [appTruncateChips]="exercise">
-      @for (m of exercise.target_muscles.slice(0, 3); track m) {
-        <span class="tag tag-muscle">{{ capitalizeWords(m) }}</span>
+      @for (m of primaryMuscles; track m) {
+        <span class="tag tag-muscle">{{ m }}</span>
       }
-      @if (exercise.target_muscles.length > 3) {
-        <span class="tag tag-more"
-        [title]="hiddenMuscles(exercise.target_muscles.slice(3))">+{{ exercise.target_muscles.length - 3 }}</span>
+      <span class="tag tag-muscle tag-more-primary"></span>
+      @for (s of secondaryMuscles; track s) {
+        <span class="tag tag-secondary">{{ s }}</span>
       }
-      @for (s of exercise.secondary_muscles; track s) {
-        <span class="tag tag-secondary">{{ capitalizeWords(s) }}</span>
-      }
-      <span class="tag tag-more tag-counter"></span>
+      <span class="tag tag-more tag-counter tag-more-secondary"></span>
     </div>
 
     <div class="exercise-meta">
@@ -39,9 +43,9 @@
           <ion-icon name="git-network-outline"></ion-icon>{{ exercise.mechanic }}
         </span>
       }
-      @if (exercise.force) {
+      @if (exercise.force_type) {
         <span class="meta">
-          <ion-icon [name]="forceIcon(exercise.force)"></ion-icon>{{ exercise.force }}
+          <ion-icon [name]="forceIcon(exercise.force_type)"></ion-icon>{{ exercise.force_type }}
         </span>
       }
       @if (exercise.category) {
@@ -52,15 +56,21 @@
     </div>
 
     <div class="exercise-footer">
-      @for (eq of exercise.equipments; track eq) {
+      @if (exercise.equipment) {
         <span class="equip">
-          <ion-icon [name]="equipmentIcon(eq)"></ion-icon>{{ eq }}
+          <ion-icon [name]="equipmentIcon(exercise.equipment)"></ion-icon>
+          {{ formatEquipment(exercise.equipment) }}
+          @if (getAuxEquipment(exercise)) {
+            <span class="aux-bench-tag">+ Bench</span>
+          }
+        </span>
+      } @else {
+        <span class="equip">
+          <ion-icon name="body-outline"></ion-icon>Bodyweight
         </span>
       }
-      @if (exercise.equipments.length === 0) {
-        <span class="equip">
-          <ion-icon name="body-outline"></ion-icon>bodyweight
-        </span>
+      @if (exercise.is_bodyweight && exercise.equipment && exercise.equipment !== 'bodyweight') {
+        <span class="bodyweight-pill" title="Bodyweight movement">BW</span>
       }
     </div>
   </div>

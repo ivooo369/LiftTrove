@@ -2,16 +2,14 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, signal } from '@a
 import { Router } from '@angular/router';
 import { AlertController } from '@ionic/angular';
 import { WorkoutHistoryService } from '../../services/workout-history.service';
+import { BodyweightService } from '../../services/bodyweight.service';
 import { AuthService } from '../../services/auth.service';
 import { ToastService } from '../../services/toast.service';
 import { DbWorkoutLog, DbExerciseProgressionPoint, DbUserExercisePr } from '../../models/database.types';
+import { formatMuscleName } from '../../shared/muscle-map';
+import type { SvgChartPoint } from '../../models/interfaces';
+export type { SvgChartPoint } from '../../models/interfaces';
 
-export interface SvgChartPoint {
-  x: number;
-  y: number;
-  data: DbExerciseProgressionPoint;
-  val: number;
-}
 
 @Component({
   selector: 'app-workout-history',
@@ -22,7 +20,9 @@ export interface SvgChartPoint {
 })
 export class WorkoutHistoryPage implements OnInit {
   readonly Math = Math;
-  activeTab = signal<'analytics' | 'history' | 'prs' | 'backup'>('analytics');
+  activeTab = signal<'analytics' | 'history' | 'prs' | 'bodyweight' | 'backup'>('analytics');
+  bwWeightInput = signal('');
+  bwNotesInput = signal('');
   selectedExerciseId = signal<string | null>(null);
   chartMetric = signal<'e1rm' | 'max_weight' | 'volume'>('e1rm');
   timeframe = signal<'1M' | '3M' | '6M' | '1Y' | 'ALL'>('ALL');
@@ -129,6 +129,7 @@ export class WorkoutHistoryPage implements OnInit {
 
   constructor(
     readonly historyService: WorkoutHistoryService,
+    readonly bodyweightService: BodyweightService,
     readonly authService: AuthService,
     private alertCtrl: AlertController,
     private toastService: ToastService,
@@ -145,8 +146,16 @@ export class WorkoutHistoryPage implements OnInit {
     });
   }
 
-  setTab(tab: 'analytics' | 'history' | 'prs' | 'backup'): void {
+  setTab(tab: 'analytics' | 'history' | 'prs' | 'bodyweight' | 'backup'): void {
     this.activeTab.set(tab);
+  }
+
+  async submitBodyweight(): Promise<void> {
+    const val = Number(this.bwWeightInput());
+    if (!val || isNaN(val) || val <= 0) return;
+    await this.bodyweightService.logWeight(val, undefined, this.bwNotesInput());
+    this.bwWeightInput.set('');
+    this.bwNotesInput.set('');
   }
 
   get athleteBodyweight(): number | null {
@@ -292,6 +301,10 @@ export class WorkoutHistoryPage implements OnInit {
       day: 'numeric',
       year: 'numeric',
     });
+  }
+
+  formatMuscle(muscle: string): string {
+    return formatMuscleName(muscle);
   }
 
   goToDiscovery(): void {

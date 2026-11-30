@@ -4,7 +4,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { ModalController, NavController } from '@ionic/angular';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
-import { ProgramService, NewProgramData } from '../../services/program.service';
+import { ProgramService, NewProgramData, normalizeProgramTextArray } from '../../services/program.service';
 import { ToastService } from '../../services/toast.service';
 import { AiService } from '../../services/ai.service';
 import { AuthService } from '../../services/auth.service';
@@ -17,30 +17,18 @@ import { ExercisePickerModalComponent } from '../../components/exercise-picker-m
 import { ExerciseSwapModalComponent } from '../../components/exercise-swap-modal/exercise-swap-modal.component';
 import { GeneratedProgram, GeneratedProgramDay } from '../../services/program-generator/models/generator.types';
 import { ImportRoutineResult } from '../../services/routine-importer.service';
+import { formatMuscleName } from '../../shared/muscle-map';
 import {
   INJURY_PROFILE_OPTIONS,
   InjuryArea,
   InjuryProfileOption,
   normalizeInjuryExclusions,
 } from '../../services/program-generator/selection/injury-rules';
+import type { ManualDay } from '../../models/interfaces';
+export type { ManualDay } from '../../models/interfaces';
 
-export interface ManualDay {
-  id?: string;
-  day_name: string;
-  day_notes?: string;
-  exercises: DbExercise[];
-  sets: Record<string, number>;
-  reps: Record<string, string>;
-  rest_seconds: Record<string, number>;
-  rpe: Record<string, string>;
-  tempo: Record<string, string>;
-  notes: Record<string, string>;
-  equipment: string[];
-  is_superset: Record<string, boolean>;
-  superset_group: Record<string, number>;
-}
 
-const DEFAULT_DIFFICULTY = ['beginner', 'intermediate', 'expert'] as const;
+const DEFAULT_DIFFICULTY = ['beginner', 'intermediate', 'advanced'] as const;
 
 const DEFAULT_GOALS = [
   'strength',
@@ -137,11 +125,16 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
       const fv = navState.formValue;
       const gs = gen.generator_settings as Record<string, any> | undefined;
 
+      const normalizedGoals = this.normalizeGoalCategoryList(
+        fv?.['goal_category'] ?? gs?.['goal_category'],
+        ['hypertrophy']
+      );
+
       this.form.patchValue({
         title: gen.title || fv?.['title'] || '',
         description: gen.description || fv?.['description'] || '',
         difficulty: fv?.['difficulty'] || gs?.['difficulty'] || 'intermediate',
-        goal_category: fv?.['goal_category'] || (gs?.['goal_category'] ? [gs['goal_category']] : ['hypertrophy']),
+        goal_category: normalizedGoals,
         session_time_minutes: fv?.['session_time_minutes'] || gs?.['session_time_minutes'] || 60,
         default_rest_seconds: fv?.['default_rest_seconds'] || gs?.['default_rest_seconds'] || 90,
         supersets_enabled: !!(fv?.['supersets_enabled'] ?? gs?.['supersets']),
@@ -241,7 +234,7 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
         reps[dbEx.id] = ex.reps || '8-12';
         rest_seconds[dbEx.id] = ex.rest_seconds || 90;
         notes[dbEx.id] = ex.notes || '';
-        equipment.push(...(dbEx.equipment_tags || []));
+        if (dbEx.equipment) equipment.push(dbEx.equipment);
 
         if (ex.notes) {
           const rpeMatch = ex.notes.match(/RPE\s*([0-9.]+)/i);
@@ -296,7 +289,7 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
         reps[dbEx.id] = item.reps || '8-12';
         rest_seconds[dbEx.id] = Math.max(15, Math.round(item.rest_seconds || 90));
         notes[dbEx.id] = item.notes || '';
-        equipment.push(...(dbEx.equipment_tags || []));
+        if (dbEx.equipment) equipment.push(dbEx.equipment);
         rpe[dbEx.id] = item.rpe ? String(item.rpe) : '';
         tempo[dbEx.id] = item.tempo || '';
         is_superset[dbEx.id] = !!item.superset_group;
@@ -381,15 +374,24 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
+  private normalizeGoalCategoryList(value: unknown, fallback: string[]): string[] {
+    return normalizeProgramTextArray(value, fallback);
+  }
+
   applyImportedRoutine(result: ImportRoutineResult) {
     const gen = result.generatedProgram;
     const gs = gen.generator_settings as Record<string, any> | undefined;
+
+    const normalizedGoals = this.normalizeGoalCategoryList(
+      gs?.['goal_category'],
+      this.form.value.goal_category || ['hypertrophy']
+    );
 
     this.form.patchValue({
       title: gen.title || this.form.value.title || '',
       description: gen.description || this.form.value.description || '',
       difficulty: gs?.['difficulty'] || this.form.value.difficulty || 'intermediate',
-      goal_category: gs?.['goal_category'] ? [gs['goal_category']] : (this.form.value.goal_category || ['hypertrophy']),
+      goal_category: normalizedGoals,
       session_time_minutes: gs?.['session_time_minutes'] || 60,
       default_rest_seconds: gs?.['default_rest_seconds'] || 90,
     });
@@ -447,7 +449,7 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
         notes: { ...day.notes, [exercise.id]: '' },
         is_superset: { ...day.is_superset, [exercise.id]: false },
         superset_group: { ...day.superset_group, [exercise.id]: 0 },
-        equipment: [...new Set([...day.equipment, ...(exercise.equipment_tags || [])])],
+        equipment: [...new Set([...day.equipment, ...(exercise.equipment ? [exercise.equipment] : [])])],
       };
     });
     this.cdr.markForCheck();
@@ -505,7 +507,7 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
       }
 
       const updatedEquipment = [
-        ...new Set([...day.equipment, ...(newEx.equipment_tags || []), ...(newEx.equipments || [])]),
+        ...new Set([...day.equipment, ...(newEx.equipment ? [newEx.equipment] : [])]),
       ];
 
       return {
@@ -525,12 +527,11 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
 
     this.cdr.markForCheck();
     this.cdr.detectChanges();
-    void this.toastService.success(`Swapped to ${newEx.name}`);
+    void this.toastService.success(`Swapped to ${newEx.name_en}`);
   }
 
   capitalizeMuscle(muscle: string): string {
-    if (!muscle) return '';
-    return muscle.replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+    return formatMuscleName(muscle);
   }
 
   removeExercise(dayIndex: number, exerciseId: string) {
@@ -718,11 +719,8 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
       const equipmentSet = new Set<string>();
       for (const d of this.days) {
         for (const e of d.exercises) {
-          const eqList = e.equipments || [];
-          if (Array.isArray(eqList)) {
-            eqList.forEach((eq: string) => equipmentSet.add(eq));
-          } else if (typeof eqList === 'string') {
-            equipmentSet.add(eqList);
+          if (e.equipment) {
+            equipmentSet.add(e.equipment);
           }
         }
       }
@@ -732,9 +730,9 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
         days: this.days.map((d) => ({
           name: d.day_name,
           exercises: d.exercises.map((e) => ({
-            name: e.name,
+            name: e.name_en,
             sets: d.sets[e.id] || 3,
-            targetMuscles: e.target_muscles || [],
+            targetMuscles: e.primary_muscles || [],
           })),
         })),
         equipment: Array.from(equipmentSet),
@@ -761,7 +759,7 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
           }
         }
 
-        const validDiff = (['beginner', 'intermediate', 'expert'] as const).includes(result.difficulty)
+        const validDiff = (['beginner', 'intermediate', 'advanced'] as const).includes(result.difficulty)
           ? result.difficulty
           : 'intermediate';
 

@@ -1,174 +1,35 @@
 import { DbExercise } from '../../../models/database.types';
+import type { GeneratorSettings, DayTemplate, TemplateSlot, DayTemplateGroup, ExercisePoolEntry, GeneratedProgramExercise, GeneratedProgramDay, GeneratedProgramMetrics, GeneratedProgram, ProgressionWeek, ProgressionStrategy, VolumeTargets, FallbackChain, RecencyData, ExercisePrescription, SplitVariant, SplitConfig } from '../../../models/interfaces';
+import type { MovementCategory, SplitType, GoalType, DifficultyType, PhaseType, ExerciseTypeFilter, VolumeLevel, PushPullBalance, MuscleGroup, TemplatePattern } from '../../../models/types';
+export type { GeneratorSettings, DayTemplate, TemplateSlot, DayTemplateGroup, ExercisePoolEntry, GeneratedProgramExercise, GeneratedProgramDay, GeneratedProgramMetrics, GeneratedProgram, ProgressionWeek, ProgressionStrategy, VolumeTargets, FallbackChain, RecencyData, ExercisePrescription, SplitVariant, SplitConfig } from '../../../models/interfaces';
+export type { MovementCategory, SplitType, GoalType, DifficultyType, PhaseType, ExerciseTypeFilter, VolumeLevel, PushPullBalance, MuscleGroup, TemplatePattern } from '../../../models/types';
+
 
 export { DbExercise };
-
-export type MovementCategory =
-  | 'push_chest'
-  | 'push_shoulder'
-  | 'push_triceps'
-  | 'pull_back'
-  | 'pull_biceps'
-  | 'legs_quad'
-  | 'legs_hamstring'
-  | 'legs_glutes'
-  | 'legs_calves'
-  | 'core'
-  | 'full_body'
-  | 'cardio';
-
-export type SplitType = 'ppl' | 'upper-lower' | 'full-body' | 'arnold' | 'phul' | 'bro';
-export type GoalType = 'strength' | 'hypertrophy' | 'fat-loss' | 'endurance' | 'power' | 'general-fitness';
-export type DifficultyType = 'beginner' | 'intermediate' | 'expert';
-export type PhaseType = 'prep' | 'build' | 'peak' | 'deload';
-
-export type ExerciseTypeFilter = 'all' | 'compound' | 'isolation';
-export type VolumeLevel = 'low' | 'medium' | 'high';
-
-export type PushPullBalance = 'balanced' | 'push' | 'pull';
 
 
 export const FALLBACK_ONLY_EQUIPMENT = [
   'bodyweight',
-  'landmine',
-  'parallel-bars',
-  'medicine-ball',
-  'stability-ball',
+  'dip_station',
+  'medicine_ball',
+  'stability_ball',
+  'bosu_ball',
+  'slam_ball',
+  'wall_ball',
   'sled',
   'rings',
-  'suspension-trx',
+  'suspension_trainer',
   'plates',
-  'battle-ropes',
-  'rope',
-  'glute-ham-raise',
-  'back-extension',
-  'reverse-hyper',
-  'chains',
+  'battle_rope',
+  'climbing_rope',
+  'jump_rope',
+  'plyo_box',
+  'sandbag',
+  'wrist_roller',
+  'ab_wheel',
+  'glute_ham_developer',
+  'back_extension_machine',
 ] as const;
-
-export interface GeneratorSettings {
-  split_type: SplitType;
-  split_variant: string;
-  selected_days: string[];
-  phases?: 'single' | 'hypertrophy-strength' | 'strength-power' | 'custom-12';
-
-  session_time_minutes: number;
-  one_rep_max?: Record<string, string | number>;
-  equipment: string[];
-  focus_muscles?: string[];
-  volume_level: VolumeLevel;
-  volume_targets?: Record<string, number>;
-  exercise_type?: ExerciseTypeFilter;
-  push_pull_balance?: PushPullBalance;
-  supersets?: boolean;
-  amrap_final?: boolean;
-  rpe_targets?: boolean;
-  swap_exercises?: boolean;
-  tempo?: boolean;
-  excluded_movements?: string[];
-  has_partner?: boolean;
-  difficulty: DifficultyType;
-  goal_category: GoalType[];
-}
-
-export interface DayTemplate {
-  split_type: SplitType;
-  goal: GoalType;
-  difficulty: DifficultyType;
-  day_name: string;
-  category: MovementCategory;
-  exercise_count: number;
-  sets: number;
-  reps: string;
-  rest_seconds: number;
-}
-
-export interface TemplateSlot {
-  category: MovementCategory;
-  count: number;
-  sets: number;
-  reps: string;
-  rest_seconds: number;
-}
-
-export interface DayTemplateGroup {
-  day_name: string;
-  slots: TemplateSlot[];
-}
-
-export interface ExercisePoolEntry {
-  exercise: DbExercise;
-  category: MovementCategory;
-  is_compound: boolean;
-  popularity: number;
-  only_fallback_equipment?: boolean;
-  is_bodyweight_only?: boolean;
-  is_strength_category?: boolean;
-  injury_risk?: 'safe' | 'caution';
-  injury_score_delta?: number;
-}
-
-export interface GeneratedProgramExercise {
-  exercise: DbExercise;
-  sets: number;
-  reps: string;
-  rest_seconds: number;
-  notes: string;
-  rpe?: number;
-  tempo?: string;
-  is_warmup?: boolean;
-  is_amrap?: boolean;
-  superset_group?: number;
-  rotation_group?: number;
-  weight_percentage?: number;
-  weight_kg?: number | undefined;
-}
-
-export interface GeneratedProgramDay {
-  day_name: string;
-  exercises: GeneratedProgramExercise[];
-  slots?: TemplateSlot[];
-}
-
-export interface GeneratedProgramMetrics {
-  sets_per_muscle: Record<string, { target: number; actual: number; secondary_sets: number }>;
-  session_times: Record<string, { actual: number; target: number }>;
-  difficulty_score: number;
-  total_exercises: number;
-  compound_ratio: number;
-}
-
-export interface GeneratedProgram {
-  title: string;
-  description: string;
-  days: GeneratedProgramDay[];
-  metrics: GeneratedProgramMetrics;
-  generator_settings?: GeneratorSettings;
-}
-
-export interface ProgressionWeek {
-  week: number;
-  phase: PhaseType;
-  notes: string;
-  weight_adjustments: Record<string, number>;
-}
-
-export interface ProgressionStrategy {
-  calculateStartingWeights(prevPrograms: GeneratedProgram[], currentProgram: GeneratedProgram): Record<string, number>;
-  getProgressionPlan(weeks: number, phase: PhaseType): ProgressionWeek[];
-}
-
-export interface VolumeTargets {
-  chest: number;
-  back: number;
-  shoulders: number;
-  biceps: number;
-  triceps: number;
-  quads: number;
-  hamstrings: number;
-  glutes: number;
-  calves: number;
-  abs: number;
-}
 
 export const DEFAULT_VOLUME_TARGETS: VolumeTargets = {
   chest: 12,
@@ -187,8 +48,6 @@ export const MUSCLE_GROUPS = [
   'chest', 'back', 'shoulders', 'biceps', 'triceps',
   'quads', 'hamstrings', 'glutes', 'calves', 'abs'
 ] as const;
-
-export type MuscleGroup = typeof MUSCLE_GROUPS[number];
 
 export const SPLIT_FREQUENCY: Record<SplitType, number> = {
   ppl: 2,
@@ -266,7 +125,7 @@ export function computeVolumeTargets(
   }
 
   // Apply difficulty scaling
-  const diffMult = difficulty === 'beginner' ? 0.75 : difficulty === 'expert' ? 1.25 : 1.0;
+  const diffMult = difficulty === 'beginner' ? 0.75 : difficulty === 'advanced' ? 1.25 : 1.0;
   for (const muscle of MUSCLE_GROUPS) {
     baseTargets[muscle] = Math.round(baseTargets[muscle] * diffMult);
   }
@@ -343,17 +202,6 @@ export function computeAdjustedVolumeTargets(
   return adjusted;
 }
 
-export interface FallbackChain {
-  from_tag: string;
-  to_tag: string;
-  priority: number;
-}
-
-export interface RecencyData {
-  exercise_ids: string[];
-  updated_at: string;
-}
-
 export const PHASE_MODIFIERS: Record<PhaseType, { volume: number; intensity: number }> = {
   prep: { volume: 0.8, intensity: 1.0 },
   build: { volume: 1.0, intensity: 1.0 },
@@ -364,7 +212,7 @@ export const PHASE_MODIFIERS: Record<PhaseType, { volume: number; intensity: num
 export const DIFFICULTY_CAPS: Record<DifficultyType, number> = {
   beginner: 5,
   intermediate: 6,
-  expert: 8,
+  advanced: 8,
 };
 
 export const GOAL_REP_RANGES: Record<GoalType, { sets: number; reps: string; rest: number; rpe: number }> = {
@@ -385,13 +233,6 @@ export const ACCESSORY_CATEGORIES: MovementCategory[] = [
   'legs_calves',
   'core',
 ];
-
-export interface ExercisePrescription {
-  sets: number;
-  reps: string;
-  rest: number;
-  rpe: number;
-}
 
 export function isAccessoryCategory(category: MovementCategory): boolean {
   return ACCESSORY_CATEGORIES.includes(category);
@@ -463,7 +304,7 @@ export function prescriptionFor(
 
   if (difficulty === 'beginner') {
     sets = Math.max(2, isolation ? sets : sets - 1);
-  } else if (difficulty === 'expert' && !isolation && (goal === 'hypertrophy' || goal === 'strength')) {
+  } else if (difficulty === 'advanced' && !isolation && (goal === 'hypertrophy' || goal === 'strength')) {
     sets = Math.min(5, sets + (goal === 'hypertrophy' ? 1 : 0));
   }
 
@@ -475,26 +316,24 @@ export function calculateRestBetweenSets(goal: GoalType, mechanic: string | null
 }
 
 export function exerciseFitsEquipment(
-  tags: string[] | null | undefined,
-  equipments: string[] | null | undefined,
+  equipment: string | null | undefined,
+  isBodyweight: boolean | null | undefined,
   userEquipment: string[]
 ): boolean {
-  const user = new Set(userEquipment);
-  const required = (tags && tags.length ? tags : equipments) ?? [];
-  if (required.length === 0) {
+  const user = new Set(userEquipment.map((s) => s.trim().toLowerCase().replace(/[\s-]+/g, '_')));
+
+  if (!equipment || equipment === 'bodyweight' || isBodyweight) {
     return user.has('bodyweight') || userEquipment.length > 0;
   }
 
-  const fallbackSet = new Set<string>(FALLBACK_ONLY_EQUIPMENT);
-  const mustHave = required.filter((tag) => !fallbackSet.has(tag));
-  
-  // Need at least ONE primary equipment match (not ALL)
-  if (mustHave.length > 0) {
-    return mustHave.some((tag) => user.has(tag));
-  }
-  
-  // Only fallback equipment - need at least one match
-  return required.some((tag) => user.has(tag));
+  const eq = equipment.trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (user.has(eq)) return true;
+
+  if (eq === 'loop_band' && user.has('resistance_band')) return true;
+  if (eq === 'pull_up_bar' && user.has('bodyweight')) return true;
+  if (eq === 'flat_bench' && (user.has('barbell') || user.has('dumbbell'))) return true;
+
+  return false;
 }
 
 export const GOAL_1RM_PERCENTAGES: Record<GoalType, { sets: number; reps: number; percentage: number }> = {
@@ -506,34 +345,30 @@ export const GOAL_1RM_PERCENTAGES: Record<GoalType, { sets: number; reps: number
   'general-fitness': { sets: 3, reps: 10, percentage: 0.70 },
 };
 
+const REPDB_MUSCLE_GROUP_MAP: Record<string, string> = {
+  pectoralis_major: 'chest', pectoralis: 'chest', chest: 'chest', serratus_anterior: 'chest',
+  anterior_deltoid: 'shoulders', lateral_deltoid: 'shoulders', posterior_deltoid: 'shoulders', supraspinatus: 'shoulders', infraspinatus_teres_minor: 'shoulders', shoulder: 'shoulders', deltoid: 'shoulders', delts: 'shoulders',
+  latissimus_dorsi: 'back', latissimus: 'back', lats: 'back', trapezius: 'back', traps: 'back', rhomboids: 'back', rhomboid: 'back', erector_spinae: 'back', quadratus_lumborum: 'back',
+  biceps_brachii: 'biceps', bicep: 'biceps', biceps: 'biceps', brachialis: 'biceps', brachioradialis: 'biceps', forearm_flexors: 'biceps', forearm_extensors: 'biceps', forearms: 'biceps', forearm: 'biceps',
+  triceps_brachii: 'triceps', tricep: 'triceps', triceps: 'triceps',
+  quadriceps: 'quads', quad: 'quads', legs: 'quads',
+  hamstrings: 'hamstrings', hamstring: 'hamstrings', hams: 'hamstrings',
+  gluteus_maximus: 'glutes', gluteus_medius: 'glutes', gluteus: 'glutes', glutes: 'glutes', adductors: 'glutes', abductors: 'glutes', hip_flexors: 'glutes',
+  gastrocnemius: 'calves', soleus: 'calves', tibialis_anterior: 'calves', calves: 'calves', calf: 'calves',
+  rectus_abdominis: 'abs', obliques: 'abs', transverse_abdominis: 'abs', abs: 'abs',
+};
+
+/** Maps a RepDB anatomical muscle slug to a high-level generator MuscleGroup. */
+export function normalizeToMuscleGroup(muscle: string): string {
+  const key = muscle.toLowerCase().trim().replace(/[\s-]+/g, '_');
+  return REPDB_MUSCLE_GROUP_MAP[key] ?? key;
+}
+
 export const LEVEL_VALUES: Record<DifficultyType, number> = {
   beginner: 1,
   intermediate: 2,
-  expert: 3,
+  advanced: 3,
 };
-
-export type TemplatePattern = 'fixed' | 'cycling' | 'alternating';
-
-export interface SplitVariant {
-  key: string;
-  label: string;
-  daysPerWeek: number;
-  description: string;
-  isPrimary: boolean;
-}
-
-export interface SplitConfig {
-  key: SplitType;
-  name: string;
-  baseFrequency: number;
-  validDays: number[];
-  primaryDays: number;
-  templatePattern: TemplatePattern;
-  requiresVariations: boolean;
-  description: string;
-  variants: SplitVariant[];
-  sortOrder: number;
-}
 
 export const SPLIT_CONFIGS: Record<SplitType, SplitConfig> = {
   ppl: {

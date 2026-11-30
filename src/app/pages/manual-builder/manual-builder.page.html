@@ -406,9 +406,9 @@
                     <div class="ex-top">
                       <div class="ex-idx">{{ exIndex + 1 }}</div>
                       <div class="ex-details">
-                        <strong class="ex-name">{{ ex.name }}</strong>
+                        <strong class="ex-name">{{ ex.name_en }}</strong>
                         <div class="ex-muscles">
-                          @for (m of ex.target_muscles; track m) {
+                          @for (m of ex.primary_muscles; track m) {
                           <span class="muscle-tag">{{ capitalizeMuscle(m) }}</span>
                           }
                         </div>

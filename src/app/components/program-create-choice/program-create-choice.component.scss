@@ -10,7 +10,7 @@
 }
 
 .choice-library {
-  max-width: 80rem;
+  max-width: 90rem;
   margin: 0 auto;
   padding: 1.5rem 1rem 5rem;
   animation: fadeUp 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
@@ -90,7 +90,7 @@
 /* INSTANT AI PROMPT BAR */
 .choice-ai-prompt-bar {
   width: 100%;
-  max-width: 76rem;
+  max-width: 90rem;
   margin: 0 auto 2rem;
   box-sizing: border-box;
   background: linear-gradient(145deg, rgba(32, 28, 52, 0.92) 0%, rgba(22, 22, 34, 0.95) 100%);
@@ -282,7 +282,7 @@
   grid-template-columns: 1fr;
   gap: 1.5rem;
   width: 100%;
-  max-width: 76rem;
+  max-width: 90rem;
   margin: 0 auto;
   box-sizing: border-box;
 }
@@ -456,13 +456,13 @@
   font-weight: 800;
   border: none;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: transform 0.2s ease, filter 0.2s ease, box-shadow 0.2s ease;
   user-select: text;
   -webkit-user-select: text;
 
   ion-icon {
     font-size: 1rem;
-    transition: transform 0.2s;
+    transition: transform 0.2s ease;
   }
 
   &:hover ion-icon {
@@ -476,7 +476,8 @@
   box-shadow: 0 0.25rem 1rem rgba(229, 177, 58, 0.35);
 
   &:hover {
-    background: #ffd05b;
+    filter: brightness(1.12);
+    box-shadow: 0 0.375rem 1.25rem rgba(229, 177, 58, 0.5);
   }
 }
 
@@ -486,7 +487,8 @@
   box-shadow: 0 0.25rem 1rem rgba(16, 185, 129, 0.35);
 
   &:hover {
-    background: #34d399;
+    filter: brightness(1.12);
+    box-shadow: 0 0.375rem 1.25rem rgba(16, 185, 129, 0.5);
   }
 }
 
@@ -496,8 +498,8 @@
   box-shadow: 0 0.25rem 1rem rgba(108, 92, 231, 0.35);
 
   &:hover {
-    background: #a29bfe;
-    color: #12121c;
+    filter: brightness(1.15);
+    box-shadow: 0 0.375rem 1.25rem rgba(108, 92, 231, 0.5);
   }
 }
 

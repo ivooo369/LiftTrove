@@ -3,6 +3,7 @@ import { NavController } from '@ionic/angular';
 import { AuthService } from '../../services/auth.service';
 import { SupabaseService } from '../../services/supabase.service';
 import { ToastService } from '../../services/toast.service';
+import { REPDB_EQUIPMENT_CATEGORIES, formatEquipmentName } from '../../shared/equipment-icons';
 @Component({
   selector: 'app-sign-up',
   templateUrl: './sign-up.page.html',
@@ -54,47 +55,7 @@ export class SignUpPage implements OnInit, OnDestroy {
     { value: 'other', label: 'Other' },
   ];
 
-  readonly equipmentCategories = [
-    {
-      label: 'Essentials',
-      items: ['bodyweight', 'barbell', 'dumbbell', 'flat-bench', 'pull-up-bar'],
-      primary: true,
-    },
-    {
-      label: 'Common Additions',
-      items: ['incline-bench', 'kettlebells', 'bands', 'cable', 'dip-station', 'plates', 'e-z-bar'],
-      primary: true,
-    },
-    {
-      label: 'Benches & Racks',
-      items: ['decline-bench', 'preacher-bench', 'parallel-bars', 'rings', 'suspension-trx', 'landmine'],
-    },
-    {
-      label: 'Plate-Loaded Machines',
-      items: ['smith-machine', 'leverage-machine', 'leg-press', 'hack-squat'],
-    },
-    {
-      label: 'Selectorized Machines',
-      items: [
-        'chest-press', 'leg-curl', 'leg-extension', 'shoulder-press',
-        'seated-row', 'pec-fly', 'calf-machine', 'ab-machine',
-        'back-extension', 'reverse-hyper', 'thigh-abductor', 'thigh-adductor',
-        'bicep-curl-machine', 'triceps-extension-machine', 'dip-machine', 'glute-ham-raise'
-      ],
-    },
-    {
-      label: 'Cable Attachments',
-      items: ['rope'],
-    },
-    {
-      label: 'Cardio',
-      items: ['treadmill', 'stationary-bike', 'rowing-machine', 'elliptical', 'stairmaster'],
-    },
-    {
-      label: 'Specialty',
-      items: ['sled', 'battle-ropes', 'chains', 'medicine-ball', 'stability-ball', 'foam-roll'],
-    },
-  ];
+  readonly equipmentCategories = REPDB_EQUIPMENT_CATEGORIES;
 
   expandedCategories = new Set<string>(['Essentials', 'Common Additions']);
 private onDocClick = (event: Event) => {
@@ -217,10 +178,7 @@ private onDocClick = (event: Event) => {
   }
 
   formatEquipmentName(name: string): string {
-    return name
-      .split('-')
-      .map(w => w.charAt(0).toUpperCase() + w.slice(1))
-      .join(' ');
+    return formatEquipmentName(name);
   }
 
   async onFileSelected(event: Event) {

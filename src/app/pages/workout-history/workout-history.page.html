@@ -14,7 +14,7 @@
             <ion-icon name="document-text-outline"></ion-icon>
             <span>PDF Report</span>
           </button>
-          <button type="button" class="hero-sync-btn" (click)="historyService.loadHistory()" title="Sync with Cloud">
+          <button type="button" class="hero-sync-btn" (click)="historyService.loadHistory(true)" title="Sync with Cloud">
             <ion-icon name="sync-outline"></ion-icon>
             <span>Sync</span>
           </button>
@@ -80,6 +80,15 @@
       >
         <ion-icon name="trophy-outline"></ion-icon>
         <span>PR Trophy Shelf ({{ historyService.prs().length }})</span>
+      </button>
+      <button
+        type="button"
+        class="nav-tab-btn"
+        [class.active]="activeTab() === 'bodyweight'"
+        (click)="setTab('bodyweight')"
+      >
+        <ion-icon name="scale-outline"></ion-icon>
+        <span>Bodyweight ({{ bodyweightService.logs().length }})</span>
       </button>
       <button
         type="button"
@@ -314,8 +323,8 @@
                       <div class="log-exercise-item">
                         <div class="log-ex-title-row">
                           <span class="log-ex-title">{{ ex.exercise_name }}</span>
-                          @if (ex.target_muscles && ex.target_muscles.length > 0) {
-                            <span class="log-ex-muscle">{{ ex.target_muscles[0] | titlecase }}</span>
+                          @if (ex.primary_muscles && ex.primary_muscles.length > 0) {
+                            <span class="log-ex-muscle">{{ formatMuscle(ex.primary_muscles[0]) }}</span>
                           }
                         </div>
 
@@ -404,7 +413,91 @@
       </div>
     }
 
-    <!-- TAB 4: DATA, EXPORT & BACKUP -->
+    <!-- TAB 4: BODYWEIGHT TRACKER -->
+    @if (activeTab() === 'bodyweight') {
+      <div class="tab-pane bodyweight-pane">
+        <div class="bw-stats-grid">
+          <div class="bw-stat-card">
+            <span class="bw-stat-label">CURRENT WEIGHT</span>
+            <span class="bw-stat-val highlight">
+              {{ bodyweightService.latestWeight() !== null ? (bodyweightService.latestWeight() + ' ' + bodyweightService.athleteUnit()) : '—' }}
+            </span>
+          </div>
+          <div class="bw-stat-card">
+            <span class="bw-stat-label">STARTING WEIGHT</span>
+            <span class="bw-stat-val">
+              {{ bodyweightService.startingWeight() !== null ? (bodyweightService.startingWeight() + ' ' + bodyweightService.athleteUnit()) : '—' }}
+            </span>
+          </div>
+          <div class="bw-stat-card">
+            <span class="bw-stat-label">30-DAY CHANGE</span>
+            <span class="bw-stat-val" [class.pos]="bodyweightService.thirtyDayChange() > 0" [class.neg]="bodyweightService.thirtyDayChange() < 0">
+              {{ bodyweightService.thirtyDayChange() > 0 ? '+' : '' }}{{ bodyweightService.thirtyDayChange() }} {{ bodyweightService.athleteUnit() }}
+            </span>
+          </div>
+          <div class="bw-stat-card">
+            <span class="bw-stat-label">NET CHANGE</span>
+            <span class="bw-stat-val" [class.pos]="bodyweightService.netChange() > 0" [class.neg]="bodyweightService.netChange() < 0">
+              {{ bodyweightService.netChange() > 0 ? '+' : '' }}{{ bodyweightService.netChange() }} {{ bodyweightService.athleteUnit() }}
+            </span>
+          </div>
+        </div>
+
+        <div class="bw-log-form-card">
+          <h3>Log Today's Bodyweight</h3>
+          <div class="bw-form-row">
+            <input
+              type="number"
+              step="0.1"
+              min="20"
+              max="400"
+              class="bw-input"
+              [placeholder]="'Weight (' + bodyweightService.athleteUnit() + ')'"
+              [value]="bwWeightInput()"
+              (input)="bwWeightInput.set($any($event.target).value)"
+            />
+            <input
+              type="text"
+              class="bw-input bw-notes"
+              placeholder="Notes (optional, e.g. morning fasted)"
+              [value]="bwNotesInput()"
+              (input)="bwNotesInput.set($any($event.target).value)"
+            />
+            <button type="button" class="gold-cta-btn" (click)="submitBodyweight()" [disabled]="!bwWeightInput()">
+              <ion-icon name="add-outline"></ion-icon>
+              <span>Log Weight</span>
+            </button>
+          </div>
+        </div>
+
+        @if (bodyweightService.logs().length === 0) {
+          <div class="empty-history-card">
+            <ion-icon name="scale-outline" class="empty-icon"></ion-icon>
+            <h3>No Bodyweight Entries Yet</h3>
+            <p>Log your weigh-ins above to track 30-day and overall bodyweight trends.</p>
+          </div>
+        } @else {
+          <div class="bw-logs-list">
+            @for (entry of bodyweightService.logs(); track entry.id) {
+              <div class="bw-log-row">
+                <div class="bw-log-main">
+                  <span class="bw-log-weight">{{ entry.weight }} {{ entry.unit }}</span>
+                  <span class="bw-log-date">{{ formatDate(entry.logged_at) }}</span>
+                  @if (entry.notes) {
+                    <span class="bw-log-notes">{{ entry.notes }}</span>
+                  }
+                </div>
+                <button type="button" class="bw-del-btn" (click)="bodyweightService.deleteLog(entry.id)" title="Delete entry">
+                  <ion-icon name="trash-outline"></ion-icon>
+                </button>
+              </div>
+            }
+          </div>
+        }
+      </div>
+    }
+
+    <!-- TAB 5: DATA, EXPORT & BACKUP -->
     @if (activeTab() === 'backup') {
       <div class="tab-pane backup-pane">
         <div class="backup-grid">

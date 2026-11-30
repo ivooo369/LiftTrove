@@ -36,7 +36,7 @@ export class LinearProgression implements ProgressionStrategy {
   }
 
   private getExerciseKey(exercise: any): string {
-    const name = (exercise?.name ?? '').toLowerCase();
+    const name = (exercise?.name_en ?? '').toLowerCase();
 
     // Map to base movement patterns
     const patterns: Record<string, string[]> = {

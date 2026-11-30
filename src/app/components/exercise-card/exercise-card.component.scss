@@ -129,18 +129,24 @@
   color: #eab839;
 }
 
-.level-expert {
+.level-advanced {
   color: #ff7171;
 }
 
-.partner-badge {
+.top-badges-right {
   position: absolute;
   top: 0.5rem;
   right: 0.5rem;
   z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 0.3125rem;
+}
+
+.unilateral-badge {
   font-size: 0.625rem;
   font-weight: 700;
-  padding: 0.1875rem 0.5rem;
+  padding: 0.1875rem 0.4375rem;
   border-radius: 62.375rem;
   background: rgba(18, 19, 28, 0.85);
   border: 1px solid rgba(229, 177, 58, 0.45);
@@ -149,9 +155,30 @@
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
+  line-height: 1;
 
   ion-icon {
     font-size: 0.75rem;
+  }
+}
+
+.met-badge {
+  font-size: 0.625rem;
+  font-weight: 700;
+  padding: 0.1875rem 0.4375rem;
+  border-radius: 62.375rem;
+  background: rgba(18, 19, 28, 0.85);
+  border: 1px solid rgba(249, 115, 22, 0.5);
+  color: #f97316;
+  backdrop-filter: blur(4px);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  line-height: 1;
+
+  ion-icon {
+    font-size: 0.75rem;
+    color: #f97316;
   }
 }
 
@@ -204,6 +231,13 @@
   background: var(--ion-color-tertiary);
 }
 
+.tag-more-primary {
+  color: var(--ion-color-tertiary-contrast);
+  background: var(--ion-color-tertiary);
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .tag-more,
 .tag-secondary {
   color: var(--ion-color-tertiary);
@@ -234,6 +268,29 @@
   font-size: 0.75rem;
 }
 
+.exercise-meta .meta.met-meta {
+  color: #f97316;
+  opacity: 0.95;
+
+  ion-icon {
+    color: #f97316;
+  }
+}
+
+.bodyweight-pill {
+  font-size: 0.625rem;
+  font-weight: 700;
+  color: #4ade80;
+  background: rgba(74, 222, 128, 0.12);
+  border: 1px solid rgba(74, 222, 128, 0.25);
+  padding: 0.0625rem 0.3125rem;
+  border-radius: 0.25rem;
+  text-transform: uppercase;
+  letter-spacing: 0.025rem;
+  margin-left: auto;
+  align-self: center;
+}
+
 .exercise-footer {
   margin-top: auto;
   padding-top: 0.625rem;
@@ -250,6 +307,13 @@
   ion-icon {
     font-size: 0.75rem;
   }
+}
+
+.aux-bench-tag {
+  color: #e5b13a;
+  opacity: 0.95;
+  font-weight: 600;
+  margin-left: 0.125rem;
 }
 
 @keyframes fadeUp {

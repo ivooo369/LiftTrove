@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { SupabaseService } from './supabase.service';
 import { AuthService } from './auth.service';
+import { ExerciseCatalogService } from './exercise-catalog.service';
 import {
   DbBookmark,
   DbDayWithExercises,
@@ -12,35 +13,25 @@ import {
   GeneratorSettings,
 } from '../models/database.types';
 import { DbExercise } from '../models/database.types';
+import type { ProgramQuery, ProgramPage, NewProgramData } from '../models/interfaces';
+export type { ProgramQuery, ProgramPage, NewProgramData } from '../models/interfaces';
 
-export interface ProgramQuery {
-  page: number;
-  pageSize: number;
-  search: string;
-  difficulty: string[];
-  goal: string[];
-  authorId?: string;
-  authorIds?: string[];
-  savedByCurrentUser?: boolean;
-  bookmarked?: boolean;
-  sortBy: 'newest' | 'oldest' | 'most_cloned' | 'most_bookmarked';
-  sortAsc: boolean;
-}
 
-export interface ProgramPage {
-  programs: DbWorkoutProgramWithStats[];
-  total: number;
-}
-
-export interface NewProgramData {
-  title: string;
-  description: string | null;
-  cover_color: string;
-  difficulty: 'beginner' | 'intermediate' | 'expert';
-  goal_category: string[];
-  is_public: boolean;
-  generator_settings?: GeneratorSettings | null;
-  days: { day_name: string; day_notes?: string }[];
+export function normalizeProgramTextArray(value: unknown, fallback: string[] = []): string[] {
+  const out: string[] = [];
+  const collect = (input: unknown): void => {
+    if (Array.isArray(input)) {
+      for (const item of input) collect(item);
+    } else if (typeof input === 'string') {
+      const trimmed = input.trim();
+      if (trimmed) out.push(trimmed);
+    } else if (input !== null && input !== undefined) {
+      const text = String(input).trim();
+      if (text) out.push(text);
+    }
+  };
+  collect(value);
+  return out.length > 0 ? out : [...fallback];
 }
 
 @Injectable({
@@ -49,7 +40,8 @@ export interface NewProgramData {
 export class ProgramService {
   constructor(
     private supabaseService: SupabaseService,
-    private authService: AuthService
+    private authService: AuthService,
+    private catalogService: ExerciseCatalogService
   ) {}
 
   async getPublicPrograms(query: ProgramQuery): Promise<ProgramPage> {
@@ -363,6 +355,18 @@ export class ProgramService {
     return [...exercises].sort((a, b) => a.sort_order - b.sort_order);
   }
 
+  private normalizeDifficulty(value: unknown): 'beginner' | 'intermediate' | 'advanced' {
+    const raw = typeof value === 'string' ? value.trim().toLowerCase() : '';
+    if (raw === 'beginner' || raw === 'intermediate' || raw === 'advanced') {
+      return raw;
+    }
+    return 'intermediate';
+  }
+
+  private normalizeTextArray(value: unknown, fallback: string[] = []): string[] {
+    return normalizeProgramTextArray(value, fallback);
+  }
+
   async createProgram(data: NewProgramData): Promise<DbWorkoutProgram> {
     const user = this.authService.user;
     if (!user) {
@@ -374,16 +378,16 @@ export class ProgramService {
     const { data: program, error: programError } = await supabase
       .from('workout_programs')
       .insert({
-        title: data.title,
+        title: (data.title || 'Untitled Program').trim() || 'Untitled Program',
         description: data.description,
-        cover_color: data.cover_color,
-        difficulty: data.difficulty,
-        goal_category: data.goal_category,
+        cover_color: data.cover_color || '#6c5ce7',
+        difficulty: this.normalizeDifficulty(data.difficulty),
+        goal_category: this.normalizeTextArray(data.goal_category, ['hypertrophy']),
         author_id: user.id,
         is_public: data.is_public,
         generator_settings: data.generator_settings ?? null,
-        tags: data.generator_settings?.program_tags ?? [],
-        schedule_days: data.generator_settings?.schedule_days ?? [],
+        tags: this.normalizeTextArray(data.generator_settings?.program_tags),
+        schedule_days: this.normalizeTextArray(data.generator_settings?.schedule_days),
       })
       .select()
       .single();
@@ -423,7 +427,7 @@ export class ProgramService {
       days: Array<{
         day_name: string;
         exercises: Array<{
-          exercise: { id: string };
+          exercise: { id: string; name_en?: string; name?: string };
           sets: number;
           reps: string;
           rest_seconds: number;
@@ -444,8 +448,8 @@ export class ProgramService {
       title: generated.title || 'Custom Routine',
       description: generated.description || null,
       cover_color: '#6c5ce7',
-      difficulty: gs?.difficulty || 'intermediate',
-      goal_category: gs?.goal_category || ['hypertrophy'],
+      difficulty: this.normalizeDifficulty(gs?.difficulty),
+      goal_category: this.normalizeTextArray(gs?.goal_category, ['hypertrophy']),
       is_public: isPublic,
       generator_settings: generated.generator_settings,
       days: generated.days.map((d) => ({ day_name: d.day_name })),
@@ -467,7 +471,7 @@ export class ProgramService {
     const dayMap = new Map(existingDays.map((d) => [d.day_name, d.id]));
     const allExercises: {
       day_id: string;
-      exercise_id: string;
+      exercise_id: string | null;
       sets: number;
       reps: string;
       rest_seconds: number;
@@ -481,13 +485,19 @@ export class ProgramService {
 
       for (let j = 0; j < genDay.exercises.length; j++) {
         const genEx = genDay.exercises[j];
+        const isSynthetic = !genEx.exercise?.id || genEx.exercise.id.startsWith('imported_');
+        const customName = genEx.exercise?.name_en || genEx.exercise?.name;
+        const customNotes = isSynthetic
+          ? [customName, genEx.notes].filter(Boolean).join(' — ') || null
+          : (genEx.notes ?? null);
+
         allExercises.push({
           day_id: dayId,
-          exercise_id: genEx.exercise.id,
+          exercise_id: isSynthetic ? null : genEx.exercise.id,
           sets: Math.max(1, Math.round(genEx.sets)),
           reps: genEx.reps || '8-12',
           rest_seconds: Math.max(15, Math.round(genEx.rest_seconds || 90)),
-          notes: genEx.notes ?? null,
+          notes: customNotes,
           sort_order: j,
         });
       }
@@ -512,13 +522,13 @@ export class ProgramService {
     if (data.title !== undefined) updates['title'] = data.title;
     if (data.description !== undefined) updates['description'] = data.description;
     if (data.cover_color !== undefined) updates['cover_color'] = data.cover_color;
-    if (data.difficulty !== undefined) updates['difficulty'] = data.difficulty;
-    if (data.goal_category !== undefined) updates['goal_category'] = data.goal_category;
+    if (data.difficulty !== undefined) updates['difficulty'] = this.normalizeDifficulty(data.difficulty);
+    if (data.goal_category !== undefined) updates['goal_category'] = this.normalizeTextArray(data.goal_category, ['hypertrophy']);
     if (data.is_public !== undefined) updates['is_public'] = data.is_public;
     if (data.generator_settings !== undefined) {
       updates['generator_settings'] = data.generator_settings;
-      updates['tags'] = data.generator_settings?.program_tags ?? [];
-      updates['schedule_days'] = data.generator_settings?.schedule_days ?? [];
+      updates['tags'] = this.normalizeTextArray(data.generator_settings?.program_tags);
+      updates['schedule_days'] = this.normalizeTextArray(data.generator_settings?.schedule_days);
     }
 
     const { data: program, error } = await supabase
@@ -705,19 +715,7 @@ export class ProgramService {
   }
 
   async getExercisesByIds(ids: string[]): Promise<DbExercise[]> {
-    if (ids.length === 0) return [];
-
-    const supabase = this.supabaseService.supabase;
-    const { data, error } = await supabase
-      .from('exercises')
-      .select('*')
-      .in('id', ids);
-
-    if (error) {
-      throw new Error(error.message);
-    }
-
-    return (data as DbExercise[]) ?? [];
+    return this.catalogService.getByIds(ids);
   }
 
   async cloneProgram(sourceId: string, modifications?: Partial<NewProgramData>): Promise<DbWorkoutProgram> {

@@ -1,0 +1,201 @@
+<app-header></app-header>
+
+<ion-content class="pricing-content">
+  <div class="page-footer-shell">
+    <div class="page-footer-shell__body">
+
+      <!-- Hero Header -->
+      <section class="pricing-hero">
+        <div class="hero-eyebrow-pill">
+          <ion-icon name="flash" class="eyebrow-flash"></ion-icon>
+          <span>LIFTTROVE PRO • LEVEL UP YOUR TRAINING</span>
+        </div>
+
+        <h1 class="pricing-headline">
+          Transparent Pro Membership <br />
+          <span class="gradient-text">Choose Your Preferred Cadence</span>
+        </h1>
+
+        <p class="pricing-subheadline">
+          All plans include the complete, unrestricted LiftTrove Pro experience: unlimited AI Sparks,
+          100% ad-free training, uncapped active routines, and lifetime progressive overload tracking.
+        </p>
+
+        <!-- Current Status Chip if Logged In -->
+        @if (authService.user) {
+        <div class="current-tier-chip">
+          <span class="tier-indicator-dot" [class.pro]="userTier() !== 'free'"></span>
+          <span>
+            Your Current Status:
+            <strong *ngIf="userTier() === 'free'">Free Athlete</strong>
+            <strong *ngIf="userTier() === 'pro'">Pro Member</strong>
+            <strong *ngIf="userTier() === 'lifetime'">Lifetime VIP Member</strong>
+          </span>
+        </div>
+        }
+
+      </section>
+
+      <!-- 3 Subscription Cards Grid (Focused, Clean, Equal Visual Weight) -->
+      <section class="pricing-cards-section">
+        <div class="pricing-grid">
+
+          <!-- CARD 1: MONTHLY PRO -->
+          <div class="pricing-card card-monthly">
+            <div class="card-header">
+              <div class="card-badge-row">
+                <span class="plan-badge">MONTHLY BILLING</span>
+              </div>
+              <h2 class="plan-name">Monthly Pro</h2>
+              <p class="plan-tagline">Full Pro access with month-to-month flexibility.</p>
+            </div>
+
+            <div class="card-pricing">
+              <div class="price-row">
+                <span class="currency-symbol">$</span>
+                <span class="price-val">4.99</span>
+                <span class="price-period">/ month</span>
+              </div>
+              <div class="price-sub-note">Flexible month-to-month billing</div>
+              <div class="billing-recur-info">Billed monthly &bull; Cancel anytime with 1 click</div>
+            </div>
+
+            <div class="card-cta-wrap">
+              <button type="button" class="plan-cta-btn" [disabled]="isProcessing()" (click)="selectPlan(plans[0])">
+                <span>Select Monthly Plan</span>
+                <ion-icon name="arrow-forward-outline"></ion-icon>
+              </button>
+            </div>
+          </div>
+
+          <!-- CARD 2: ANNUAL PRO -->
+          <div class="pricing-card card-annual">
+            <div class="card-header">
+              <div class="card-badge-row">
+                <span class="plan-badge">ANNUAL BILLING</span>
+                <span class="annual-discount-badge" title="-50% per month compared to monthly plan">
+                  <ion-icon name="star" class="discount-star-icon"></ion-icon>
+                  <span>-50% / MONTH</span>
+                </span>
+              </div>
+              <h2 class="plan-name">Annual Pro</h2>
+              <p class="plan-tagline">Full Pro access billed once per year.</p>
+            </div>
+
+            <div class="card-pricing">
+              <div class="price-row">
+                <span class="currency-symbol">$</span>
+                <span class="price-val">29.99</span>
+                <span class="price-period">/ year</span>
+              </div>
+              <div class="price-sub-note">($2.50 / month &bull; Save 50%)</div>
+              <div class="billing-recur-info">Billed annually at $29.99 &bull; Cancel anytime</div>
+            </div>
+
+            <div class="card-cta-wrap">
+              <button type="button" class="plan-cta-btn" [disabled]="isProcessing()" (click)="selectPlan(plans[1])">
+                <span>Select Annual Plan</span>
+                <ion-icon name="arrow-forward-outline"></ion-icon>
+              </button>
+            </div>
+          </div>
+
+          <!-- CARD 3: LIFETIME PASS -->
+          <div class="pricing-card card-lifetime">
+            <div class="card-header">
+              <div class="card-badge-row">
+                <span class="plan-badge">ONE-TIME PAYMENT</span>
+              </div>
+              <h2 class="plan-name">Lifetime Pass</h2>
+              <p class="plan-tagline">Full Pro access forever with a single payment.</p>
+            </div>
+
+            <div class="card-pricing">
+              <div class="price-row">
+                <span class="currency-symbol">$</span>
+                <span class="price-val">59.99</span>
+                <span class="price-period">one-time</span>
+              </div>
+              <div class="price-sub-note">(Pay once &bull; Owned forever)</div>
+              <div class="billing-recur-info">Single one-time payment &bull; Never billed again</div>
+            </div>
+
+            <div class="card-cta-wrap">
+              <button type="button" class="plan-cta-btn" [disabled]="isProcessing()" (click)="selectPlan(plans[2])">
+                <span>Select Lifetime Plan</span>
+                <ion-icon name="arrow-forward-outline"></ion-icon>
+              </button>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- Detailed Feature Comparison: Free User vs. LiftTrove Pro -->
+      <section class="comparison-section">
+        <div class="section-heading-wrap">
+          <span class="sub-pill">FULL BREAKDOWN</span>
+          <h2 class="section-title">Free Athlete vs. LiftTrove Pro</h2>
+          <p class="section-desc">Compare the features included in the Free tier against Full Pro access (available on
+            all 3 plans).</p>
+        </div>
+
+        <div class="comparison-table-wrapper">
+          <table class="comparison-table">
+            <thead>
+              <tr>
+                <th class="col-feature">Feature / Capability</th>
+                <th class="col-free">Free Athlete</th>
+                <th class="col-pro highlight-col">LiftTrove Pro (Monthly / Annual / Lifetime)</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of comparisonRows; track row.feature) {
+              <tr>
+                <td class="cell-feature">
+                  <strong>{{ row.feature }}</strong>
+                </td>
+                <td class="cell-free">
+                  <span class="val-free">{{ row.free }}</span>
+                </td>
+                <td class="cell-pro highlight-col">
+                  <span class="val-pro">{{ row.pro }}</span>
+                </td>
+              </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Interactive FAQ Accordion -->
+      <section class="faq-section">
+        <div class="section-heading-wrap">
+          <span class="sub-pill">QUESTIONS & ANSWERS</span>
+          <h2 class="section-title">Frequently Asked Questions</h2>
+          <p class="section-desc">Everything you need to know about LiftTrove memberships and billing.</p>
+        </div>
+
+        <div class="faq-accordion">
+          @for (faq of faqs; track faq.q; let i = $index) {
+          <div class="faq-item" [class.open]="expandedFaq() === i" (click)="toggleFaq(i)">
+            <div class="faq-question">
+              <span class="faq-q-text">{{ faq.q }}</span>
+              <ion-icon class="faq-chevron"
+                [name]="expandedFaq() === i ? 'chevron-up-outline' : 'chevron-down-outline'"></ion-icon>
+            </div>
+            @if (expandedFaq() === i) {
+            <div class="faq-answer">
+              <p>{{ faq.a }}</p>
+            </div>
+            }
+          </div>
+          }
+        </div>
+      </section>
+
+    </div>
+
+    <app-footer></app-footer>
+  </div>
+</ion-content>

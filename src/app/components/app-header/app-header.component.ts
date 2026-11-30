@@ -4,6 +4,7 @@ import { filter, Subscription } from 'rxjs';
 import { NavController } from '@ionic/angular';
 import { AuthService } from '../../services/auth.service';
 import { SupabaseService } from '../../services/supabase.service';
+import { AiService } from '../../services/ai.service';
 
 @Component({
   selector: 'app-header',
@@ -15,6 +16,9 @@ export class AppHeaderComponent implements OnInit, OnDestroy {
   activeTab = 'discovery';
   avatarUrl = '';
   profileUsername = '';
+  sparksOpen = false;
+  sparksEvent?: Event;
+  private sparksCloseTimer?: ReturnType<typeof setTimeout>;
   private sub?: Subscription;
   private subAvatar?: Subscription;
 
@@ -23,11 +27,13 @@ export class AppHeaderComponent implements OnInit, OnDestroy {
     private navCtrl: NavController,
     private authService: AuthService,
     private supabaseService: SupabaseService,
+    public aiService: AiService,
     private cdr: ChangeDetectorRef
   ) {}
 
   ngOnInit() {
     this.updateActiveTab(this.router.url);
+    void this.aiService.loadCredits(this.authService.user?.id);
 
     this.sub = this.router.events
       .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd))
@@ -39,6 +45,7 @@ export class AppHeaderComponent implements OnInit, OnDestroy {
     this.subAvatar = this.authService.avatarUrl$.subscribe((url) => {
       this.avatarUrl = url;
       void this.loadProfileUsername();
+      void this.aiService.loadCredits(this.authService.user?.id);
       this.cdr.markForCheck();
     });
     void this.loadProfileUsername();
@@ -72,14 +79,33 @@ export class AppHeaderComponent implements OnInit, OnDestroy {
     const match = url.match(/\/tabs\/([\w-]+)/);
     if (match) {
       this.activeTab = match[1];
+    } else if (url.startsWith('/pricing')) {
+      this.activeTab = 'pricing';
     } else {
       this.activeTab = '';
     }
   }
 
   ngOnDestroy() {
+    clearTimeout(this.sparksCloseTimer);
     this.sub?.unsubscribe();
     this.subAvatar?.unsubscribe();
+  }
+
+  onSparksEnter(ev?: Event) {
+    clearTimeout(this.sparksCloseTimer);
+    if (ev && !this.sparksOpen) {
+      this.sparksEvent = ev;
+    }
+    this.sparksOpen = true;
+  }
+
+  onSparksLeave() {
+    clearTimeout(this.sparksCloseTimer);
+    this.sparksCloseTimer = setTimeout(() => {
+      this.sparksOpen = false;
+      this.cdr.markForCheck();
+    }, 200);
   }
 
   get isOnProgramCreation(): boolean {

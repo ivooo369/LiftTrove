@@ -40,9 +40,11 @@ begin
     return jsonb_build_object('success', false, 'error', 'Profile not found');
   end if;
 
-  -- If reset timestamp has passed, replenish to at least 5 credits and advance reset timestamp by 24 hours
-  if v_now >= v_reset_at then
-    v_credits := greatest(v_credits, 5);
+  -- If reset timestamp has passed and balance is below 5, add 1 spark per elapsed 24h period (capped at 5)
+  if v_credits < 5 and v_now >= v_reset_at then
+    v_credits := least(5, v_credits + floor(extract(epoch from (v_now - v_reset_at)) / 86400)::int + 1);
+    v_reset_at := v_now + interval '1 day';
+  elsif v_credits >= 5 then
     v_reset_at := v_now + interval '1 day';
   end if;
 

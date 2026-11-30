@@ -14,8 +14,9 @@ import { IonicModule } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import { HoverAnimDirective } from '../hover-anim/hover-anim.directive';
 import { TruncateChipsDirective } from '../truncate-chips/truncate-chips.directive';
-import { DbExercise } from '../../models/database.types';
-import { equipmentIcon } from '../../shared/equipment-icons';
+import { DbExercise, getExerciseImages, getExerciseThumb } from '../../models/database.types';
+import { equipmentIcon, formatEquipmentName, getAuxiliaryEquipment, registerCustomEquipmentIcons } from '../../shared/equipment-icons';
+import { formatMuscleList, formatMuscleName, formatSecondaryMuscles } from '../../shared/muscle-map';
 
 @Component({
   selector: 'app-exercise-card',
@@ -41,7 +42,27 @@ export class ExerciseCardComponent implements OnChanges {
   readonly loaded = signal(false);
 
   constructor(private cdr: ChangeDetectorRef) {
-    addIcons({ 'bench-outline': 'assets/images/bench-outline.svg' });
+    registerCustomEquipmentIcons();
+  }
+
+  get exerciseImages(): string[] {
+    return getExerciseImages(this.exercise);
+  }
+
+  get exerciseThumb(): string {
+    return getExerciseThumb(this.exercise);
+  }
+
+  get exercisePeak(): string {
+    return this.exercise?.images?.flat?.peak || '';
+  }
+
+  get primaryMuscles(): string[] {
+    return formatMuscleList(this.exercise?.primary_muscles);
+  }
+
+  get secondaryMuscles(): string[] {
+    return formatSecondaryMuscles(this.exercise?.secondary_muscles, this.exercise?.primary_muscles);
   }
 
   ngOnChanges(changes: SimpleChanges): void {
@@ -62,14 +83,15 @@ export class ExerciseCardComponent implements OnChanges {
   }
 
   hiddenMuscles(list: string[]): string {
-    return list.map((m) => this.capitalizeWords(m)).join(', ');
+    return list.map((m) => formatMuscleName(m)).join(', ');
   }
 
-  capitalizeWords(value: string): string {
-    if (!value) return '';
-    return value
-      .replace(/[-_]/g, ' ')
-      .replace(/\b\w/g, (c) => c.toUpperCase());
+  formatEquipment(value: string | null | undefined): string {
+    return formatEquipmentName(value);
+  }
+
+  getAuxEquipment(ex: DbExercise): string | null {
+    return getAuxiliaryEquipment(ex);
   }
 
   forceIcon(force: string | null): string {

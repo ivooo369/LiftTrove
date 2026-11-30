@@ -1,5 +1,6 @@
 import { Component, OnInit } from '@angular/core';
 import { AuthService } from './services/auth.service';
+import { registerCustomEquipmentIcons } from './shared/equipment-icons';
 
 @Component({
   selector: 'app-root',
@@ -8,7 +9,9 @@ import { AuthService } from './services/auth.service';
   standalone: false,
 })
 export class AppComponent implements OnInit {
-  constructor(private authService: AuthService) {}
+  constructor(private authService: AuthService) {
+    registerCustomEquipmentIcons();
+  }
 
   ngOnInit() {
     void this.authService.refreshSession();

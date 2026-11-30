@@ -303,61 +303,28 @@
                     </header>
 
                     @if (hasProfileEquipment()) {
-                    <div class="equip-category my-equipment">
-                      <button type="button" class="equip-header" (click)="toggleCategory('My Equipment')"
-                        [attr.aria-expanded]="isCategoryExpanded('My Equipment')">
-                        <span class="equip-title">My Equipment</span>
-                        <ion-icon
-                          [name]="isCategoryExpanded('My Equipment') ? 'chevron-up-outline' : 'chevron-down-outline'"
-                          class="category-toggle-icon"></ion-icon>
-                      </button>
-
-                      <div class="equip-grid" [class.expanded]="isCategoryExpanded('My Equipment')" [@fadeIn]>
-                        @if (isCategoryExpanded('My Equipment')) {
-                        @for (item of getProfileEquipment(); track item) {
-                        <button type="button" class="equip-item" [class.active]="isEquipmentSelected(item)"
-                          [class.always]="item === 'bodyweight'" (click)="onEquipmentToggle(item)"
-                          [attr.aria-pressed]="isEquipmentSelected(item)" [disabled]="item === 'bodyweight'">
-                          <span class="equip-check" [class.checked]="isEquipmentSelected(item)" aria-hidden="true">
-                            @if (isEquipmentSelected(item)) {
-                            <ion-icon name="checkmark"></ion-icon>
-                            }
-                          </span>
-                          <span class="equip-name">{{ formatEquipmentName(item) }}</span>
-                        </button>
-                        }
-                        }
-                      </div>
-                    </div>
+                      <app-equipment-category-grid
+                        label="My Equipment"
+                        [items]="getProfileEquipment()"
+                        [expanded]="isCategoryExpanded('My Equipment')"
+                        [highlighted]="true"
+                        [selectedItems]="form.get('equipment')?.value || []"
+                        (headerToggle)="toggleCategory('My Equipment')"
+                        (itemToggle)="onEquipmentToggle($event)"
+                      ></app-equipment-category-grid>
                     }
 
                     @for (cat of EQUIPMENT_CATEGORIES; track cat) {
-                    <div class="equip-category" [class.primary]="cat.primary">
-                      <button type="button" class="equip-header" (click)="toggleCategory(cat.label)"
-                        [attr.aria-expanded]="isCategoryExpanded(cat.label)">
-                        <span class="equip-title">{{ cat.label }}</span>
-                        <ion-icon [name]="isCategoryExpanded(cat.label) ? 'chevron-up-outline' : 'chevron-down-outline'"
-                          class="category-toggle-icon"></ion-icon>
-                      </button>
-
-                      <div class="equip-grid" [class.expanded]="isCategoryExpanded(cat.label)" [@fadeIn]>
-                        @if (isCategoryExpanded(cat.label)) {
-                        @for (item of cat.items; track item) {
-                        <button type="button" class="equip-item" [class.active]="isEquipmentSelected(item)"
-                          [class.always]="cat.alwaysAvailable" (click)="!cat.alwaysAvailable && onEquipmentToggle(item)"
-                          [attr.aria-pressed]="isEquipmentSelected(item)" [disabled]="cat.alwaysAvailable">
-
-                          <span class="equip-check" [class.checked]="isEquipmentSelected(item)" aria-hidden="true">
-                            @if (isEquipmentSelected(item)) {
-                            <ion-icon name="checkmark"></ion-icon>
-                            }
-                          </span>
-                          <span class="equip-name">{{ formatEquipmentName(item) }}</span>
-                        </button>
-                        }
-                        }
-                      </div>
-                    </div>
+                      <app-equipment-category-grid
+                        [label]="cat.label"
+                        [items]="cat.items"
+                        [expanded]="isCategoryExpanded(cat.label)"
+                        [primary]="!!cat.primary"
+                        [alwaysAvailable]="!!cat.alwaysAvailable"
+                        [selectedItems]="form.get('equipment')?.value || []"
+                        (headerToggle)="toggleCategory(cat.label)"
+                        (itemToggle)="onEquipmentToggle($event)"
+                      ></app-equipment-category-grid>
                     }
                   </section>
 
@@ -537,56 +504,6 @@
 
                   <section class="card glass-card">
                     <header class="card-header">
-                      <div class="card-icon gold-glow" aria-hidden="true">
-                        <ion-icon name="people-outline"></ion-icon>
-                      </div>
-                      <div class="card-meta">
-                        <h3>Training Partner</h3>
-                        <p>Specify if you train with a partner or solo. Controls partner-assisted exercises.</p>
-                      </div>
-                    </header>
-
-                    <div class="partner-cards-grid">
-                      <button type="button" class="partner-card" [class.active]="!form.value.has_partner"
-                        (click)="setPartner(false)">
-                        <div class="partner-card-icon">
-                          <ion-icon name="person-outline"></ion-icon>
-                        </div>
-                        <div class="partner-card-body">
-                          <div class="partner-card-top">
-                            <strong class="partner-card-title">Solo Lifter</strong>
-                            <span class="partner-badge-default">Default</span>
-                          </div>
-                          <p class="partner-card-desc">You train alone. Partner-assisted exercises (manual resistance,
-                            partner stretches, partner drills) are excluded.</p>
-                        </div>
-                        <div class="partner-radio-check" aria-hidden="true">
-                          <ion-icon
-                            [name]="!form.value.has_partner ? 'checkmark-circle' : 'ellipse-outline'"></ion-icon>
-                        </div>
-                      </button>
-
-                      <button type="button" class="partner-card" [class.active]="form.value.has_partner"
-                        (click)="setPartner(true)">
-                        <div class="partner-card-icon partner-duo-icon">
-                          <ion-icon name="people-outline"></ion-icon>
-                        </div>
-                        <div class="partner-card-body">
-                          <div class="partner-card-top">
-                            <strong class="partner-card-title">With a Partner</strong>
-                          </div>
-                          <p class="partner-card-desc">You have a workout partner. Allows partner drills, manual
-                            assistance, and assisted stretches.</p>
-                        </div>
-                        <div class="partner-radio-check" aria-hidden="true">
-                          <ion-icon [name]="form.value.has_partner ? 'checkmark-circle' : 'ellipse-outline'"></ion-icon>
-                        </div>
-                      </button>
-                    </div>
-                  </section>
-
-                  <section class="card glass-card">
-                    <header class="card-header">
                       <div class="card-icon cyan-glow" aria-hidden="true">
                         <ion-icon name="shield-checkmark-outline"></ion-icon>
                       </div>
@@ -690,11 +607,6 @@
                       <div class="review-stat-box">
                         <span class="stat-label">Session Duration</span>
                         <span class="stat-value">{{ form.value.session_time_minutes }} min</span>
-                      </div>
-                      <div class="review-stat-box">
-                        <span class="stat-label">Training Partner</span>
-                        <span class="stat-value">{{ form.value.has_partner ? 'With Partner 👥' : 'Solo Lifter 👤'
-                          }}</span>
                       </div>
                       <div class="review-stat-box">
                         <span class="stat-label">Equipment</span>

@@ -84,19 +84,19 @@
               <span class="ex-order-badge">{{ exIdx + 1 }}</span>
               <div class="ex-thumb-small">
                 @if (getThumbUrl(exItem.exercise); as thumb) {
-                  <img [src]="thumb" [alt]="exItem.exercise.name" loading="lazy" />
+                  <img [src]="thumb" [alt]="exItem.exercise.name_en" loading="lazy" />
                 } @else {
                   <ion-icon name="barbell-outline"></ion-icon>
                 }
               </div>
               <div class="ex-name-group">
-                <h3 class="ex-title">{{ exItem.exercise.name }}</h3>
+                <h3 class="ex-title">{{ exItem.exercise.name_en }}</h3>
                 <div class="ex-meta-chips">
-                  @if (exItem.exercise.target_muscles && exItem.exercise.target_muscles.length > 0) {
-                    <span class="ex-chip">{{ exItem.exercise.target_muscles[0] | titlecase }}</span>
+                  @if (exItem.exercise.primary_muscles && exItem.exercise.primary_muscles.length > 0) {
+                    <span class="ex-chip">{{ formatMuscle(exItem.exercise.primary_muscles[0]) }}</span>
                   }
-                  @if (exItem.exercise.equipments && exItem.exercise.equipments.length > 0) {
-                    <span class="ex-chip ex-chip--equip">{{ exItem.exercise.equipments[0] | titlecase }}</span>
+                  @if (exItem.exercise.equipment) {
+                    <span class="ex-chip ex-chip--equip">{{ exItem.exercise.equipment | titlecase }}</span>
                   }
                   @if (exItem.restSeconds) {
                     <span class="ex-chip ex-chip--rest">

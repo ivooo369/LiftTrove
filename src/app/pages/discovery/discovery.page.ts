@@ -49,7 +49,7 @@ export class DiscoveryPage implements OnInit {
     { value: 'all', label: 'All Levels' },
     { value: 'beginner', label: 'Beginner' },
     { value: 'intermediate', label: 'Intermediate' },
-    { value: 'expert', label: 'Expert' },
+    { value: 'advanced', label: 'Advanced' },
   ];
 
   readonly sortOptions = [

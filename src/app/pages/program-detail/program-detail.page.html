@@ -378,40 +378,32 @@
                             @for (exLink of item.day.exercises; track trackByExercise(j, exLink); let j = $index) {
                               <div
                                 class="exercise-in-day"
-                                [appHoverAnim]="exLink.exercise?.images || []"
+                                [appHoverAnim]="exLink.exercise ? getExerciseImages(exLink.exercise) : []"
                                 (click)="openExerciseModal(exLink.exercise, $event)"
                               >
                                 <div class="ex-left-col">
                                   <span class="ex-order">{{ j + 1 }}</span>
 
-                                  <div class="ex-thumb" [class.has-hover]="(exLink.exercise?.images?.length || 0) > 1">
+                                  <div class="ex-thumb" [class.has-hover]="!!exLink.exercise?.images?.flat?.peak">
                                     @if (exLink.exercise; as ex) {
-                                      @if (ex.images && ex.images.length > 0) {
+                                      @if (getExerciseThumb(ex); as thumb) {
                                         <img
                                           class="frame frame-0"
-                                          [src]="ex.images[0] || ex.gif_url || ''"
+                                          [src]="thumb"
                                           loading="lazy"
                                           decoding="async"
-                                          [alt]="ex.name"
+                                          [alt]="ex.name_en"
                                         />
-                                        @if (ex.images.length > 1) {
+                                        @if (ex.images.flat?.peak; as peak) {
                                           <img
                                             class="frame frame-1"
-                                            [src]="ex.images[1]"
-                                            loading="lazy"
+                                            [src]="peak"
+                                            loading="eager"
                                             decoding="async"
                                             alt=""
                                             aria-hidden="true"
                                           />
                                         }
-                                      } @else if (ex.gif_url) {
-                                        <img
-                                          class="frame frame-0"
-                                          [src]="ex.gif_url"
-                                          loading="lazy"
-                                          decoding="async"
-                                          [alt]="ex.name"
-                                        />
                                       } @else {
                                         <div class="frame frame-placeholder">
                                           <ion-icon name="barbell-outline"></ion-icon>
@@ -425,10 +417,10 @@
                                   </div>
 
                                   <div class="ex-details">
-                                    <span class="ex-name">{{ exLink.exercise?.name || 'Unknown exercise' }}</span>
-                                    @if (exLink.exercise && exLink.exercise.target_muscles && exLink.exercise.target_muscles.length > 0) {
+                                    <span class="ex-name">{{ exLink.exercise?.name_en || 'Unknown exercise' }}</span>
+                                    @if (exLink.exercise && exLink.exercise.primary_muscles && exLink.exercise.primary_muscles.length > 0) {
                                       <span class="ex-muscles">
-                                        {{ formatMuscles(exLink.exercise.target_muscles) }}
+                                        {{ formatMuscles(exLink.exercise.primary_muscles) }}
                                       </span>
                                     }
                                   </div>

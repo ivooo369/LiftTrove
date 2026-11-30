@@ -9,6 +9,7 @@ import {
   MUSCLE_GROUPS,
   LEVEL_VALUES,
   DIFFICULTY_CAPS,
+  normalizeToMuscleGroup,
   computeAdjustedVolumeTargets,
   getSplitVariant,
   getPrimaryVariant,
@@ -69,7 +70,7 @@ export class MetricsCalculator {
 
     for (const day of days) {
       for (const ex of day.exercises) {
-        const primary = ex.exercise.target_muscles ?? [];
+        const primary = ex.exercise.primary_muscles ?? [];
         const secondary = ex.exercise.secondary_muscles ?? [];
 
         // Deduplicate normalized primary muscles so synonyms don't double-count
@@ -115,21 +116,7 @@ export class MetricsCalculator {
   }
 
   private normalizeMuscleName(m: string): string {
-    const key = m.toLowerCase().trim();
-    const map: Record<string, string> = {
-      'quadriceps': 'quads', 'quad': 'quads', 'legs': 'quads',
-      'lats': 'back', 'latissimus': 'back', 'trapezius': 'back', 'traps': 'back', 'rhomboids': 'back', 'rhomboid': 'back',
-      'gluteus': 'glutes', 'gluteus maximus': 'glutes', 'glute medius': 'glutes',
-      'abdominals': 'abs', 'abdominal': 'abs', 'obliques': 'abs', 'rectus abdominis': 'abs',
-      'hamstring': 'hamstrings', 'hams': 'hamstrings',
-      'bicep': 'biceps', 'tricep': 'triceps',
-      'shoulder': 'shoulders', 'deltoid': 'shoulders', 'delts': 'shoulders',
-      'calf': 'calves',
-      'erector spinae': 'back', 'spinal erectors': 'back',
-      'forearms': 'biceps', 'forearm': 'biceps',
-      'adductors': 'glutes', 'abductors': 'glutes',
-    };
-    return map[key] ?? key;
+    return normalizeToMuscleGroup(m);
   }
 
   private calculateSessionTimes(
@@ -194,8 +181,8 @@ export class MetricsCalculator {
 
     for (const day of days) {
       for (const ex of day.exercises) {
-        const level = ex.exercise.level ?? 'intermediate';
-        totalLevel += LEVEL_VALUES[level as DifficultyType] ?? 2;
+        const diff = ex.exercise.difficulty ?? 'intermediate';
+        totalLevel += LEVEL_VALUES[diff as DifficultyType] ?? 2;
         totalExercises++;
         if (ex.exercise.mechanic === 'compound') compoundCount++;
       }
@@ -208,7 +195,7 @@ export class MetricsCalculator {
     const daysPerWeek = Math.max(1, days.length);
     const avgExercises = totalExercises / daysPerWeek;
     const density = Math.min(1, avgExercises / DIFFICULTY_CAPS[settings.difficulty]);
-    const goalBias = settings.difficulty === 'beginner' ? 0.7 : settings.difficulty === 'expert' ? 1.15 : 1;
+    const goalBias = settings.difficulty === 'beginner' ? 0.7 : settings.difficulty === 'advanced' ? 1.15 : 1;
     const score = (avgLevel * 2.2 + compoundRatio * 2.5 + density * 3.5) * goalBias;
     return Math.round(Math.min(10, Math.max(1, score)) * 10) / 10;
   }

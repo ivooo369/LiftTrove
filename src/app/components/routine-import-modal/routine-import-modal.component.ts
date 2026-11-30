@@ -12,7 +12,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { IonicModule } from '@ionic/angular';
-import { RoutineImporterService, ImportRoutineResult, MatchedDayResult } from '../../services/routine-importer.service';
+import { RoutineImporterService, ImportRoutineResult, MatchedDayResult, MatchedExerciseResult } from '../../services/routine-importer.service';
 import { ToastService } from '../../services/toast.service';
 import { AuthService } from '../../services/auth.service';
 import {
@@ -298,6 +298,10 @@ export class RoutineImportModalComponent {
 
   cleanDayName(name: string): string {
     return cleanDayName(name);
+  }
+
+  getExerciseName(ex: MatchedExerciseResult): string {
+    return ex?.matchedExercise?.name_en || ex?.extracted?.name || '';
   }
 
   trackByScheduleItem(index: number, item: DetailedScheduleItem<MatchedDayResult>): string {

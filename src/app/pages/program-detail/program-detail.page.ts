@@ -6,6 +6,8 @@ import {
   DbDayWithExercises,
   DbWorkoutExercise,
   DbWorkoutProgram,
+  getExerciseImages,
+  getExerciseThumb,
 } from '../../models/database.types';
 import { ProgramService } from '../../services/program.service';
 import { AuthService } from '../../services/auth.service';
@@ -16,32 +18,10 @@ import { ActiveWorkoutModalComponent } from '../../components/active-workout-mod
 import { PlateCalculatorModalComponent } from '../../components/plate-calculator-modal/plate-calculator-modal.component';
 import { ExerciseSwapModalComponent } from '../../components/exercise-swap-modal/exercise-swap-modal.component';
 import { AiService, AiProgramCritique } from '../../services/ai.service';
-
-type ProgramWithDays = DbWorkoutProgram & {
-  days: DbDayWithExercises[];
-  author_name?: string | null;
-  author_avatar?: string | null;
-};
-
-type DbWorkoutExerciseWithExercise = DbWorkoutExercise & { exercise: DbExercise | null };
-
-export interface WeekDaySlot {
-  dayShort: string;
-  dayFull: string;
-  isWorkout: boolean;
-  workoutDayIndex?: number;
-  workoutDayName?: string;
-  exerciseCount?: number;
-  estDuration?: number;
-}
-
-export interface DetailedScheduleItem {
-  type: 'workout' | 'rest';
-  weekdayFull: string;
-  weekdayShort: string;
-  workoutDayIndex?: number;
-  day?: DbDayWithExercises;
-}
+import { formatMuscleList } from '../../shared/muscle-map';
+import type { WeekDaySlot, DetailedScheduleItem } from '../../models/interfaces';
+import type { ProgramWithDays, DbWorkoutExerciseWithExercise } from '../../models/types';
+export type { WeekDaySlot, DetailedScheduleItem } from '../../models/interfaces';
 
 @Component({
   selector: 'app-program-detail',
@@ -51,6 +31,8 @@ export interface DetailedScheduleItem {
   standalone: false,
 })
 export class ProgramDetailPage implements OnInit {
+  readonly getExerciseThumb = getExerciseThumb;
+  readonly getExerciseImages = getExerciseImages;
   @ViewChild(IonContent) content?: IonContent;
 
   readonly program = signal<ProgramWithDays | null>(null);
@@ -177,10 +159,10 @@ export class ProgramDetailPage implements OnInit {
         days: (prog.days || []).map(d => ({
           name: d.day_name,
           exercises: (d.exercises || []).map(e => ({
-            name: e.exercise?.name || 'Exercise',
+            name: e.exercise?.name_en || 'Exercise',
             sets: e.sets || 3,
             reps: e.reps || '8-12',
-            targetMuscles: e.exercise?.target_muscles || []
+            targetMuscles: e.exercise?.primary_muscles || []
           }))
         }))
       };
@@ -791,12 +773,13 @@ export class ProgramDetailPage implements OnInit {
         this.cdr.markForCheck();
         this.cdr.detectChanges();
 
+      const swappedName = data.swappedExercise.name_en || 'Exercise';
       if (this.isOwner() && targetExLink.id) {
         try {
           await this.programService.updateExercise(targetExLink.id, {
             exercise_id: data.swappedExercise.id,
           });
-          void this.toastService.success(`Swapped to ${data.swappedExercise.name} and saved!`);
+          void this.toastService.success(`Swapped to ${swappedName} and saved!`);
         } catch (err: any) {
           targetExLink.exercise = prevExercise;
           targetExLink.exercise_id = prevExerciseId;
@@ -809,14 +792,14 @@ export class ProgramDetailPage implements OnInit {
       } else if (!this.isOwner()) {
         const alert = await this.alertCtrl.create({
           header: 'Save Exercise Swap?',
-          message: `Swapped to ${data.swappedExercise.name} for this session. Because this is a saved program from another athlete, clone it to your own programs to permanently save this change?`,
+          message: `Swapped to ${swappedName} for this session. Because this is a saved program from another athlete, clone it to your own programs to permanently save this change?`,
           cssClass: 'custom-alert',
           buttons: [
             {
               text: 'Keep Temporary',
               role: 'cancel',
               handler: () => {
-                void this.toastService.success(`Swapped to ${data.swappedExercise.name} (temporary)`);
+                void this.toastService.success(`Swapped to ${swappedName} (temporary)`);
               },
             },
             {
@@ -844,7 +827,7 @@ export class ProgramDetailPage implements OnInit {
           exercise_id: swappedExercise.id,
         });
       }
-      void this.toastService.success(`Program cloned to My Programs with ${swappedExercise.name}!`);
+      void this.toastService.success(`Program cloned to My Programs with ${swappedExercise.name_en}!`);
       void this.router.navigate(['/programs', cloned.id]);
     } catch (err: any) {
       console.error('Failed to clone and apply swap:', err);
@@ -854,8 +837,6 @@ export class ProgramDetailPage implements OnInit {
 
   formatMuscles(muscles?: string[] | null): string {
     if (!muscles || muscles.length === 0) return '';
-    return muscles
-      .map((m) => m.replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()))
-      .join(', ');
+    return formatMuscleList(muscles).join(', ');
   }
 }

@@ -16,6 +16,9 @@ import { DbExercise, ExerciseFilterOptions } from '../../models/database.types';
 import { ExerciseService } from '../../services/exercise.service';
 import { ToastService } from '../../services/toast.service';
 import { generatePagination, promptGoToPage } from '../../shared/pagination.utils';
+import { getEquipmentImageUrl, getMuscleImageUrl } from '../../shared/asset-urls';
+import { formatMuscleName } from '../../shared/muscle-map';
+import { equipmentIcon, formatEquipmentName, registerCustomEquipmentIcons } from '../../shared/equipment-icons';
 
 @Component({
   selector: 'app-exercises',
@@ -34,58 +37,63 @@ export class ExercisesPage implements OnInit, OnDestroy {
   readonly search = signal('');
   readonly muscle = signal<string[]>([]);
   readonly secondaryMuscle = signal<string[]>([]);
+  readonly bodyPart = signal<string[]>([]);
   readonly equipment = signal<string[]>([]);
-  readonly force = signal<string[]>([]);
-  readonly level = signal<string[]>([]);
+  readonly forceType = signal<string[]>([]);
+  readonly difficulty = signal<string[]>([]);
   readonly mechanic = signal<string[]>([]);
   readonly category = signal<string[]>([]);
-  readonly partnerMode = signal<'all' | 'solo' | 'partner'>('all');
+  readonly goals = signal<string[]>([]);
+  readonly metTier = signal<string[]>([]);
+  readonly unilateral = signal<'all' | 'unilateral' | 'bilateral'>('all');
   readonly sort = signal('popularity_desc');
 
-  // Primary muscle/body region tabs
-  readonly muscleTabs = [
-    { value: 'all', label: 'All', muscles: [] as string[] },
-    { value: 'chest', label: 'Chest', muscles: ['chest'] },
-    { value: 'back', label: 'Back', muscles: ['lats', 'middle back', 'lower back', 'traps'] },
-    { value: 'arms', label: 'Arms', muscles: ['biceps', 'triceps', 'forearms'] },
-    { value: 'shoulders', label: 'Shoulders', muscles: ['shoulders'] },
-    { value: 'legs', label: 'Legs', muscles: ['quadriceps', 'hamstrings', 'glutes', 'calves', 'abductors', 'adductors'] },
-    { value: 'core', label: 'Core', muscles: ['abdominals'] },
-  ];
-
-  readonly activeMuscleTab = computed(() => {
-    const current = this.muscle();
-    if (current.length === 0) return 'all';
-    for (const tab of this.muscleTabs) {
-      if (tab.value === 'all') continue;
-      if (
-        tab.muscles.length === current.length &&
-        tab.muscles.every((m) => current.includes(m))
-      ) {
-        return tab.value;
-      }
-    }
-    if (current.length === 1) {
-      for (const tab of this.muscleTabs) {
-        if (tab.value === 'all') continue;
-        if (tab.muscles.includes(current[0])) {
-          return tab.value;
-        }
-      }
-    }
-    return 'custom';
+  // Training Goal options sorted descending by frequency
+  readonly goalOptions = computed(() => {
+    const counts = this.filterOptions().counts?.goals;
+    const base = [
+      { value: 'hypertrophy', label: 'Hypertrophy' },
+      { value: 'strength', label: 'Strength' },
+      { value: 'endurance', label: 'Endurance' },
+      { value: 'mobility', label: 'Mobility' },
+      { value: 'power', label: 'Power' },
+      { value: 'rehabilitation', label: 'Rehabilitation' },
+      { value: 'core', label: 'Core Stability' },
+    ];
+    return base.sort((a, b) => {
+      const cA = counts?.[a.value] || 0;
+      const cB = counts?.[b.value] || 0;
+      if (cB !== cA) return cB - cA;
+      return a.label.localeCompare(b.label);
+    });
   });
 
-  // Level options
-  readonly levelOptions = [
+  // MET energy burn tier options sorted descending by frequency
+  readonly metTierOptions = computed(() => {
+    const counts = this.filterOptions().counts?.metTier;
+    const base = [
+      { value: 'moderate', label: 'Moderate', range: '3.0 - 6.0 METs' },
+      { value: 'vigorous', label: 'Vigorous', range: '> 6.0 METs' },
+      { value: 'light', label: 'Light', range: '< 3.0 METs' },
+    ];
+    return base.sort((a, b) => {
+      const cA = counts?.[a.value] || 0;
+      const cB = counts?.[b.value] || 0;
+      if (cB !== cA) return cB - cA;
+      return a.label.localeCompare(b.label);
+    });
+  });
+
+  // Difficulty options
+  readonly difficultyOptions = [
     { value: 'all', label: 'All Levels' },
     { value: 'beginner', label: 'Beginner' },
     { value: 'intermediate', label: 'Intermediate' },
-    { value: 'expert', label: 'Expert' },
+    { value: 'advanced', label: 'Advanced' },
   ];
 
-  readonly selectedLevel = computed(() => {
-    const lvls = this.level();
+  readonly selectedDifficulty = computed(() => {
+    const lvls = this.difficulty();
     if (lvls.length === 0) return 'all';
     if (lvls.length === 1) return lvls[0];
     return 'custom';
@@ -93,8 +101,11 @@ export class ExercisesPage implements OnInit, OnDestroy {
 
   // Sort options
   readonly sortOptions = [
-    { value: 'popularity_desc', label: 'Popularity' },
+    { value: 'popularity_desc', label: 'Most Popular' },
     { value: 'name_asc', label: 'Name (A-Z)' },
+    { value: 'name_desc', label: 'Name (Z-A)' },
+    { value: 'met_desc', label: 'Calorie Burn (High to Low)' },
+    { value: 'met_asc', label: 'Calorie Burn (Low to High)' },
   ];
 
   // Active open dropdown: 'muscle' | 'secondaryMuscle' | 'equipment' | 'category' | 'mechanic' | 'force' | null
@@ -110,10 +121,11 @@ export class ExercisesPage implements OnInit, OnDestroy {
     muscles: [],
     secondaryMuscles: [],
     equipment: [],
-    force: [],
-    level: [],
+    force_type: [],
+    difficulty: [],
     mechanic: [],
     category: [],
+    bodyPart: [],
   });
 
   readonly filteredEquipment = computed(() => {
@@ -131,14 +143,14 @@ export class ExercisesPage implements OnInit, OnDestroy {
     const q = this.muscleSearch().toLowerCase().trim();
     const all = this.filterOptions().muscles;
     if (!q) return all;
-    return all.filter((m) => m.toLowerCase().includes(q));
+    return all.filter((m) => m.toLowerCase().includes(q) || this.formatMuscle(m).toLowerCase().includes(q));
   });
 
   readonly filteredSecondaryMuscles = computed(() => {
     const q = this.secondaryMuscleSearch().toLowerCase().trim();
     const all = this.filterOptions().secondaryMuscles;
     if (!q) return all;
-    return all.filter((m) => m.toLowerCase().includes(q));
+    return all.filter((m) => m.toLowerCase().includes(q) || this.formatMuscle(m).toLowerCase().includes(q));
   });
 
   readonly selectedChips = computed(() => {
@@ -158,13 +170,29 @@ export class ExercisesPage implements OnInit, OnDestroy {
         });
       }
     };
-    push('muscle', 'Main', this.muscle());
-    push('secondaryMuscle', 'Secondary', this.secondaryMuscle());
+    push('bodyPart', 'Region', this.bodyPart(), (v) => this.formatBodyPart(v));
+    push('muscle', 'Main', this.muscle(), (v) => this.formatMuscle(v));
+    push('secondaryMuscle', 'Secondary', this.secondaryMuscle(), (v) => this.formatMuscle(v));
     push('equipment', 'Equipment', this.equipment(), (v) => this.formatEquipment(v));
-    push('force', 'Force', this.force());
-    push('level', 'Level', this.level());
+    push('force_type', 'Force', this.forceType());
+    push('difficulty', 'Difficulty', this.difficulty());
     push('mechanic', 'Mechanic', this.mechanic());
     push('category', 'Category', this.category());
+    push('goals', 'Goal', this.goals());
+    push('metTier', 'Energy', this.metTier(), (v) => {
+      if (v === 'light') return 'Light (<3 METs)';
+      if (v === 'moderate') return 'Moderate (3-6 METs)';
+      if (v === 'vigorous') return 'Vigorous (>6 METs)';
+      return this.capitalize(v);
+    });
+    if (this.unilateral() !== 'all') {
+      chips.push({
+        group: 'unilateral',
+        label: 'Movement',
+        value: this.unilateral() === 'unilateral' ? 'Unilateral' : 'Bilateral',
+        rawValue: this.unilateral(),
+      });
+    }
     return chips;
   });
 
@@ -190,8 +218,11 @@ export class ExercisesPage implements OnInit, OnDestroy {
   private querySub?: Subscription;
   private loadRequestId = 0;
   private readonly sortLookup: Record<string, { sortBy: string; sortAsc: boolean }> = {
-    name_asc: { sortBy: 'name', sortAsc: true },
     popularity_desc: { sortBy: 'popularity', sortAsc: false },
+    name_asc: { sortBy: 'name', sortAsc: true },
+    name_desc: { sortBy: 'name', sortAsc: false },
+    met_desc: { sortBy: 'met', sortAsc: false },
+    met_asc: { sortBy: 'met', sortAsc: true },
   };
 
   private onDocClick = (event: Event) => {
@@ -212,7 +243,7 @@ export class ExercisesPage implements OnInit, OnDestroy {
     private router: Router,
     private route: ActivatedRoute
   ) {
-    addIcons({ 'bench-outline': 'assets/images/bench-outline.svg' });
+    registerCustomEquipmentIcons();
   }
 
   ngOnInit() {
@@ -220,6 +251,12 @@ export class ExercisesPage implements OnInit, OnDestroy {
       const muscleParam = params['muscle'];
       if (typeof muscleParam === 'string' && muscleParam.trim()) {
         this.muscle.set([muscleParam.trim()]);
+        this.page.set(1);
+        this.load();
+      }
+      const bodyPartParam = params['body_part'] || params['bodyPart'];
+      if (typeof bodyPartParam === 'string' && bodyPartParam.trim()) {
+        this.bodyPart.set([bodyPartParam.trim()]);
         this.page.set(1);
         this.load();
       }
@@ -266,27 +303,17 @@ export class ExercisesPage implements OnInit, OnDestroy {
     this.load();
   }
 
-  setMuscleTab(tabValue: string) {
-    const tab = this.muscleTabs.find((t) => t.value === tabValue);
-    if (!tab || tab.value === 'all') {
-      this.muscle.set([]);
+  setDifficulty(difficultyValue: string) {
+    if (difficultyValue === 'all') {
+      this.difficulty.set([]);
     } else {
-      this.muscle.set([...tab.muscles]);
+      this.difficulty.set([difficultyValue]);
     }
     this.onFilterChange();
   }
 
-  setLevel(levelValue: string) {
-    if (levelValue === 'all') {
-      this.level.set([]);
-    } else {
-      this.level.set([levelValue]);
-    }
-    this.onFilterChange();
-  }
-
-  setPartnerMode(mode: 'all' | 'solo' | 'partner') {
-    this.partnerMode.set(mode);
+  setUnilateral(mode: 'all' | 'unilateral' | 'bilateral') {
+    this.unilateral.set(mode);
     this.openDropdown.set(null);
     this.onFilterChange();
   }
@@ -311,10 +338,13 @@ export class ExercisesPage implements OnInit, OnDestroy {
       case 'muscle': sig = this.muscle; break;
       case 'secondaryMuscle': sig = this.secondaryMuscle; break;
       case 'equipment': sig = this.equipment; break;
-      case 'force': sig = this.force; break;
-      case 'level': sig = this.level; break;
+      case 'force_type': sig = this.forceType; break;
+      case 'difficulty': sig = this.difficulty; break;
       case 'mechanic': sig = this.mechanic; break;
       case 'category': sig = this.category; break;
+      case 'bodyPart': sig = this.bodyPart; break;
+      case 'goals': sig = this.goals; break;
+      case 'metTier': sig = this.metTier; break;
     }
     if (!sig) return;
     const current = sig();
@@ -324,8 +354,8 @@ export class ExercisesPage implements OnInit, OnDestroy {
   }
 
   removeFilter(group: string, rawValue: string) {
-    if (group === 'partner') {
-      this.partnerMode.set('all');
+    if (group === 'unilateral') {
+      this.unilateral.set('all');
       this.onFilterChange();
       return;
     }
@@ -334,10 +364,13 @@ export class ExercisesPage implements OnInit, OnDestroy {
       case 'muscle': sig = this.muscle; break;
       case 'secondaryMuscle': sig = this.secondaryMuscle; break;
       case 'equipment': sig = this.equipment; break;
-      case 'force': sig = this.force; break;
-      case 'level': sig = this.level; break;
+      case 'force_type': sig = this.forceType; break;
+      case 'difficulty': sig = this.difficulty; break;
       case 'mechanic': sig = this.mechanic; break;
       case 'category': sig = this.category; break;
+      case 'bodyPart': sig = this.bodyPart; break;
+      case 'goals': sig = this.goals; break;
+      case 'metTier': sig = this.metTier; break;
     }
     if (sig) {
       sig.set(sig().filter((v) => v !== rawValue));
@@ -346,15 +379,23 @@ export class ExercisesPage implements OnInit, OnDestroy {
   }
 
   clearFilter(group: string) {
+    if (group === 'unilateral') {
+      this.unilateral.set('all');
+      this.onFilterChange();
+      return;
+    }
     let sig: WritableSignal<string[]> | null = null;
     switch (group) {
       case 'muscle': sig = this.muscle; break;
       case 'secondaryMuscle': sig = this.secondaryMuscle; break;
       case 'equipment': sig = this.equipment; break;
-      case 'force': sig = this.force; break;
-      case 'level': sig = this.level; break;
+      case 'force_type': sig = this.forceType; break;
+      case 'difficulty': sig = this.difficulty; break;
       case 'mechanic': sig = this.mechanic; break;
       case 'category': sig = this.category; break;
+      case 'bodyPart': sig = this.bodyPart; break;
+      case 'goals': sig = this.goals; break;
+      case 'metTier': sig = this.metTier; break;
     }
     if (sig) {
       sig.set([]);
@@ -366,11 +407,14 @@ export class ExercisesPage implements OnInit, OnDestroy {
     this.muscle.set([]);
     this.secondaryMuscle.set([]);
     this.equipment.set([]);
-    this.force.set([]);
-    this.level.set([]);
+    this.forceType.set([]);
+    this.difficulty.set([]);
     this.mechanic.set([]);
     this.category.set([]);
-    this.partnerMode.set('all');
+    this.bodyPart.set([]);
+    this.goals.set([]);
+    this.metTier.set([]);
+    this.unilateral.set('all');
     this.equipmentSearch.set('');
     this.muscleSearch.set('');
     this.secondaryMuscleSearch.set('');
@@ -385,11 +429,14 @@ export class ExercisesPage implements OnInit, OnDestroy {
       this.muscle().length > 0 ||
       this.secondaryMuscle().length > 0 ||
       this.equipment().length > 0 ||
-      this.force().length > 0 ||
-      this.level().length > 0 ||
+      this.forceType().length > 0 ||
+      this.difficulty().length > 0 ||
       this.mechanic().length > 0 ||
       this.category().length > 0 ||
-      this.partnerMode() !== 'all' ||
+      this.bodyPart().length > 0 ||
+      this.goals().length > 0 ||
+      this.metTier().length > 0 ||
+      this.unilateral() !== 'all' ||
       this.search().trim().length > 0
     );
   }
@@ -422,13 +469,7 @@ export class ExercisesPage implements OnInit, OnDestroy {
   }
 
   formatEquipment(eq: string): string {
-    if (!eq) return '';
-    if (eq === 'e-z-bar') return 'E-Z Bar';
-    if (eq === 'suspension-trx') return 'TRX Suspension';
-    return eq
-      .split('-')
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-      .join(' ');
+    return formatEquipmentName(eq);
   }
 
   openDetail(exercise: DbExercise) {
@@ -440,7 +481,7 @@ export class ExercisesPage implements OnInit, OnDestroy {
     this.loading.set(true);
     this.error.set(null);
     try {
-      const sort = this.sortLookup[this.sort()] ?? { sortBy: 'name', sortAsc: true };
+      const sort = this.sortLookup[this.sort()] ?? { sortBy: 'popularity', sortAsc: false };
       const result = await this.exerciseService.getExercises({
         page: this.page(),
         pageSize: this.pageSize,
@@ -448,11 +489,14 @@ export class ExercisesPage implements OnInit, OnDestroy {
         muscle: this.muscle(),
         secondaryMuscle: this.secondaryMuscle(),
         equipment: this.equipment(),
-        force: this.force(),
-        level: this.level(),
+        force_type: this.forceType(),
+        difficulty: this.difficulty(),
         mechanic: this.mechanic(),
         category: this.category(),
-        partnerMode: this.partnerMode(),
+        bodyPart: this.bodyPart(),
+        goals: this.goals(),
+        metTier: this.metTier(),
+        unilateral: this.unilateral(),
         sortBy: sort.sortBy,
         sortAsc: sort.sortAsc,
       });
@@ -479,6 +523,81 @@ export class ExercisesPage implements OnInit, OnDestroy {
     } catch {
       // Filter options are optional - the grid still loads without them
     }
+  }
+
+  getEquipmentCount(eq: string): number {
+    return this.filterOptions().counts?.equipment?.[eq] || this.filterOptions().equipmentCounts?.[eq] || 0;
+  }
+
+  getMuscleCount(m: string): number {
+    return this.filterOptions().counts?.muscles?.[m] || 0;
+  }
+
+  getSecondaryMuscleCount(sm: string): number {
+    return this.filterOptions().counts?.secondaryMuscles?.[sm] || 0;
+  }
+
+  getCategoryCount(c: string): number {
+    return this.filterOptions().counts?.category?.[c] || 0;
+  }
+
+  getDifficultyCount(diff: string): number {
+    return this.filterOptions().counts?.difficulty?.[diff] || 0;
+  }
+
+  getForceTypeCount(f: string): number {
+    return this.filterOptions().counts?.force_type?.[f] || 0;
+  }
+
+  getMechanicCount(mech: string): number {
+    return this.filterOptions().counts?.mechanic?.[mech] || 0;
+  }
+
+  getGoalCount(g: string): number {
+    return this.filterOptions().counts?.goals?.[g] || 0;
+  }
+
+  getBodyPartCount(bp: string): number {
+    return this.filterOptions().counts?.bodyPart?.[bp] || 0;
+  }
+
+  formatBodyPart(bp: string): string {
+    const map: Record<string, string> = {
+      upper_legs: 'Upper Legs',
+      back: 'Back',
+      core: 'Core & Abs',
+      shoulders: 'Shoulders',
+      upper_arms: 'Upper Arms',
+      chest: 'Chest',
+      full_body: 'Full Body',
+      lower_legs: 'Lower Legs',
+      lower_arms: 'Lower Arms',
+    };
+    return map[bp] || this.capitalize(bp.replace(/_/g, ' '));
+  }
+
+  getMetTierCount(tier: string): number {
+    return this.filterOptions().counts?.metTier?.[tier] || 0;
+  }
+
+  getUnilateralCount(type: 'unilateral' | 'bilateral'): number {
+    return this.filterOptions().counts?.unilateral?.[type] || 0;
+  }
+
+  equipmentIcon(eq: string): string {
+    return equipmentIcon(eq);
+  }
+
+  equipmentImg(eq: string): string | null {
+    return getEquipmentImageUrl(eq);
+  }
+
+  formatMuscle(muscle: string): string {
+    return formatMuscleName(muscle);
+  }
+
+  muscleImg(muscle: string): string | null {
+    return getMuscleImageUrl(muscle);
   }
 }
 

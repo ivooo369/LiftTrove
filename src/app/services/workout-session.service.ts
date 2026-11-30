@@ -2,38 +2,9 @@ import { Injectable, signal, computed } from '@angular/core';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import { DbExercise, DbDayWithExercises, DbWorkoutProgram } from '../models/database.types';
 import { AuthService } from './auth.service';
+import type { ActiveWorkoutSet, ActiveWorkoutExercise, ActiveWorkoutSummary } from '../models/interfaces';
+export type { ActiveWorkoutSet, ActiveWorkoutExercise, ActiveWorkoutSummary } from '../models/interfaces';
 
-export interface ActiveWorkoutSet {
-  setNumber: number;
-  targetWeight?: number;
-  targetReps?: string | number;
-  weight: number;
-  reps: number;
-  isCompleted: boolean;
-  completedAt?: string;
-}
-
-export interface ActiveWorkoutExercise {
-  exerciseId: string;
-  exercise: DbExercise;
-  targetSets: number;
-  targetReps: string;
-  restSeconds: number;
-  notes?: string;
-  sets: ActiveWorkoutSet[];
-}
-
-export interface ActiveWorkoutSummary {
-  programTitle: string;
-  dayName: string;
-  durationSeconds: number;
-  formattedDuration: string;
-  totalVolume: number;
-  completedSets: number;
-  totalSets: number;
-  exerciseCount: number;
-  unit: 'kg' | 'lbs';
-}
 
 const STORAGE_KEY = 'lifttrove_active_workout_session';
 
@@ -86,9 +57,10 @@ export class WorkoutSessionService {
   getEffectiveWeight(ex: ActiveWorkoutExercise, enteredWeight: number): number {
     const rawWeight = Number(enteredWeight) || 0;
     const isBodyweight =
-      ex.exercise?.equipments?.includes('bodyweight') ||
+      ex.exercise?.is_bodyweight ||
+      ex.exercise?.equipment === 'bodyweight' ||
       ex.exercise?.category === 'calisthenics' ||
-      /pull-?up|chin-?up|dip|push-?up/i.test(ex.exercise?.name || '');
+      /pull-?up|chin-?up|dip|push-?up/i.test(ex.exercise?.name_en || '');
 
     if (!isBodyweight) {
       return rawWeight;
@@ -99,7 +71,7 @@ export class WorkoutSessionService {
       return rawWeight;
     }
 
-    const name = (ex.exercise?.name || '').toLowerCase();
+    const name = (ex.exercise?.name_en || '').toLowerCase();
     let bwFactor = 0.80;
     if (name.includes('pull-up') || name.includes('chin-up') || name.includes('pullup') || name.includes('chinup')) {
       bwFactor = 0.95;
@@ -543,19 +515,23 @@ export class WorkoutSessionService {
   private createPlaceholderExercise(id: string): DbExercise {
     return {
       id,
-      name: 'Exercise',
-      gif_url: null,
-      images: [],
-      target_muscles: [],
+      name_en: 'Exercise',
+      images: {},
+      primary_muscles: [],
       secondary_muscles: [],
-      equipments: [],
-      equipment_tags: [],
-      instructions: [],
-      level: null,
+      equipment: null,
+      instructions_en: [],
+      tips_en: [],
+      difficulty: 'intermediate',
       mechanic: null,
-      force: null,
-      category: null,
-      movement_category: null,
+      force_type: null,
+      category: 'strength',
+      body_part: 'full_body',
+      goals: [],
+      tags: [],
+      is_unilateral: false,
+      is_bodyweight: false,
+      met: 5,
       popularity: 0,
     };
   }

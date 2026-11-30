@@ -21,14 +21,14 @@
       <span class="banner-tag">CURRENT EXERCISE BEING REPLACED</span>
       <div class="current-ex-body">
         <div class="current-ex-meta">
-          <h3 class="current-ex-name">{{ currentExercise.name }}</h3>
+          <h3 class="current-ex-name">{{ currentExercise.name_en }}</h3>
           <div class="current-ex-chips">
             <span class="chip-item chip-item--muscle">
-              {{ formatMuscles(currentExercise.target_muscles) }}
+              {{ formatMuscles(currentExercise.primary_muscles) }}
             </span>
-            @if (currentExercise.equipments && currentExercise.equipments.length > 0) {
+            @if (currentExercise.equipment) {
               <span class="chip-item chip-item--equip">
-                {{ formatEquipment(currentExercise.equipments) }}
+                {{ formatEquipment(currentExercise.equipment) }}
               </span>
             }
             @if (currentExercise.mechanic) {
@@ -222,7 +222,7 @@
 
               <div class="sub-thumb">
                 @if (getThumbUrl(item.exercise); as thumb) {
-                  <img [src]="thumb" [alt]="item.exercise.name" loading="lazy" />
+                  <img [src]="thumb" [alt]="item.exercise.name_en" loading="lazy" />
                 } @else {
                   <ion-icon name="barbell-outline"></ion-icon>
                 }
@@ -235,15 +235,17 @@
                     <span>{{ item.matchReason }}</span>
                   </div>
                   @if (activeInjuries().length > 0 && item.injuryRisk === 'caution') {
-                    <span class="injury-risk-badge injury-risk-badge--caution">Use Caution</span>
+                    <span class="injury-risk-badge injury-risk-badge--caution" [title]="item.injuryReason || ''">Use Caution</span>
                   } @else if (activeInjuries().length > 0 && item.injuryRisk === 'excluded') {
-                    <span class="injury-risk-badge injury-risk-badge--excluded">Avoid (Injury)</span>
+                    <span class="injury-risk-badge injury-risk-badge--excluded" [title]="item.injuryReason || ''">Avoid (Injury)</span>
+                  } @else if (activeInjuries().length > 0 && item.injuryRisk === 'safe' && item.injuryReason) {
+                    <span class="injury-risk-badge injury-risk-badge--safe" [title]="item.injuryReason">Joint-Safe</span>
                   }
                 </div>
-                <h4 class="sub-name">{{ item.exercise.name }}</h4>
+                <h4 class="sub-name">{{ item.exercise.name_en }}</h4>
                 <div class="sub-chips">
-                  <span class="sub-chip">{{ formatMuscles(item.exercise.target_muscles) }}</span>
-                  <span class="sub-chip sub-chip--equip">{{ formatEquipment(item.exercise.equipments) }}</span>
+                  <span class="sub-chip">{{ formatMuscles(item.exercise.primary_muscles) }}</span>
+                  <span class="sub-chip sub-chip--equip">{{ formatEquipment(item.exercise.equipment) }}</span>
                   @if (item.exercise.mechanic) {
                     <span class="sub-chip sub-chip--mech">{{ item.exercise.mechanic | titlecase }}</span>
                   }
@@ -265,7 +267,7 @@
         <span class="chosen-label">
           {{ isCurrentSelected() ? 'CURRENT IN PROGRAM:' : 'SELECTED REPLACEMENT:' }}
         </span>
-        <span class="chosen-name">{{ selectedExercise()?.name }}</span>
+        <span class="chosen-name">{{ selectedExercise()?.name_en }}</span>
       </div>
       <div class="footer-buttons">
         <button type="button" class="cancel-swap-btn" (click)="dismiss()">

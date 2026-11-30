@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { SupabaseService } from './supabase.service';
+import { ExerciseCatalogService } from './exercise-catalog.service';
 import { AiService, AiImportedRoutine, AiImportedExercise, AiImportedDay } from './ai.service';
 import { MetricsCalculator } from './program-generator/metrics/metrics-calculator';
 import {
@@ -12,82 +12,49 @@ import {
 } from './program-generator/models/generator.types';
 import { DbExercise } from '../models/database.types';
 import { assignWeekdaysToDays } from '../shared/schedule-planner.utils';
+import type { MatchedExerciseResult, MatchedDayResult, ImportRoutineResult } from '../models/interfaces';
+export type { MatchedExerciseResult, MatchedDayResult, ImportRoutineResult } from '../models/interfaces';
 
-export interface MatchedExerciseResult {
-  extracted: AiImportedExercise;
-  matchedExercise: DbExercise;
-  matchConfidence: number;
-  isExactMatch: boolean;
-}
-
-export interface MatchedDayResult {
-  day_name: string;
-  day_notes?: string;
-  exercises: MatchedExerciseResult[];
-}
-
-export interface ImportRoutineResult {
-  rawProgram: AiImportedRoutine;
-  matchedDays: MatchedDayResult[];
-  generatedProgram: GeneratedProgram;
-}
 
 @Injectable({
   providedIn: 'root',
 })
 export class RoutineImporterService {
-  private supabase = inject(SupabaseService).supabase;
+  private catalogService = inject(ExerciseCatalogService);
   private aiService = inject(AiService);
   private metricsCalculator = inject(MetricsCalculator);
 
-  private cachedExercises: DbExercise[] | null = null;
-  private exerciseFetchPromise: Promise<DbExercise[]> | null = null;
-
   /**
-   * Preload and cache exercise catalog for fast fuzzy matching.
+   * Preload and cache exercise catalog for fast local matching (0 Supabase egress).
    */
   async loadExerciseCatalog(): Promise<DbExercise[]> {
-    if (this.cachedExercises && this.cachedExercises.length > 0) {
-      return this.cachedExercises;
+    try {
+      return await this.catalogService.getAll();
+    } catch {
+      return [];
     }
-    if (this.exerciseFetchPromise) {
-      return this.exerciseFetchPromise;
-    }
-
-    this.exerciseFetchPromise = (async () => {
-      try {
-        const { data, error } = await this.supabase
-          .from('exercises')
-          .select('id, name, target_muscles, secondary_muscles, equipments, equipment_tags, level, mechanic, force, category, movement_category, popularity, gif_url, images, instructions')
-          .order('popularity', { ascending: false });
-
-        if (error) throw error;
-        this.cachedExercises = (data as DbExercise[]) || [];
-        return this.cachedExercises;
-      } catch {
-        this.cachedExercises = [];
-        return [];
-      } finally {
-        this.exerciseFetchPromise = null;
-      }
-    })();
-
-    return this.exerciseFetchPromise;
   }
 
   /**
-   * Process raw text notes or workout image through AI and match against LiftTrove catalog.
+   * Process raw text notes or workout image:
+   * - For structured text routines without images, attempts instant local parsing + catalog matching (0 AI calls, 0 Sparks).
+   * - Falls back to AI Coach for screenshots or free-form/unstructured prose.
    */
   async importRoutine(payload: {
     rawText?: string;
     imageBase64?: string;
     mimeType?: string;
   }): Promise<ImportRoutineResult | null> {
-    // 1. Kick off catalog fetch and AI parse in parallel
-    const [catalog, rawRoutine] = await Promise.all([
-      this.loadExerciseCatalog(),
-      this.aiService.importRoutine(payload),
-    ]);
+    const catalog = await this.loadExerciseCatalog();
+
+    if (payload.rawText?.trim() && !payload.imageBase64) {
+      const localResult = this.tryParseTextRoutineLocally(payload.rawText, catalog);
+      if (localResult) {
+        return localResult;
+      }
+    }
+
+    const rawRoutine = await this.aiService.importRoutine(payload);
 
     if (!rawRoutine || !rawRoutine.days || rawRoutine.days.length === 0) {
       return null;
@@ -124,7 +91,7 @@ export class RoutineImporterService {
         // 2. Secondary: Match by official catalog name if ID was slightly off
         if (!matchedExercise && ex.matched_exercise_name) {
           const catName = ex.matched_exercise_name.trim().toLowerCase();
-          matchedExercise = catalog.find((e) => e.name.trim().toLowerCase() === catName);
+          matchedExercise = catalog.find((e) => e.name_en.trim().toLowerCase() === catName);
         }
 
         // 3. Fallback: Fuzzy matching engine with canonical cornerstone dictionary
@@ -140,8 +107,8 @@ export class RoutineImporterService {
         return {
           extracted: {
             ...ex,
-            name: matchedExercise.name,
-            raw_name: ex.raw_name || ex.name || matchedExercise.name,
+            name: matchedExercise.name_en,
+            raw_name: ex.raw_name || ex.name || matchedExercise.name_en,
           },
           matchedExercise,
           matchConfidence,
@@ -166,6 +133,139 @@ export class RoutineImporterService {
       matchedDays,
       generatedProgram,
     };
+  }
+
+  /**
+   * Attempts deterministic line-by-line parsing of structured workout text against the local catalog.
+   * Returns null if confidence is too low so the caller can fall back to the LLM seamlessly.
+   */
+  private tryParseTextRoutineLocally(
+    rawText: string,
+    catalog: DbExercise[]
+  ): ImportRoutineResult | null {
+    if (!catalog || catalog.length === 0) return null;
+
+    const lines = rawText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l.length > 0 && !/^[-=_*]{3,}$/.test(l));
+
+    if (lines.length < 2) return null;
+
+    const matchedDays: MatchedDayResult[] = [];
+    let currentDayName = 'Workout Day 1';
+    let currentDayExercises: MatchedExerciseResult[] = [];
+    let usedIdsInDay = new Set<string>();
+    let totalCandidateLines = 0;
+    let highConfMatches = 0;
+
+    const flushDay = () => {
+      if (currentDayExercises.length > 0) {
+        matchedDays.push({
+          day_name: currentDayName,
+          exercises: currentDayExercises,
+        });
+      }
+      currentDayExercises = [];
+      usedIdsInDay = new Set<string>();
+    };
+
+    const dayHeaderRx =
+      /^(?:#{1,4}\s*)?(?:day\s*\d+|monday|tuesday|wednesday|thursday|friday|saturday|sunday|push|pull|legs|upper|lower|full\s*body|arms|chest|back|shoulders|core)(?:\b[^0-9]*)$/i;
+    const setsRepsRx = /(\d+)\s*(?:sets?)?\s*[x×*]\s*(\d+(?:\s*[-–]\s*\d+)?|amrap|max)/i;
+    const setsOfRepsRx = /(\d+)\s*sets?\s*(?:of\s*)?(\d+(?:\s*[-–]\s*\d+)?)/i;
+    const restRx = /@?\s*(\d+)\s*(?:s|sec|secs|seconds)\s*(?:rest)?\b/i;
+
+    for (const rawLine of lines) {
+      const cleanedLine = rawLine.replace(/^#{1,4}\s*/, '').replace(/^[-*•\u2022]\s*/, '').replace(/^\d+[.)]\s+/, '').trim();
+      if (!cleanedLine) continue;
+
+      if (/^(?:rest|rest\s*day|off|off\s*day|recovery)$/i.test(cleanedLine.replace(/:$/, ''))) {
+        flushDay();
+        continue;
+      }
+
+      const hasPrescription = setsRepsRx.test(cleanedLine) || setsOfRepsRx.test(cleanedLine);
+      if (!hasPrescription && (cleanedLine.endsWith(':') || dayHeaderRx.test(cleanedLine))) {
+        flushDay();
+        currentDayName = cleanedLine.replace(/:$/, '').trim() || `Workout Day ${matchedDays.length + 1}`;
+        continue;
+      }
+
+      // Parse exercise line
+      let namePart = cleanedLine;
+      let sets = 3;
+      let reps = '8-12';
+      let restSeconds = 90;
+
+      const restMatch = restRx.exec(namePart);
+      if (restMatch) {
+        restSeconds = Number(restMatch[1]) || 90;
+        namePart = namePart.replace(restMatch[0], ' ');
+      }
+
+      const srMatch = setsRepsRx.exec(namePart) || setsOfRepsRx.exec(namePart);
+      if (srMatch) {
+        sets = Math.max(1, Math.min(12, Number(srMatch[1]) || 3));
+        reps = srMatch[2].replace(/\s+/g, '');
+        namePart = namePart.slice(0, srMatch.index).trim();
+      }
+
+      namePart = namePart.replace(/[-–:|,]+$/, '').trim();
+      if (namePart.length < 3 || namePart.split(/\s+/).length > 7) {
+        // Long sentence / prose — defer to LLM
+        return null;
+      }
+
+      totalCandidateLines++;
+      const match = this.findBestMatch(namePart, undefined, catalog, usedIdsInDay);
+      if (match.confidence >= 0.78 && !match.exercise.id.startsWith('imported_')) {
+        highConfMatches++;
+        usedIdsInDay.add(match.exercise.id);
+        currentDayExercises.push({
+          extracted: {
+            raw_name: namePart,
+            matched_exercise_id: match.exercise.id,
+            matched_exercise_name: match.exercise.name_en,
+            name: match.exercise.name_en,
+            sets,
+            reps,
+            rest_seconds: restSeconds,
+          },
+          matchedExercise: match.exercise,
+          matchConfidence: match.confidence,
+          isExactMatch: match.confidence >= 0.95,
+        });
+      }
+    }
+
+    flushDay();
+
+    if (
+      totalCandidateLines < 2 ||
+      matchedDays.length === 0 ||
+      highConfMatches / totalCandidateLines < 0.85
+    ) {
+      return null;
+    }
+
+    const daysCount = matchedDays.length;
+    const inferredSplit: AiImportedRoutine['split_type'] =
+      daysCount <= 3 ? 'full-body' : daysCount === 4 ? 'upper-lower' : 'ppl';
+
+    const rawProgram: AiImportedRoutine = {
+      title: matchedDays.length === 1 ? `${matchedDays[0].day_name} Routine` : `${daysCount}-Day Imported Routine`,
+      description: `Imported ${daysCount}-day routine matched directly against the LiftTrove exercise catalog.`,
+      difficulty: 'intermediate',
+      split_type: inferredSplit,
+      days: matchedDays.map((d) => ({
+        day_name: d.day_name,
+        exercises: d.exercises.map((e) => e.extracted),
+      })),
+    };
+
+    const generatedProgram = this.buildGeneratedProgram(rawProgram, matchedDays);
+    return { rawProgram, matchedDays, generatedProgram };
   }
 
   private static readonly ACTION_FAMILIES = [
@@ -203,87 +303,75 @@ export class RoutineImporterService {
     'guillotine',
   ];
 
-  private static readonly RAW_CANONICAL: Record<string, string> = {
-    'bench press': 'Barbell_Bench_Press_-_Medium_Grip',
-    'barbell bench press': 'Barbell_Bench_Press_-_Medium_Grip',
-    'flat bench press': 'Barbell_Bench_Press_-_Medium_Grip',
-    'barbell flat bench press': 'Barbell_Bench_Press_-_Medium_Grip',
-    'dumbbell bench press': 'Dumbbell_Bench_Press',
-    'dumbbell flat bench press': 'Dumbbell_Bench_Press',
-    'incline bench press': 'Barbell_Incline_Bench_Press_-_Medium_Grip',
-    'barbell incline bench press': 'Barbell_Incline_Bench_Press_-_Medium_Grip',
-    'barbell incline bench': 'Barbell_Incline_Bench_Press_-_Medium_Grip',
-    'incline dumbbell press': 'Incline_Dumbbell_Press',
-    'dumbbell incline bench press': 'Incline_Dumbbell_Press',
-    'incline dumbbell bench press': 'Incline_Dumbbell_Press',
-    'dumbbell incline press': 'Incline_Dumbbell_Press',
-    'squat': 'Barbell_Squat',
-    'barbell squat': 'Barbell_Squat',
-    'back squat': 'Barbell_Squat',
-    'barbell back squat': 'Barbell_Squat',
-    'front squat': 'Front_Squat_Clean_Grip',
-    'goblet squat': 'Goblet_Squat',
-    'deadlift': 'Barbell_Deadlift',
-    'barbell deadlift': 'Barbell_Deadlift',
-    'conventional deadlift': 'Barbell_Deadlift',
-    'romanian deadlift': 'Romanian_Deadlift',
-    'dumbbell romanian deadlift': 'Romanian_Deadlift',
-    'overhead press': 'Standing_Military_Press',
-    'military press': 'Standing_Military_Press',
-    'standing military press': 'Standing_Military_Press',
-    'standing overhead press': 'Standing_Military_Press',
-    'barbell overhead press': 'Standing_Military_Press',
-    'dumbbell shoulder press': 'Dumbbell_Shoulder_Press',
-    'dumbbell seated shoulder press': 'Dumbbell_Shoulder_Press',
-    'seated dumbbell shoulder press': 'Dumbbell_Shoulder_Press',
-    'pull up': 'Pullups',
-    'pullup': 'Pullups',
-    'pullups': 'Pullups',
-    'pull ups': 'Pullups',
-    'chin up': 'Chin-Up',
-    'chinup': 'Chin-Up',
-    'lat pulldown': 'Wide-Grip_Lat_Pulldown',
-    'wide grip lat pulldown': 'Wide-Grip_Lat_Pulldown',
-    'barbell row': 'Bent_Over_Barbell_Row',
-    'bent over row': 'Bent_Over_Barbell_Row',
-    'bent over barbell row': 'Bent_Over_Barbell_Row',
-    'dumbbell row': 'One-Arm_Dumbbell_Row',
-    'one arm dumbbell row': 'One-Arm_Dumbbell_Row',
-    'seated cable row': 'Seated_Cable_Rows',
-    'seated row': 'Seated_Cable_Rows',
-    'cable row': 'Seated_Cable_Rows',
-    'lateral raise': 'Side_Lateral_Raise',
-    'side lateral raise': 'Side_Lateral_Raise',
-    'dumbbell lateral raise': 'Side_Lateral_Raise',
-    'cable lateral raise': 'Cable_Seated_Lateral_Raise',
-    'face pull': 'Face_Pull',
-    'reverse fly': 'Reverse_Flyes',
-    'dumbbell reverse fly': 'Reverse_Flyes',
-    'rear delt fly': 'Reverse_Flyes',
-    'barbell curl': 'Barbell_Curl',
-    'bicep curl': 'Dumbbell_Bicep_Curl',
-    'dumbbell curl': 'Dumbbell_Bicep_Curl',
-    'dumbbell bicep curl': 'Dumbbell_Bicep_Curl',
-    'hammer curl': 'Hammer_Curls',
-    'dumbbell hammer curl': 'Hammer_Curls',
-    'ez bar curl': 'EZ-Bar_Curl',
-    'tricep pushdown': 'Triceps_Pushdown',
-    'triceps pushdown': 'Triceps_Pushdown',
-    'tricep rope pushdown': 'Triceps_Pushdown_-_Rope_Attachment',
-    'rope pushdown': 'Triceps_Pushdown_-_Rope_Attachment',
-    'skull crusher': 'Lying_Triceps_Press',
-    'skull crushers': 'Lying_Triceps_Press',
-    'leg press': 'Leg_Press',
-    'leg extension': 'Leg_Extensions',
-    'leg curl': 'Lying_Leg_Curls',
-    'lying leg curl': 'Lying_Leg_Curls',
-    'seated leg curl': 'Seated_Leg_Curl',
-    'calf raise': 'Standing_Calf_Raises',
-    'standing calf raise': 'Standing_Calf_Raises',
-    'seated calf raise': 'Seated_Calf_Raise',
-    'dumbbell calf raise': 'Standing_Dumbbell_Calf_Raise',
-    'plank': 'Plank',
-    'hanging leg raise': 'Hanging_Leg_Raise'
+    private static readonly RAW_CANONICAL: Record<string, string> = {
+    'bench press': 'bench-press',
+    'barbell bench press': 'bench-press',
+    'flat bench press': 'bench-press',
+    'barbell flat bench press': 'bench-press',
+    'dumbbell bench press': 'db-bench-press',
+    'dumbbell flat bench press': 'db-bench-press',
+    'incline bench press': 'incline-bench-press',
+    'barbell incline bench press': 'incline-bench-press',
+    'barbell incline bench': 'incline-bench-press',
+    'incline dumbbell press': 'incline-db-press',
+    'dumbbell incline bench press': 'incline-db-press',
+    'incline dumbbell bench press': 'incline-db-press',
+    'dumbbell incline press': 'incline-db-press',
+    'squat': 'squat',
+    'barbell squat': 'squat',
+    'back squat': 'squat',
+    'barbell back squat': 'squat',
+    'front squat': 'front-squat',
+    'goblet squat': 'goblet-squat',
+    'deadlift': 'deadlift',
+    'barbell deadlift': 'deadlift',
+    'conventional deadlift': 'deadlift',
+    'romanian deadlift': 'romanian-deadlift',
+    'dumbbell romanian deadlift': 'romanian-deadlift',
+    'overhead press': 'ohp',
+    'military press': 'ohp',
+    'standing military press': 'ohp',
+    'standing overhead press': 'ohp',
+    'barbell overhead press': 'ohp',
+    'dumbbell shoulder press': 'dumbbell-shoulder-press',
+    'dumbbell seated shoulder press': 'dumbbell-shoulder-press',
+    'seated dumbbell shoulder press': 'dumbbell-shoulder-press',
+    'pull up': 'pull-up',
+    'pullup': 'pull-up',
+    'pullups': 'pull-up',
+    'pull ups': 'pull-up',
+    'chin up': 'chin-ups',
+    'chinup': 'chin-ups',
+    'lat pulldown': 'lat-pulldown',
+    'wide grip lat pulldown': 'lat-pulldown',
+    'barbell row': 'barbell-row',
+    'bent over row': 'barbell-row',
+    'bent over barbell row': 'barbell-row',
+    'dumbbell row': 'single-arm-chest-supported-dumbbell-row',
+    'one arm dumbbell row': 'single-arm-chest-supported-dumbbell-row',
+    'seated cable row': 'seated-cable-row',
+    'seated row': 'seated-cable-row',
+    'cable row': 'seated-cable-row',
+    'lateral raise': 'lateral-raise',
+    'side lateral raise': 'lateral-raise',
+    'dumbbell lateral raise': 'lateral-raise',
+    'face pull': 'face-pull',
+    'barbell curl': 'barbell-curl',
+    'bicep curl': 'bicep-curl',
+    'dumbbell curl': 'bicep-curl',
+    'dumbbell bicep curl': 'bicep-curl',
+    'hammer curl': 'hammer-curl',
+    'dumbbell hammer curl': 'hammer-curl',
+    'tricep pushdown': 'tricep-pushdown',
+    'triceps pushdown': 'tricep-pushdown',
+    'skull crusher': 'skull-crusher',
+    'skull crushers': 'skull-crusher',
+    'leg press': 'leg-press',
+    'leg extension': 'leg-extension',
+    'seated leg curl': 'seated-leg-curl',
+    'calf raise': 'standing-calf-raise',
+    'standing calf raise': 'standing-calf-raise',
+    'plank': 'plank',
   };
 
   private static canonicalMapCache: Map<string, string> | null = null;
@@ -329,12 +417,13 @@ export class RoutineImporterService {
   private normalizeMuscle(muscle?: string): string {
     const m = (muscle || '').toLowerCase().trim();
     if (m.includes('quad')) return 'quadriceps';
-    if (m.includes('ab') || m.includes('core')) return 'abdominals';
-    if (m.includes('lat') || m.includes('back')) return 'back';
-    if (m.includes('delt') || m.includes('shoulder')) return 'shoulders';
-    if (m.includes('bicep')) return 'biceps';
+    if (m.includes('abdomin') || m === 'abs' || m.includes('core') || m.includes('oblique')) return 'abdominals';
+    if (m.includes('lat') || m.includes('back') || m.includes('rhomboid') || m.includes('erector') || m.includes('trap')) return 'back';
+    if (m.includes('pec') || m.includes('chest')) return 'chest';
+    if (m.includes('delt') || m.includes('shoulder') || m.includes('rotator') || m.includes('supraspinatus')) return 'shoulders';
+    if (m.includes('bicep') || m.includes('brachialis')) return 'biceps';
     if (m.includes('tricep')) return 'triceps';
-    if (m.includes('calf') || m.includes('calve')) return 'calves';
+    if (m.includes('calf') || m.includes('calve') || m.includes('gastrocnemius') || m.includes('soleus')) return 'calves';
     if (m.includes('hamstring')) return 'hamstrings';
     if (m.includes('glute')) return 'glutes';
     return m;
@@ -375,7 +464,7 @@ export class RoutineImporterService {
     let bestEx: DbExercise | null = null;
 
     for (const ex of catalog) {
-      const cleanDbName = this.normalizeName(ex.name);
+      const cleanDbName = this.normalizeName(ex.name_en);
 
       // Exact normalized match
       if (cleanDbName === cleanQuery) {
@@ -426,7 +515,7 @@ export class RoutineImporterService {
       if (targetMuscleHint) {
         const hintNorm = this.normalizeMuscle(targetMuscleHint);
         const exMuscles = [
-          ...(ex.target_muscles || []),
+          ...(ex.primary_muscles || []),
           ...(ex.secondary_muscles || []),
         ].map((m) => this.normalizeMuscle(m));
         const hasMuscle = exMuscles.some(
@@ -502,20 +591,24 @@ export class RoutineImporterService {
     const muscle = targetMuscle || 'chest';
     return {
       id: `imported_${slug}_${Date.now()}`,
-      name: name.trim(),
-      target_muscles: [muscle],
+      name_en: name.trim(),
+      primary_muscles: [muscle],
       secondary_muscles: [],
-      equipments: ['barbell', 'dumbbell'],
-      equipment_tags: ['barbell'],
-      instructions: ['Custom imported exercise.'],
-      level: 'intermediate',
+      equipment: 'barbell',
+      instructions_en: ['Custom imported exercise.'],
+      tips_en: [],
+      difficulty: 'intermediate',
       mechanic: 'compound',
-      force: 'push',
+      force_type: 'push',
       category: 'strength',
-      movement_category: 'chest_compound',
+      body_part: 'chest',
+      goals: ['hypertrophy'],
+      tags: [],
+      is_unilateral: false,
+      is_bodyweight: false,
+      met: 5,
       popularity: 50,
-      gif_url: null,
-      images: [],
+      images: {},
     };
   }
 
@@ -538,7 +631,7 @@ export class RoutineImporterService {
       difficulty,
       goal_category: ['hypertrophy'],
       session_time_minutes: 60,
-      equipment: ['barbell', 'dumbbell', 'cable', 'bodyweight', 'flat-bench'],
+      equipment: ['barbell', 'dumbbell', 'cable', 'bodyweight', 'flat_bench'],
       focus_muscles: [],
       volume_level: 'medium',
       amrap_final: false,

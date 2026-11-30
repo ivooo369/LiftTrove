@@ -12,7 +12,9 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { IonicModule, ModalController } from '@ionic/angular';
 import { Subject, Subscription, debounceTime, distinctUntilChanged } from 'rxjs';
-import { DbExercise, ExerciseFilterOptions } from '../../models/database.types';
+import { DbExercise, ExerciseFilterOptions, getExerciseThumb } from '../../models/database.types';
+import { formatMuscleList } from '../../shared/muscle-map';
+import { formatEquipmentName } from '../../shared/equipment-icons';
 import { ExerciseService, ExerciseQuery } from '../../services/exercise.service';
 import {
   InjuryArea,
@@ -55,25 +57,50 @@ export class ExercisePickerModalComponent implements OnInit, OnDestroy {
   readonly hideInjuryExcluded = signal<boolean>(true);
   readonly hiddenCount = signal<number>(0);
   readonly injuryRisks = signal<Record<string, InjuryRiskLevel>>({});
+  readonly injuryReasons = signal<Record<string, string>>({});
   readonly activeInjuryLabel = computed(() => formatInjuryListLabel(this.activeInjuries()));
 
   readonly filterOptions = signal<ExerciseFilterOptions>({
     muscles: [],
     secondaryMuscles: [],
     equipment: [],
-    force: [],
-    level: [],
+    force_type: [],
+    difficulty: [],
     mechanic: [],
     category: [],
   });
 
-  readonly equipmentOptions = computed(() =>
-    [...this.filterOptions().equipment].sort((a, b) => a.localeCompare(b))
-  );
+  readonly equipmentOptions = computed(() => {
+    const counts = this.filterOptions().equipmentCounts;
+    return [...this.filterOptions().equipment].sort((a, b) => {
+      const cA = counts?.[a] || 0;
+      const cB = counts?.[b] || 0;
+      if (cB !== cA) return cB - cA;
+      return a.localeCompare(b);
+    });
+  });
 
-  readonly muscleOptions = computed(() =>
-    [...this.filterOptions().muscles].sort((a, b) => a.localeCompare(b))
-  );
+  getEquipmentCount(eq: string): number {
+    return this.filterOptions().counts?.equipment?.[eq] || this.filterOptions().equipmentCounts?.[eq] || 0;
+  }
+
+  getMuscleCount(m: string): number {
+    return this.filterOptions().counts?.muscles?.[m] || 0;
+  }
+
+  formatEquipment(eq: string): string {
+    return formatEquipmentName(eq);
+  }
+
+  readonly muscleOptions = computed(() => {
+    const counts = this.filterOptions().counts?.muscles;
+    return [...this.filterOptions().muscles].sort((a, b) => {
+      const cA = counts?.[a] || 0;
+      const cB = counts?.[b] || 0;
+      if (cB !== cA) return cB - cA;
+      return a.localeCompare(b);
+    });
+  });
 
   readonly hasActiveFilters = computed(
     () =>
@@ -200,8 +227,8 @@ export class ExercisePickerModalComponent implements OnInit, OnDestroy {
         muscle: this.selectedMuscle() ? [this.selectedMuscle()!] : [],
         secondaryMuscle: [],
         equipment: this.selectedEquipment() ? [this.selectedEquipment()!] : [],
-        force: [],
-        level: [],
+        force_type: [],
+        difficulty: [],
         mechanic: [],
         category: [],
         sortBy: sort.sortBy,
@@ -257,6 +284,7 @@ export class ExercisePickerModalComponent implements OnInit, OnDestroy {
     const injuries = this.activeInjuries();
     if (!injuries.length) {
       this.injuryRisks.set({});
+      this.injuryReasons.set({});
       this.hiddenCount.set(0);
       this.visibleTotalCount.set(withoutUsed.length);
       const sliced = withoutUsed.slice(0, this.displayLimit);
@@ -266,22 +294,31 @@ export class ExercisePickerModalComponent implements OnInit, OnDestroy {
     }
 
     const riskMap: Record<string, InjuryRiskLevel> = {};
+    const reasonMap: Record<string, string> = {};
+    const deltaMap: Record<string, number> = {};
     let excludedTotal = 0;
 
     for (const ex of withoutUsed) {
-      const risk = evaluateExerciseForInjuries(ex, injuries).risk;
-      riskMap[ex.id] = risk;
-      if (risk === 'excluded') excludedTotal++;
+      const evaluation = evaluateExerciseForInjuries(ex, injuries);
+      riskMap[ex.id] = evaluation.risk;
+      deltaMap[ex.id] = evaluation.scoreDelta;
+      if (evaluation.reason) reasonMap[ex.id] = evaluation.reason;
+      if (evaluation.risk === 'excluded') excludedTotal++;
     }
 
     const visible = this.hideInjuryExcluded()
       ? withoutUsed.filter((ex) => riskMap[ex.id] !== 'excluded')
       : [...withoutUsed];
 
-    // Stable rank: safe first, caution second, excluded last
-    visible.sort((a, b) => injuryRiskRank(riskMap[a.id]) - injuryRiskRank(riskMap[b.id]));
+    // Stable rank: safe first (prioritizing RepDB safety/rehab tags), caution second, excluded last
+    visible.sort((a, b) => {
+      const rankDiff = injuryRiskRank(riskMap[a.id]) - injuryRiskRank(riskMap[b.id]);
+      if (rankDiff !== 0) return rankDiff;
+      return (deltaMap[b.id] ?? 0) - (deltaMap[a.id] ?? 0);
+    });
 
     this.injuryRisks.set(riskMap);
+    this.injuryReasons.set(reasonMap);
     this.hiddenCount.set(excludedTotal);
     this.visibleTotalCount.set(visible.length);
 
@@ -322,14 +359,12 @@ export class ExercisePickerModalComponent implements OnInit, OnDestroy {
   }
 
   getThumbUrl(ex: DbExercise): string {
-    if (ex.images && ex.images.length > 0) return ex.images[0];
-    if (ex.gif_url) return ex.gif_url;
-    return '';
+    return getExerciseThumb(ex);
   }
 
   formatList(values?: string[] | null, fallback = 'General'): string {
     if (!values?.length) return fallback;
-    return values.map((v) => this.formatLabel(v)).join(', ');
+    return formatMuscleList(values).join(', ');
   }
 
   formatLabel(value: string): string {

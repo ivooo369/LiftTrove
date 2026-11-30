@@ -23,16 +23,12 @@ import {
   normalizeInjuryExclusions,
 } from '../../services/program-generator/selection/injury-rules';
 import { trigger, transition, style, animate } from '@angular/animations';
+import { getEquipmentImageUrl } from '../../shared/asset-urls';
+import { REPDB_EQUIPMENT_CATEGORIES, formatEquipmentName } from '../../shared/equipment-icons';
+import { formatMuscleName } from '../../shared/muscle-map';
+import type { BuilderDay, Step } from '../../models/interfaces';
+export type { BuilderDay } from '../../models/interfaces';
 
-export interface BuilderDay {
-  id?: string;
-  day_name: string;
-  exercises: DbExercise[];
-  sets: Record<string, number>;
-  reps: Record<string, string>;
-  rest_seconds: Record<string, number>;
-  notes: Record<string, string>;
-}
 
 const DEFAULT_GOALS: string[] = [
   'strength',
@@ -42,10 +38,10 @@ const DEFAULT_GOALS: string[] = [
   'power',
   'general-fitness',
 ];
-const DEFAULT_DIFFICULTY: ('beginner' | 'intermediate' | 'expert')[] = [
+const DEFAULT_DIFFICULTY: ('beginner' | 'intermediate' | 'advanced')[] = [
   'beginner',
   'intermediate',
-  'expert',
+  'advanced',
 ];
 const DAYS_OF_WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -119,11 +115,6 @@ const SPLIT_TEMPLATES: Record<NonNullable<GeneratorSettings['split_type']>, stri
   bro: ['Chest Day', 'Back Day', 'Shoulder Day', 'Leg Day', 'Arm Day'],
 };
 
-interface Step {
-  title: string;
-  desc: string;
-}
-
 const STEPS: Step[] = [
   { title: 'Basics', desc: 'Title, Goal, Level, Schedule, Split' },
   { title: 'Equipment', desc: 'Gym gear and fallbacks' },
@@ -152,7 +143,7 @@ form = this.fb.group({
     description: [''],
 
     goal_category: this.fb.control(['hypertrophy'], { nonNullable: true }),
-    difficulty: ['intermediate' as 'beginner' | 'intermediate' | 'expert'],
+    difficulty: ['intermediate' as 'beginner' | 'intermediate' | 'advanced'],
     selected_days: [[] as string[]],
     split_type: ['ppl' as NonNullable<GeneratorSettings['split_type']>],
     split_variant: ['ppl-6' as string],
@@ -185,7 +176,6 @@ form = this.fb.group({
     }),
 
     excluded_movements: [[] as string[]],
-    has_partner: [false],
     is_public: [true],
   });
 
@@ -195,60 +185,7 @@ form = this.fb.group({
   readonly oneRepMaxFields = ONE_REP_MAX_FIELDS;
   readonly volumeMuscleList = VOLUME_MUSCLE_LIST;
 
-  readonly EQUIPMENT_CATEGORIES: {
-    label: string;
-    items: string[];
-    alwaysAvailable: boolean;
-    primary?: boolean;
-  }[] = [
-    {
-      label: 'Essentials',
-      items: ['bodyweight', 'barbell', 'dumbbell', 'flat-bench', 'pull-up-bar'],
-      alwaysAvailable: true,
-      primary: true,
-    },
-    {
-      label: 'Common Additions',
-      items: ['incline-bench', 'kettlebells', 'bands', 'cable', 'dip-station', 'plates', 'e-z-bar'],
-      alwaysAvailable: false,
-      primary: true,
-    },
-    {
-      label: 'Benches & Racks',
-      items: ['decline-bench', 'preacher-bench', 'parallel-bars', 'rings', 'suspension-trx', 'landmine'],
-      alwaysAvailable: false,
-    },
-    {
-      label: 'Plate-Loaded Machines',
-      items: ['smith-machine', 'leverage-machine', 'leg-press', 'hack-squat'],
-      alwaysAvailable: false,
-    },
-    {
-      label: 'Selectorized Machines',
-      items: [
-        'chest-press', 'leg-curl', 'leg-extension', 'shoulder-press',
-        'seated-row', 'pec-fly', 'calf-machine', 'ab-machine',
-        'back-extension', 'reverse-hyper', 'thigh-abductor', 'thigh-adductor',
-        'bicep-curl-machine', 'triceps-extension-machine', 'dip-machine', 'glute-ham-raise'
-      ],
-      alwaysAvailable: false,
-    },
-    {
-      label: 'Cable Attachments',
-      items: ['rope'],
-      alwaysAvailable: false,
-    },
-    {
-      label: 'Cardio',
-      items: ['treadmill', 'stationary-bike', 'rowing-machine', 'elliptical', 'stairmaster'],
-      alwaysAvailable: false,
-    },
-    {
-      label: 'Specialty',
-      items: ['sled', 'battle-ropes', 'chains', 'medicine-ball', 'stability-ball', 'foam-roll'],
-      alwaysAvailable: false,
-    },
-  ];
+  readonly EQUIPMENT_CATEGORIES = REPDB_EQUIPMENT_CATEGORIES;
 
   readonly MUSCLE_TAGS = [
     'chest',
@@ -414,10 +351,9 @@ if (program.generator_settings) {
           selected_days: gs.selected_days ?? [],
           split_type: gs.split_type ?? 'ppl',
           session_time_minutes: sessionTime,
-          equipment: gs.equipment ?? ['bodyweight'],
+          equipment: Array.isArray(gs.equipment) && gs.equipment.length > 0 ? gs.equipment : ['bodyweight'],
           focus_muscles: gs.focus_muscles ?? [],
           excluded_movements: normalizeInjuryExclusions(gs.excluded_movements),
-          has_partner: !!gs.has_partner,
         });
 
         if (gs.one_rep_max) {
@@ -545,11 +481,6 @@ if (program.generator_settings) {
   get selectedInjuryOptions(): readonly InjuryProfileOption[] {
     const active = new Set(normalizeInjuryExclusions(this.form.get('excluded_movements')?.value as string[] | null));
     return this.injuryOptions.filter((opt) => active.has(opt.id));
-  }
-
-  setPartner(hasPartner: boolean): void {
-    this.form.patchValue({ has_partner: hasPartner });
-    this.cdr.markForCheck();
   }
 
   onDayToggle(day: string) {
@@ -776,7 +707,7 @@ if (program.generator_settings) {
     const goals = this.form.value.goal_category as string[] | null ?? ['hypertrophy'];
     const split = this.form.value.split_type as string;
     const volumeLevel = (this.form.value.volume_level as 'low' | 'medium' | 'high') ?? 'medium';
-    const difficulty = (this.form.value.difficulty as 'beginner' | 'intermediate' | 'expert') ?? 'intermediate';
+    const difficulty = (this.form.value.difficulty as 'beginner' | 'intermediate' | 'advanced') ?? 'intermediate';
     const focusMuscles = this.form.value.focus_muscles as string[] | null ?? undefined;
 
     const targets = computeVolumeTargets(
@@ -809,7 +740,7 @@ if (program.generator_settings) {
     const goals = this.form.value.goal_category as string[] | null ?? ['hypertrophy'];
     const split = this.form.value.split_type as string;
     const volumeLevel = (this.form.value.volume_level as 'low' | 'medium' | 'high') ?? 'medium';
-    const difficulty = (this.form.value.difficulty as 'beginner' | 'intermediate' | 'expert') ?? 'intermediate';
+    const difficulty = (this.form.value.difficulty as 'beginner' | 'intermediate' | 'advanced') ?? 'intermediate';
     const focusMuscles = this.form.value.focus_muscles as string[] | null ?? undefined;
     
     const targets = computeVolumeTargets(
@@ -881,7 +812,7 @@ if (program.generator_settings) {
 
   get focusMusclesList(): string {
     const arr = this.form.value.focus_muscles as string[] | null;
-    return arr?.length ? arr.map((m) => this.capitalize(m)).join(', ') : 'None';
+    return arr?.length ? arr.map((m) => formatMuscleName(m)).join(', ') : 'None';
   }
 
   private buildGeneratorSettings(): GeneratorSettingsType {
@@ -924,7 +855,6 @@ if (program.generator_settings) {
       volume_level: f.volume_level ?? 'medium',
       volume_targets: volumeTargets,
       excluded_movements: normalizeInjuryExclusions(f.excluded_movements),
-      has_partner: !!f.has_partner,
       difficulty: f.difficulty ?? 'intermediate',
       goal_category: (f.goal_category ?? ['hypertrophy']) as GeneratorSettingsType['goal_category'],
     };
@@ -982,10 +912,11 @@ if (program.generator_settings) {
   }
 
   formatEquipmentName(name: string): string {
-    return name
-      .split('-')
-      .map(w => w.charAt(0).toUpperCase() + w.slice(1))
-      .join(' ');
+    return formatEquipmentName(name);
+  }
+
+  getEquipmentImg(item: string): string | null {
+    return getEquipmentImageUrl(item);
   }
 
   hasProfileEquipment(): boolean {

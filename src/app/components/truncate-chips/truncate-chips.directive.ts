@@ -45,49 +45,109 @@ export class TruncateChipsDirective implements OnChanges, OnInit, AfterViewCheck
 
   private measure(): void {
     const host = this.el.nativeElement;
-    const counter = host.querySelector<HTMLElement>('.tag-counter');
-    if (!counter) {
+    const primaryCounter = host.querySelector<HTMLElement>('.tag-more-primary');
+    const secondaryCounter = host.querySelector<HTMLElement>('.tag-more-secondary, .tag-counter');
+    if (!primaryCounter && !secondaryCounter) {
       return;
     }
 
-    const chips = Array.from(host.querySelectorAll<HTMLElement>('.tag-secondary'));
-    for (const chip of chips) {
+    const primaryChips = Array.from(
+      host.querySelectorAll<HTMLElement>('.tag-muscle:not(.tag-more-primary)')
+    );
+    const secondaryChips = Array.from(
+      host.querySelectorAll<HTMLElement>('.tag-secondary')
+    );
+
+    // Reset visibility
+    for (const chip of primaryChips) {
       chip.style.display = '';
     }
-    counter.style.display = 'none';
-    counter.textContent = '';
-    counter.removeAttribute('title');
+    for (const chip of secondaryChips) {
+      chip.style.display = '';
+    }
+    if (primaryCounter) {
+      primaryCounter.style.display = 'none';
+      primaryCounter.textContent = '';
+      primaryCounter.removeAttribute('title');
+    }
+    if (secondaryCounter) {
+      secondaryCounter.style.display = 'none';
+      secondaryCounter.textContent = '';
+      secondaryCounter.removeAttribute('title');
+    }
 
     if (host.scrollWidth <= host.clientWidth) {
       return;
     }
 
-    let hidden = 0;
-    while (hidden < chips.length) {
-      counter.textContent = `+${hidden + 1}`;
-      counter.style.display = '';
-      if (host.scrollWidth <= host.clientWidth) {
-        break;
+    // Phase 1: Hide secondary chips first from right to left
+    const hiddenSecondary: HTMLElement[] = [];
+    if (secondaryCounter && secondaryChips.length > 0) {
+      for (let i = secondaryChips.length - 1; i >= 0; i--) {
+        const chip = secondaryChips[i];
+        chip.style.display = 'none';
+        hiddenSecondary.unshift(chip);
+
+        secondaryCounter.textContent = `+${hiddenSecondary.length}`;
+        secondaryCounter.style.display = '';
+
+        if (host.scrollWidth <= host.clientWidth) {
+          this.setCounterTitles(primaryCounter, [], secondaryCounter, hiddenSecondary);
+          return;
+        }
       }
-      counter.style.display = 'none';
-      chips[chips.length - 1 - hidden].style.display = 'none';
-      hidden++;
     }
 
-    counter.textContent = hidden > 0 ? `+${hidden}` : '';
-    counter.style.display = hidden > 0 ? '' : 'none';
-    if (hidden > 0) {
-      const hiddenNames = chips
-        .slice(-hidden)
-        .map((c) => c.textContent?.trim() ?? '')
-        .map((name) =>
-          name
-            .split(' ')
-            .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-            .join(' ')
-        )
-        .join(', ');
-      counter.title = hiddenNames;
+    // Phase 2: If still overflowing, hide primary chips from right to left (preserving first primary chip)
+    const hiddenPrimary: HTMLElement[] = [];
+    if (primaryCounter && primaryChips.length > 1) {
+      for (let i = primaryChips.length - 1; i >= 1; i--) {
+        const chip = primaryChips[i];
+        chip.style.display = 'none';
+        hiddenPrimary.unshift(chip);
+
+        primaryCounter.textContent = `+${hiddenPrimary.length}`;
+        primaryCounter.style.display = '';
+
+        if (host.scrollWidth <= host.clientWidth) {
+          this.setCounterTitles(primaryCounter, hiddenPrimary, secondaryCounter, hiddenSecondary);
+          return;
+        }
+      }
     }
+
+    // Phase 3: If still overflowing and secondaryCounter is pushed beyond width, hide secondaryCounter
+    if (secondaryCounter && host.scrollWidth > host.clientWidth) {
+      secondaryCounter.style.display = 'none';
+    }
+
+    this.setCounterTitles(primaryCounter, hiddenPrimary, secondaryCounter, hiddenSecondary);
+  }
+
+  private setCounterTitles(
+    primaryCounter: HTMLElement | null,
+    hiddenPrimary: HTMLElement[],
+    secondaryCounter: HTMLElement | null,
+    hiddenSecondary: HTMLElement[]
+  ): void {
+    if (primaryCounter && hiddenPrimary.length > 0 && primaryCounter.style.display !== 'none') {
+      primaryCounter.title = this.formatTooltipNames(hiddenPrimary);
+    }
+    if (secondaryCounter && hiddenSecondary.length > 0 && secondaryCounter.style.display !== 'none') {
+      secondaryCounter.title = this.formatTooltipNames(hiddenSecondary);
+    }
+  }
+
+  private formatTooltipNames(chips: HTMLElement[]): string {
+    return chips
+      .map((c) => c.textContent?.trim() ?? '')
+      .filter(Boolean)
+      .map((name) =>
+        name
+          .split(' ')
+          .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+          .join(' ')
+      )
+      .join(', ');
   }
 }

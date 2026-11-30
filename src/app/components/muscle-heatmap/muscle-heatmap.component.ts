@@ -95,6 +95,23 @@ export class MuscleHeatmapComponent implements AfterViewInit, OnChanges, OnDestr
     const state = buildBodyState(this.target, this.secondary);
     this.frontChart?.update({ bodyState: state });
     this.backChart?.update({ bodyState: state });
+    this.updateSvgTitles();
+  }
+
+  private updateSvgTitles() {
+    for (const chart of [this.frontChart, this.backChart]) {
+      if (!chart) continue;
+      const map = (chart as unknown as { musclePaths?: Map<string, SVGPathElement> }).musclePaths;
+      if (!map) continue;
+      map.forEach((path, id) => {
+        const title = path.querySelector('title');
+        const friendly = muscleDisplayName(id);
+        if (title && friendly) {
+          title.textContent = friendly;
+        }
+        path.setAttribute('aria-label', friendly);
+      });
+    }
   }
 
   private handleClick(id: string) {

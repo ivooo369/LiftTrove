@@ -17,8 +17,8 @@ import {
   ActiveWorkoutSet,
 } from './workout-session.service';
 
-const LOCAL_LOGS_KEY = 'lifttrove_workout_logs';
-const LOCAL_PRS_KEY = 'lifttrove_user_prs';
+const LOCAL_LOGS_PREFIX = 'lifttrove_workout_logs_';
+const LOCAL_PRS_PREFIX = 'lifttrove_user_prs_';
 
 @Injectable({
   providedIn: 'root',
@@ -85,14 +85,35 @@ export class WorkoutHistoryService {
     return Math.round(weight * (1 + reps / 30) * 10) / 10;
   }
 
+  private getCacheKeys(): { logsKey: string; prsKey: string } {
+    const uid = this.authService.user?.id || 'guest_user';
+    return {
+      logsKey: `${LOCAL_LOGS_PREFIX}${uid}`,
+      prsKey: `${LOCAL_PRS_PREFIX}${uid}`,
+    };
+  }
+
+  private persistCache(logs: DbWorkoutLog[], prs?: DbUserExercisePr[]): void {
+    try {
+      const { logsKey, prsKey } = this.getCacheKeys();
+      localStorage.setItem(logsKey, JSON.stringify(logs));
+      if (prs !== undefined) {
+        localStorage.setItem(prsKey, JSON.stringify(prs));
+      }
+    } catch {
+      // Non-fatal: localStorage quota exceeded
+    }
+  }
+
   /** Instant local storage retrieval */
   private initFromLocalStorage(): void {
     try {
-      const rawLogs = localStorage.getItem(LOCAL_LOGS_KEY);
+      const { logsKey, prsKey } = this.getCacheKeys();
+      const rawLogs = localStorage.getItem(logsKey);
       if (rawLogs) {
         this.workoutLogs.set(JSON.parse(rawLogs));
       }
-      const rawPrs = localStorage.getItem(LOCAL_PRS_KEY);
+      const rawPrs = localStorage.getItem(prsKey);
       if (rawPrs) {
         this.prs.set(JSON.parse(rawPrs));
       }
@@ -101,13 +122,53 @@ export class WorkoutHistoryService {
     }
   }
 
-  /** Refresh workout logs & PRs from Supabase */
-  async loadHistory(): Promise<void> {
+  /** Refresh workout logs & PRs from Supabase using incremental delta sync when cached */
+  async loadHistory(forceFull = false): Promise<void> {
     const user = this.authService.user;
     if (!user) return;
 
+    this.initFromLocalStorage();
+    const existingLogs = this.workoutLogs();
+    const existingPrs = this.prs();
+
     this.loading.set(true);
     try {
+      if (!forceFull && existingLogs.length > 0) {
+        const latestCompletedAt = existingLogs[0]?.completed_at;
+        const { data: deltaLogs } = await this.supabaseService.supabase
+          .from('workout_logs')
+          .select('*')
+          .eq('user_id', user.id)
+          .gt('completed_at', latestCompletedAt)
+          .order('completed_at', { ascending: false })
+          .limit(200);
+
+        const newRows = (deltaLogs as DbWorkoutLog[]) ?? [];
+        if (newRows.length > 0) {
+          const mergedMap = new Map<string, DbWorkoutLog>();
+          for (const w of existingLogs) mergedMap.set(w.id, w);
+          for (const w of newRows) mergedMap.set(w.id, w);
+          const mergedLogs = Array.from(mergedMap.values())
+            .sort((a, b) => new Date(b.completed_at).getTime() - new Date(a.completed_at).getTime())
+            .slice(0, 200);
+          this.workoutLogs.set(mergedLogs);
+          this.persistCache(mergedLogs);
+        }
+
+        if (newRows.length > 0 || existingPrs.length === 0) {
+          const { data: prsData } = await this.supabaseService.supabase
+            .from('user_exercise_prs')
+            .select('*')
+            .eq('user_id', user.id)
+            .order('exercise_name', { ascending: true });
+          if (prsData) {
+            this.prs.set(prsData as DbUserExercisePr[]);
+            this.persistCache(this.workoutLogs(), prsData as DbUserExercisePr[]);
+          }
+        }
+        return;
+      }
+
       const [logsRes, prsRes] = await Promise.all([
         this.supabaseService.supabase
           .from('workout_logs')
@@ -124,13 +185,13 @@ export class WorkoutHistoryService {
 
       if (logsRes.data) {
         this.workoutLogs.set(logsRes.data as DbWorkoutLog[]);
-        localStorage.setItem(LOCAL_LOGS_KEY, JSON.stringify(logsRes.data));
       }
 
       if (prsRes.data) {
         this.prs.set(prsRes.data as DbUserExercisePr[]);
-        localStorage.setItem(LOCAL_PRS_KEY, JSON.stringify(prsRes.data));
       }
+
+      this.persistCache(this.workoutLogs(), this.prs());
     } catch (err) {
       console.warn('Failed to load history from cloud:', err);
     } finally {
@@ -162,8 +223,8 @@ export class WorkoutHistoryService {
 
       return {
         exercise_id: ae.exerciseId || ae.exercise?.id || 'ex',
-        exercise_name: ae.exercise?.name || 'Exercise',
-        target_muscles: ae.exercise?.target_muscles || [],
+        exercise_name: ae.exercise?.name_en || 'Exercise',
+        primary_muscles: ae.exercise?.primary_muscles || [],
         sets,
       };
     });
@@ -257,8 +318,7 @@ export class WorkoutHistoryService {
     this.workoutLogs.set(updatedLogs);
     this.prs.set(updatedPrs);
 
-    localStorage.setItem(LOCAL_LOGS_KEY, JSON.stringify(updatedLogs));
-    localStorage.setItem(LOCAL_PRS_KEY, JSON.stringify(updatedPrs));
+    this.persistCache(updatedLogs, updatedPrs);
 
     // 4. Background Sync to Supabase if logged in
     if (this.authService.user) {
@@ -321,7 +381,7 @@ export class WorkoutHistoryService {
   async deleteWorkout(logId: string): Promise<void> {
     const updated = this.workoutLogs().filter((l) => l.id !== logId);
     this.workoutLogs.set(updated);
-    localStorage.setItem(LOCAL_LOGS_KEY, JSON.stringify(updated));
+    this.persistCache(updated);
 
     if (this.authService.user) {
       try {
@@ -558,8 +618,7 @@ export class WorkoutHistoryService {
       this.workoutLogs.set(mergedLogs);
       this.prs.set(mergedPrs);
 
-      localStorage.setItem(LOCAL_LOGS_KEY, JSON.stringify(mergedLogs));
-      localStorage.setItem(LOCAL_PRS_KEY, JSON.stringify(mergedPrs));
+      this.persistCache(mergedLogs, mergedPrs);
 
       // Sync imported logs to Supabase if logged in
       if (this.authService.user) {

@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { BehaviorSubject, ReplaySubject } from 'rxjs';
 import { SupabaseService } from './supabase.service';
+import type { SignUpResult } from '../models/types';
 import {
   AuthChangeEvent,
   AuthSession,
@@ -12,15 +13,6 @@ import {
 const PENDING_AVATAR_KEY = 'lifttrove_pending_avatar';
 const AVATAR_CACHE_PREFIX = 'lifttrove_avatar_cache_';
 const AVATAR_BUCKET_MARKER = '/storage/v1/object/public/avatars/';
-
-type SignUpResult = {
-  data: { user: User | null; session: Session | null } | null;
-  error: { message: string } | null;
-  // The email already owns an account (email/password or Google-only). The
-  // client cannot tell which, so the page shows a neutral "account exists"
-  // panel with Sign In + Continue with Google instead.
-  accountExists?: boolean;
-};
 
 @Injectable({
   providedIn: 'root',
@@ -376,7 +368,10 @@ export class AuthService {
       return { equipment: ['bodyweight'] };
     }
 
-    return { equipment: (data.equipment as string[]) ?? ['bodyweight'] };
+    const items = Array.isArray(data.equipment) && data.equipment.length > 0
+      ? (data.equipment as string[])
+      : ['bodyweight'];
+    return { equipment: items };
   }
 
   // Deletes the user's uploaded photos from the bucket and clears the avatar
@@ -390,16 +385,19 @@ export class AuthService {
       };
     }
     try {
-      const { data, error } = await supabase.storage
-        .from('avatars')
-        .list('avatars', { limit: 100 });
-      if (!error && data) {
-        const own = data
-          .filter((o) => o.name.startsWith(`${user.id}_`))
-          .map((o) => `avatars/${o.name}`);
-        if (own.length > 0) {
-          await supabase.storage.from('avatars').remove(own);
-        }
+      const ownPaths = Array.from(
+        new Set(
+          [
+            user.user_metadata?.['avatar_url'],
+            this._avatarUrl$.value,
+            this.cachedAvatar(user.id),
+          ]
+            .map((u) => this.extractBucketPath(u))
+            .filter((p): p is string => Boolean(p))
+        )
+      );
+      if (ownPaths.length > 0) {
+        await supabase.storage.from('avatars').remove(ownPaths);
       }
     } catch {
       // Storage cleanup is best-effort - the metadata is cleared below anyway.
@@ -475,26 +473,38 @@ export class AuthService {
   }
 
   private async doEnsureCustomAvatar(user: User): Promise<void> {
-    const supabase = this.supabaseService.supabase;
-    const { data, error } = await supabase.storage
-      .from('avatars')
-      .list('avatars', { limit: 100 });
-    if (error) {
-      // Could not verify the bucket - show whatever the metadata says.
-      this.publishAvatar(user.user_metadata?.['avatar_url'] ?? '', user);
+    const metaUrl = (user.user_metadata?.['avatar_url'] as string | undefined) ?? '';
+    if (metaUrl.includes(AVATAR_BUCKET_MARKER)) {
+      this.publishAvatar(metaUrl, user);
       return;
     }
-    const latest = (data ?? [])
-      .filter((o) => o.name.startsWith(`${user.id}_`))
-      .sort((a, b) => this.timestampOf(b.name) - this.timestampOf(a.name))[0];
-    if (!latest) {
-      // No custom upload exists - the provider picture is the right fallback.
-      this.publishAvatar(user.user_metadata?.['avatar_url'] ?? '', user);
+
+    const cached = this.cachedAvatar(user.id);
+    if (cached.includes(AVATAR_BUCKET_MARKER)) {
+      await this.restoreCustomAvatarUrl(cached, user);
       return;
     }
-    const url = supabase.storage
-      .from('avatars')
-      .getPublicUrl(`avatars/${latest.name}`).data.publicUrl;
+
+    try {
+      const { data } = await this.supabaseService.supabase
+        .from('profiles')
+        .select('avatar_url')
+        .eq('id', user.id)
+        .maybeSingle();
+
+      const profileUrl = (data?.avatar_url as string | null) ?? '';
+      if (profileUrl.includes(AVATAR_BUCKET_MARKER)) {
+        await this.restoreCustomAvatarUrl(profileUrl, user);
+        return;
+      }
+    } catch {
+      // Non-fatal: fall back to metadata avatar below.
+    }
+
+    this.publishAvatar(metaUrl, user);
+  }
+
+  private async restoreCustomAvatarUrl(url: string, user: User): Promise<void> {
     const current = user.user_metadata?.['avatar_url'] ?? '';
     if (current !== url) {
       const { error: updateError } = await this.setAvatarUrl(url);
@@ -548,9 +558,50 @@ export class AuthService {
     }
   }
 
-  private timestampOf(name: string): number {
-    const match = /_(\d+)\.[a-z0-9]+$/i.exec(name);
-    return match ? Number(match[1]) : 0;
+  private extractBucketPath(url: string | null | undefined): string | null {
+    if (!url) return null;
+    const idx = url.indexOf(AVATAR_BUCKET_MARKER);
+    if (idx === -1) return null;
+    const raw = url.slice(idx + AVATAR_BUCKET_MARKER.length).split('?')[0];
+    return raw ? decodeURIComponent(raw) : null;
+  }
+
+  private async compressAvatar(file: File): Promise<File> {
+    if (typeof document === 'undefined' || !file.type.startsWith('image/')) {
+      return file;
+    }
+    try {
+      const objectUrl = URL.createObjectURL(file);
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('Image decode failed'));
+        el.src = objectUrl;
+      }).finally(() => URL.revokeObjectURL(objectUrl));
+
+      const maxDim = 256;
+      const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || maxDim, img.naturalHeight || maxDim));
+      const width = Math.max(1, Math.round((img.naturalWidth || maxDim) * scale));
+      const height = Math.max(1, Math.round((img.naturalHeight || maxDim) * scale));
+
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return file;
+      ctx.drawImage(img, 0, 0, width, height);
+
+      const blob = await new Promise<Blob | null>((resolve) => {
+        canvas.toBlob((b) => resolve(b), 'image/webp', 0.82);
+      });
+      if (!blob || blob.size === 0 || blob.size >= file.size) {
+        return file;
+      }
+      const ext = blob.type === 'image/webp' ? 'webp' : 'jpg';
+      return new File([blob], `avatar.${ext}`, { type: blob.type });
+    } catch {
+      return file;
+    }
   }
 
   private async doUploadAvatar(
@@ -564,14 +615,33 @@ export class AuthService {
         error: { message: 'You must be signed in to upload a photo.' },
       };
     }
-    const ext = this.extensionFor(file);
+
+    const oldPaths = Array.from(
+      new Set(
+        [
+          user.user_metadata?.['avatar_url'],
+          this._avatarUrl$.value,
+          this.cachedAvatar(user.id),
+        ]
+          .map((u) => this.extractBucketPath(u))
+          .filter((p): p is string => Boolean(p))
+      )
+    );
+
+    const processed = await this.compressAvatar(file);
+    const ext = this.extensionFor(processed);
     const path = `avatars/${user.id}_${Date.now()}.${ext}`;
     const { error } = await supabase.storage
       .from('avatars')
-      .upload(path, file, { contentType: file.type, upsert: false });
+      .upload(path, processed, { contentType: processed.type, upsert: false });
     if (error) {
       return { url: '', error: { message: error.message } };
     }
+
+    if (oldPaths.length > 0) {
+      void supabase.storage.from('avatars').remove(oldPaths).catch(() => {});
+    }
+
     const url = supabase.storage.from('avatars').getPublicUrl(path).data.publicUrl;
     return { url, error: null };
   }

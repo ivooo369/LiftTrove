@@ -14,6 +14,8 @@ import {
   prescriptionFor,
   resolveProgrammingGoal,
   FALLBACK_ONLY_EQUIPMENT,
+  exerciseFitsEquipment,
+  normalizeToMuscleGroup,
 } from '../models/generator.types';
 import { DbExercise } from '../../../models/database.types';
 
@@ -67,7 +69,7 @@ export class VolumeBalancer {
     let total = 0;
     for (const day of days) {
       for (const ex of day.exercises) {
-        const primary = (ex.exercise.target_muscles ?? []).some((m) => this.normalizeMuscleName(m) === muscle);
+        const primary = (ex.exercise.primary_muscles ?? []).some((m) => this.normalizeMuscleName(m) === muscle);
         const secondary = (ex.exercise.secondary_muscles ?? []).some((m) => this.normalizeMuscleName(m) === muscle);
         if (primary) total += ex.sets;
         else if (secondary) total += ex.sets * 0.5;
@@ -177,14 +179,7 @@ export class VolumeBalancer {
       // Avoid adding caution-flagged exercises solely to pad accessory volume
       if (c.injury_risk === 'caution') return false;
       if (!this.targetsMuscle(c.exercise, muscle)) return false;
-      const tags = c.exercise.equipment_tags?.length ? c.exercise.equipment_tags : c.exercise.equipments ?? [];
-      if (tags.length === 0) return true;
-      const fallbackSet = new Set<string>(FALLBACK_ONLY_EQUIPMENT as unknown as string[]);
-      const mustHave = tags.filter((tag) => !fallbackSet.has(tag));
-      if (mustHave.length > 0) {
-        return mustHave.some((tag) => equipmentSet.has(tag));
-      }
-      return tags.some((tag) => equipmentSet.has(tag));
+      return exerciseFitsEquipment(c.exercise.equipment, c.exercise.is_bodyweight, Array.from(equipmentSet));
     });
     if (!next) return;
 
@@ -208,7 +203,7 @@ export class VolumeBalancer {
     const items: { day: GeneratedProgramDay; ex: GeneratedProgramExercise }[] = [];
     for (const day of days) {
       for (const ex of day.exercises) {
-        const isPrimary = (ex.exercise.target_muscles ?? []).some((m) => this.normalizeMuscleName(m) === muscle);
+        const isPrimary = (ex.exercise.primary_muscles ?? []).some((m) => this.normalizeMuscleName(m) === muscle);
         if (!isPrimary) continue;
         const isCompound = ex.exercise.mechanic === 'compound';
         const isIso = ex.exercise.mechanic === 'isolation' || (!isCompound && ['triceps', 'biceps', 'calves', 'abs'].includes(muscle));
@@ -226,7 +221,7 @@ export class VolumeBalancer {
     const items: { day: GeneratedProgramDay; ex: GeneratedProgramExercise }[] = [];
     for (const day of days) {
       for (const ex of day.exercises) {
-        const isPrimary = (ex.exercise.target_muscles ?? []).some((m) => this.normalizeMuscleName(m) === muscle);
+        const isPrimary = (ex.exercise.primary_muscles ?? []).some((m) => this.normalizeMuscleName(m) === muscle);
         if (isPrimary) continue;
         const isSecondary = (ex.exercise.secondary_muscles ?? []).some((m) => this.normalizeMuscleName(m) === muscle);
         if (isSecondary) {
@@ -248,7 +243,7 @@ export class VolumeBalancer {
         const isCompound = ex.exercise.mechanic === 'compound';
         const isIso = ex.exercise.mechanic === 'isolation' || (!isCompound && ['triceps', 'biceps', 'calves', 'abs'].includes(muscle));
         if (isolation !== isIso) continue;
-        const primary = (ex.exercise.target_muscles ?? []).some((m) => this.normalizeMuscleName(m) === muscle);
+        const primary = (ex.exercise.primary_muscles ?? []).some((m) => this.normalizeMuscleName(m) === muscle);
         const secondary = (ex.exercise.secondary_muscles ?? []).some((m) => this.normalizeMuscleName(m) === muscle);
         if (primary || secondary) {
           items.push({ day, ex, isPrimary: primary });
@@ -284,7 +279,7 @@ export class VolumeBalancer {
         const directList: { day: GeneratedProgramDay; ex: GeneratedProgramExercise; isIso: boolean }[] = [];
         for (const day of days) {
           for (const ex of day.exercises) {
-            const isPrimary = (ex.exercise.target_muscles ?? []).some((m) => this.normalizeMuscleName(m) === muscle);
+            const isPrimary = (ex.exercise.primary_muscles ?? []).some((m) => this.normalizeMuscleName(m) === muscle);
             if (isPrimary) {
               const isCompound = ex.exercise.mechanic === 'compound';
               const isIso = ex.exercise.mechanic === 'isolation' || (!isCompound && ['triceps', 'biceps', 'calves', 'abs'].includes(muscle));
@@ -345,7 +340,7 @@ export class VolumeBalancer {
         for (const day of days) {
           for (const ex of day.exercises) {
             if (deficit <= 0) break;
-            const isPrimary = (ex.exercise.target_muscles ?? []).some((m) => this.normalizeMuscleName(m) === muscle);
+            const isPrimary = (ex.exercise.primary_muscles ?? []).some((m) => this.normalizeMuscleName(m) === muscle);
             if (isPrimary && ex.sets < 4) {
               const add = Math.min(4 - ex.sets, Math.ceil(deficit));
               ex.sets += add;
@@ -366,7 +361,7 @@ export class VolumeBalancer {
 
   private targetsMuscle(exercise: DbExercise, muscle: string): boolean {
     const normalized = this.normalizeMuscleName(muscle);
-    return (exercise.target_muscles ?? []).some((m) => this.normalizeMuscleName(m) === normalized)
+    return (exercise.primary_muscles ?? []).some((m) => this.normalizeMuscleName(m) === normalized)
       || (exercise.secondary_muscles ?? []).some((m) => this.normalizeMuscleName(m) === normalized);
   }
 
@@ -409,7 +404,7 @@ export class VolumeBalancer {
       const exercises = this.orderByRole([...day.exercises]);
       while (exercises.length > 3 && this.calculateDayTime({ ...day, exercises }) > maxSeconds) {
         const isoIndex = [...exercises].map((e, i) => ({ e, i })).reverse().find((x) => {
-          const m = (x.e.exercise.target_muscles ?? [])[0];
+          const m = (x.e.exercise.primary_muscles ?? [])[0];
           const norm = m ? this.normalizeMuscleName(m) : '';
           if (norm === 'abs' || norm === 'calves') return false;
           return x.e.exercise.mechanic === 'isolation' || (!x.e.exercise.mechanic && ['triceps', 'biceps'].includes(norm));
@@ -418,7 +413,7 @@ export class VolumeBalancer {
           exercises.splice(isoIndex.i, 1);
         } else {
           const nonCore = [...exercises].map((e, i) => ({ e, i })).reverse().find((x) => {
-            const m = (x.e.exercise.target_muscles ?? [])[0];
+            const m = (x.e.exercise.primary_muscles ?? [])[0];
             return m && this.normalizeMuscleName(m) !== 'abs';
           });
           if (nonCore) {
@@ -431,7 +426,7 @@ export class VolumeBalancer {
 
       while (this.calculateDayTime({ ...day, exercises }) > maxSeconds) {
         const adjustable = [...exercises].reverse().find((e) => {
-          const m = (e.exercise.target_muscles ?? [])[0];
+          const m = (e.exercise.primary_muscles ?? [])[0];
           const norm = m ? this.normalizeMuscleName(m) : '';
           if (norm === 'abs' && e.sets <= 3) return false;
           return e.sets > 2;
@@ -466,18 +461,18 @@ export class VolumeBalancer {
   }
 
   private getExerciseOrderScore(ex: DbExercise): number {
-    const name = (ex.name || '').toLowerCase();
-    const targets = (ex.target_muscles || []).map((m) => m.toLowerCase());
+    const name = (ex.name_en || '').toLowerCase();
+    const targets = (ex.primary_muscles || []).map((m) => m.toLowerCase());
     const isExplicitIso = ex.mechanic === 'isolation';
-    const isArmOrAccessory = ['biceps', 'triceps', 'calves', 'abs', 'abdominals', 'obliques'].some((m) => targets.includes(m));
+    const isArmOrAccessory = ['biceps', 'biceps_brachii', 'brachialis', 'triceps', 'triceps_brachii', 'calves', 'gastrocnemius', 'soleus', 'abs', 'rectus_abdominis', 'transverse_abdominis', 'obliques'].some((m) => targets.includes(m));
 
     // Core / Abs are always scheduled as session finishers
-    if (targets.some((m) => ['abs', 'abdominals', 'obliques', 'rectus abdominis'].includes(m)) || ex.movement_category === 'core') {
+    if (targets.some((m) => ['abs', 'obliques', 'rectus_abdominis', 'transverse_abdominis'].includes(m)) || ex.body_part === 'core') {
       return 10;
     }
 
     // Calves come right before core
-    if (targets.some((m) => ['calves', 'calf'].includes(m)) || ex.movement_category === 'legs_calves') {
+    if (targets.some((m) => ['calves', 'calf', 'gastrocnemius', 'soleus', 'tibialis_anterior'].includes(m)) || ex.body_part === 'lower_legs') {
       return 25;
     }
 
@@ -520,8 +515,8 @@ export class VolumeBalancer {
   }
 
   private musclesOverlap(ex1: DbExercise, ex2: DbExercise): boolean {
-    const a = new Set((ex1.target_muscles ?? []).map((m) => m.toLowerCase()));
-    return (ex2.target_muscles ?? []).some((m) => a.has(m.toLowerCase()));
+    const a = new Set((ex1.primary_muscles ?? []).map((m) => m.toLowerCase()));
+    return (ex2.primary_muscles ?? []).some((m) => a.has(m.toLowerCase()));
   }
 
   private getMuscleTargets(settings: GeneratorSettings): VolumeTargets {
@@ -555,21 +550,7 @@ export class VolumeBalancer {
   }
 
   private normalizeMuscleName(m: string): string {
-    const key = m.toLowerCase().trim();
-    const map: Record<string, string> = {
-      'quadriceps': 'quads', 'quad': 'quads', 'legs': 'quads',
-      'lats': 'back', 'latissimus': 'back', 'trapezius': 'back', 'traps': 'back', 'rhomboids': 'back', 'rhomboid': 'back',
-      'gluteus': 'glutes', 'gluteus maximus': 'glutes', 'glute medius': 'glutes',
-      'abdominals': 'abs', 'abdominal': 'abs', 'obliques': 'abs', 'rectus abdominis': 'abs',
-      'hamstring': 'hamstrings', 'hams': 'hamstrings',
-      'bicep': 'biceps', 'tricep': 'triceps',
-      'shoulder': 'shoulders', 'deltoid': 'shoulders', 'delts': 'shoulders',
-      'calf': 'calves',
-      'erector spinae': 'back', 'spinal erectors': 'back',
-      'forearms': 'biceps', 'forearm': 'biceps',
-      'adductors': 'glutes', 'abductors': 'glutes',
-    };
-    return map[key] ?? key;
+    return normalizeToMuscleGroup(m);
   }
 
   private calculateDayTime(day: GeneratedProgramDay): number {

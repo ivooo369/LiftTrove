@@ -5,7 +5,13 @@ import { AuthService } from '../../services/auth.service';
 import { ProfileService } from '../../services/profile.service';
 import { SupabaseService } from '../../services/supabase.service';
 import { ToastService } from '../../services/toast.service';
-import { equipmentIcon } from '../../shared/equipment-icons';
+import { AiService } from '../../services/ai.service';
+import {
+  REPDB_EQUIPMENT_CATEGORIES,
+  equipmentIcon,
+  formatEquipmentName,
+} from '../../shared/equipment-icons';
+import { getEquipmentImageUrl } from '../../shared/asset-urls';
 
 @Component({
   selector: 'app-profile',
@@ -76,47 +82,7 @@ export class ProfilePage implements OnInit, OnDestroy {
     { value: 'other', label: 'Other' },
   ];
 
-  readonly equipmentCategories = [
-    {
-      label: 'Essentials',
-      items: ['bodyweight', 'barbell', 'dumbbell', 'flat-bench', 'pull-up-bar'],
-      primary: true,
-    },
-    {
-      label: 'Common Additions',
-      items: ['incline-bench', 'kettlebells', 'bands', 'cable', 'dip-station', 'plates', 'e-z-bar'],
-      primary: true,
-    },
-    {
-      label: 'Benches & Racks',
-      items: ['decline-bench', 'preacher-bench', 'parallel-bars', 'rings', 'suspension-trx', 'landmine'],
-    },
-    {
-      label: 'Plate-Loaded Machines',
-      items: ['smith-machine', 'leverage-machine', 'leg-press', 'hack-squat'],
-    },
-    {
-      label: 'Selectorized Machines',
-      items: [
-        'chest-press', 'leg-curl', 'leg-extension', 'shoulder-press',
-        'seated-row', 'pec-fly', 'calf-machine', 'ab-machine',
-        'back-extension', 'reverse-hyper', 'thigh-abductor', 'thigh-adductor',
-        'bicep-curl-machine', 'triceps-extension-machine', 'dip-machine', 'glute-ham-raise'
-      ],
-    },
-    {
-      label: 'Cable Attachments',
-      items: ['rope'],
-    },
-    {
-      label: 'Cardio',
-      items: ['treadmill', 'stationary-bike', 'rowing-machine', 'elliptical', 'stairmaster'],
-    },
-    {
-      label: 'Specialty',
-      items: ['sled', 'battle-ropes', 'chains', 'medicine-ball', 'stability-ball', 'foam-roll'],
-    },
-  ];
+  readonly equipmentCategories = REPDB_EQUIPMENT_CATEGORIES;
 
   expandedCategories = new Set<string>(['Essentials', 'Common Additions']);
 
@@ -161,7 +127,8 @@ export class ProfilePage implements OnInit, OnDestroy {
     private supabaseService: SupabaseService,
     private navCtrl: NavController,
     private alertCtrl: AlertController,
-    private toastService: ToastService
+    private toastService: ToastService,
+    public aiService: AiService
   ) {}
 
   async ngOnInit() {
@@ -451,11 +418,13 @@ export class ProfilePage implements OnInit, OnDestroy {
     this.birthDate = typeof meta?.['birth_date'] === 'string' ? (meta['birth_date'] as string) : '';
     this.height = meta?.['height'] != null && !isNaN(Number(meta['height'])) ? Number(meta['height']) : null;
     this.weight = meta?.['weight'] != null && !isNaN(Number(meta['weight'])) ? Number(meta['weight']) : null;
-    this.equipment = (meta?.['equipment'] as string[]) ?? ['bodyweight'];
+    const savedEq = meta?.['equipment'];
+    this.equipment = Array.isArray(savedEq) && savedEq.length > 0 ? (savedEq as string[]) : ['bodyweight'];
 
     // Also load freshest profile from database
     const userId = this.user?.id;
     if (userId) {
+      void this.aiService.loadCredits(userId);
       try {
         const prof = await this.profileService.getProfileWithStats(userId);
         if (prof) {
@@ -634,10 +603,7 @@ export class ProfilePage implements OnInit, OnDestroy {
   }
 
   formatEquipmentName(name: string): string {
-    return name
-      .split('-')
-      .map(w => w.charAt(0).toUpperCase() + w.slice(1))
-      .join(' ');
+    return formatEquipmentName(name);
   }
 
   viewPublicProfile() {

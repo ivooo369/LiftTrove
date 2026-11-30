@@ -355,31 +355,15 @@
 
                 <section class="equipment-section">
                   @for (cat of equipmentCategories; track cat) {
-                    <div class="equip-category" [class.primary]="cat.primary">
-                      <button type="button" class="equip-header" (click)="toggleCategory(cat.label)"
-                        [attr.aria-expanded]="isCategoryExpanded(cat.label)">
-                        <span class="equip-title">{{ cat.label }}</span>
-                        <ion-icon [name]="isCategoryExpanded(cat.label) ? 'chevron-up-outline' : 'chevron-down-outline'"
-                          class="category-toggle-icon"></ion-icon>
-                      </button>
-                      @if (isCategoryExpanded(cat.label)) {
-                        <div class="equip-grid" [class.expanded]="isCategoryExpanded(cat.label)">
-                          @for (item of cat.items; track item) {
-                            <button type="button" class="equip-item"
-                              [class.active]="isEquipmentSelected(item)" [class.always]="item === 'bodyweight'"
-                              (click)="onEquipmentToggle(item)" [attr.aria-pressed]="isEquipmentSelected(item)"
-                              [disabled]="item === 'bodyweight'">
-                              <span class="equip-check" [class.checked]="isEquipmentSelected(item)" aria-hidden="true">
-                                @if (isEquipmentSelected(item)) {
-                                  <ion-icon name="checkmark"></ion-icon>
-                                }
-                              </span>
-                              <span class="equip-name">{{ formatEquipmentName(item) }}</span>
-                            </button>
-                          }
-                        </div>
-                      }
-                    </div>
+                    <app-equipment-category-grid
+                      [label]="cat.label"
+                      [items]="cat.items"
+                      [expanded]="isCategoryExpanded(cat.label)"
+                      [primary]="!!cat.primary"
+                      [selectedItems]="equipment"
+                      (headerToggle)="toggleCategory(cat.label)"
+                      (itemToggle)="onEquipmentToggle($event)"
+                    ></app-equipment-category-grid>
                   }
                 </section>
 

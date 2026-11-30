@@ -17,7 +17,9 @@ import { FormsModule } from '@angular/forms';
 import { IonicModule, ModalController } from '@ionic/angular';
 import { Subject, Subscription } from 'rxjs';
 import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
-import { DbExercise } from '../../models/database.types';
+import { DbExercise, getExerciseThumb } from '../../models/database.types';
+import { formatMuscleList } from '../../shared/muscle-map';
+import { formatEquipmentName } from '../../shared/equipment-icons';
 import { ExerciseService, ExerciseQuery } from '../../services/exercise.service';
 import { AiService, AiExerciseSwapRecommendation } from '../../services/ai.service';
 import { AuthService } from '../../services/auth.service';
@@ -29,13 +31,9 @@ import {
   formatInjuryListLabel,
   normalizeInjuryExclusions,
 } from '../../services/program-generator/selection/injury-rules';
+import type { ScoredExercise } from '../../models/interfaces';
+export type { ScoredExercise } from '../../models/interfaces';
 
-export interface ScoredExercise {
-  exercise: DbExercise;
-  score: number;
-  matchReason: string;
-  injuryRisk?: InjuryRiskLevel;
-}
 
 @Component({
   selector: 'app-exercise-swap-modal',
@@ -89,10 +87,7 @@ export class ExerciseSwapModalComponent implements OnInit, AfterViewInit, OnDest
       if (item.exercise.id === this.currentExercise.id) continue;
       totalAlternatives++;
 
-      const eqs = [
-        ...(item.exercise.equipments || []),
-        ...(item.exercise.equipment_tags || []),
-      ];
+      const eqs = item.exercise.equipment ? [item.exercise.equipment] : [];
       const uniqueForEx = new Set(
         eqs.map((e) => e.toLowerCase().trim()).filter(Boolean)
       );
@@ -167,10 +162,7 @@ export class ExerciseSwapModalComponent implements OnInit, AfterViewInit, OnDest
 
     if (eq !== 'all') {
       list = list.filter((item) => {
-        const eqs = [
-          ...(item.exercise.equipments || []),
-          ...(item.exercise.equipment_tags || []),
-        ].map((e) => e.toLowerCase().trim());
+        const eqs = item.exercise.equipment ? [item.exercise.equipment.toLowerCase().trim()] : [];
 
         return eqs.some((e) => {
           if (e === eq) return true;
@@ -183,7 +175,7 @@ export class ExerciseSwapModalComponent implements OnInit, AfterViewInit, OnDest
 
     if (query) {
       list = list.filter((item) =>
-        item.exercise.name.toLowerCase().includes(query)
+        item.exercise.name_en.toLowerCase().includes(query)
       );
     }
 
@@ -245,16 +237,21 @@ export class ExerciseSwapModalComponent implements OnInit, AfterViewInit, OnDest
 
     try {
       const primaryMuscles =
-        this.currentExercise.target_muscles && this.currentExercise.target_muscles.length > 0
-          ? this.currentExercise.target_muscles
+        this.currentExercise.primary_muscles && this.currentExercise.primary_muscles.length > 0
+          ? this.currentExercise.primary_muscles
           : this.currentExercise.secondary_muscles || [];
       const excludeId = this.currentExercise.id;
 
-      // 1. Fetch direct similar exercises for all target muscles
+      // 1. Fetch direct similar exercises for all target muscles and variation group
       const directCandidates: DbExercise[] = [];
       for (const m of primaryMuscles) {
         try {
-          const sim = await this.exerciseService.getSimilarExercises(m, excludeId, 40);
+          const sim = await this.exerciseService.getSimilarExercises(
+            m,
+            excludeId,
+            40,
+            this.currentExercise.variation_group
+          );
           directCandidates.push(...sim);
         } catch (e) {
           console.warn('[ExerciseSwap] Failed to fetch direct similar for muscle', m, e);
@@ -269,8 +266,8 @@ export class ExerciseSwapModalComponent implements OnInit, AfterViewInit, OnDest
         muscle: primaryMuscles,
         secondaryMuscle: [],
         equipment: [],
-        force: [],
-        level: [],
+        force_type: [],
+        difficulty: [],
         mechanic: [],
         category: primaryMuscles.length === 0 && this.currentExercise.category ? [this.currentExercise.category] : [],
         sortBy: 'popularity',
@@ -289,8 +286,8 @@ export class ExerciseSwapModalComponent implements OnInit, AfterViewInit, OnDest
             muscle: [],
             secondaryMuscle: this.currentExercise.secondary_muscles,
             equipment: [],
-            force: [],
-            level: [],
+            force_type: [],
+            difficulty: [],
             mechanic: [],
             category: [],
             sortBy: 'popularity',
@@ -330,8 +327,8 @@ export class ExerciseSwapModalComponent implements OnInit, AfterViewInit, OnDest
         muscle: [],
         secondaryMuscle: [],
         equipment: [],
-        force: [],
-        level: [],
+        force_type: [],
+        difficulty: [],
         mechanic: [],
         category: [],
         sortBy: 'popularity',
@@ -339,7 +336,7 @@ export class ExerciseSwapModalComponent implements OnInit, AfterViewInit, OnDest
       });
 
       if (paged.exercises && paged.exercises.length > 0) {
-        const primaryMuscles = this.currentExercise.target_muscles || [];
+        const primaryMuscles = this.currentExercise.primary_muscles || [];
         const existing = this.allSubstitutes()
           .map((s) => s.exercise)
           .filter((e) => e.id !== this.currentExercise.id);
@@ -374,8 +371,17 @@ export class ExerciseSwapModalComponent implements OnInit, AfterViewInit, OnDest
       const injuryEval = evaluateExerciseForInjuries(ex, injuries);
       score += injuryEval.scoreDelta;
 
+      // Direct Variation Group Match (25 pts - direct family alternative)
+      if (
+        this.currentExercise.variation_group &&
+        ex.variation_group === this.currentExercise.variation_group
+      ) {
+        score += 25;
+        reasons.unshift('Direct Variation');
+      }
+
       // Primary target muscle match (12 pts per matching target muscle)
-      const sharedTarget = (ex.target_muscles || []).filter((m) =>
+      const sharedTarget = (ex.primary_muscles || []).filter((m) =>
         primaryMuscles.includes(m)
       );
       if (sharedTarget.length > 0) {
@@ -399,7 +405,7 @@ export class ExerciseSwapModalComponent implements OnInit, AfterViewInit, OnDest
       }
 
       // Force match (push / pull: 5 pts)
-      if (this.currentExercise.force && ex.force === this.currentExercise.force) {
+      if (this.currentExercise.force_type && ex.force_type === this.currentExercise.force_type) {
         score += 5;
       }
 
@@ -413,8 +419,8 @@ export class ExerciseSwapModalComponent implements OnInit, AfterViewInit, OnDest
 
       // Match Reason presentation
       let primaryReason = 'Alternative Movement';
-      const currEquip = (this.currentExercise.equipments || [])[0];
-      const newEquip = (ex.equipments || [])[0];
+      const currEquip = this.currentExercise.equipment;
+      const newEquip = ex.equipment;
 
       if (currEquip && newEquip && currEquip.toLowerCase() !== newEquip.toLowerCase()) {
         primaryReason = `${this.formatEquipment(newEquip)} Variation`;
@@ -429,18 +435,20 @@ export class ExerciseSwapModalComponent implements OnInit, AfterViewInit, OnDest
         score,
         matchReason: primaryReason,
         injuryRisk: injuryEval.risk,
+        injuryReason: injuryEval.reason,
       };
     });
 
     scored.sort((a, b) => b.score - a.score);
 
     // Prepend the current exercise at the very top as the first entry
-    const currentRisk = evaluateExerciseForInjuries(this.currentExercise, injuries).risk;
+    const currentEval = evaluateExerciseForInjuries(this.currentExercise, injuries);
     const currentScored: ScoredExercise = {
       exercise: this.currentExercise,
       score: 99999,
       matchReason: 'Current in Program',
-      injuryRisk: currentRisk,
+      injuryRisk: currentEval.risk,
+      injuryReason: currentEval.reason,
     };
 
     return [currentScored, ...scored];
@@ -647,17 +655,19 @@ export class ExerciseSwapModalComponent implements OnInit, AfterViewInit, OnDest
     try {
       const payload = {
         currentExercise: {
-          name: this.currentExercise.name,
-          target_muscles: this.currentExercise.target_muscles || [],
-          equipments: this.currentExercise.equipments || [],
+          name_en: this.currentExercise.name_en,
+          primary_muscles: this.currentExercise.primary_muscles || [],
+          equipment: this.currentExercise.equipment,
           mechanic: this.currentExercise.mechanic,
+          tags: this.currentExercise.tags || [],
         },
         candidateExercises: availableCandidates.map((item) => ({
           id: item.exercise.id,
-          name: item.exercise.name,
-          target_muscles: item.exercise.target_muscles || [],
-          equipments: item.exercise.equipments || [],
+          name_en: item.exercise.name_en,
+          primary_muscles: item.exercise.primary_muscles || [],
+          equipment: item.exercise.equipment,
           mechanic: item.exercise.mechanic,
+          tags: item.exercise.tags || [],
         })),
         injuryAreas: this.activeInjuries(),
         equipmentFilter: this.selectedEquipment(),
@@ -705,27 +715,17 @@ export class ExerciseSwapModalComponent implements OnInit, AfterViewInit, OnDest
   }
 
   getThumbUrl(ex: DbExercise): string {
-    if (ex.images && ex.images.length > 0) return ex.images[0];
-    if (ex.gif_url) return ex.gif_url;
-    return '';
+    return getExerciseThumb(ex);
   }
 
   formatMuscles(muscles?: string[]): string {
     if (!muscles || muscles.length === 0) return 'Any Target';
-    return muscles
-      .map((m) => this.capitalize(m.replace(/[-_]/g, ' ')))
-      .join(', ');
+    return formatMuscleList(muscles).join(', ');
   }
 
-  formatEquipment(equipments?: string[] | string): string {
-    if (!equipments) return 'Bodyweight';
-    if (typeof equipments === 'string') {
-      return this.capitalize(equipments.replace(/[-_]/g, ' '));
-    }
-    if (equipments.length === 0) return 'Bodyweight';
-    return equipments
-      .map((e) => this.capitalize(e.replace(/[-_]/g, ' ')))
-      .join(', ');
+  formatEquipment(equipment?: string | null): string {
+    if (!equipment) return 'Bodyweight';
+    return formatEquipmentName(equipment);
   }
 
   capitalize(s: string): string {

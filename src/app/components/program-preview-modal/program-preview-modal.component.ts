@@ -14,14 +14,16 @@ import {
 
 import { IonicModule, ModalController } from '@ionic/angular';
 import { GeneratedProgram, GeneratedProgramDay, GeneratedProgramExercise, GeneratedProgramMetrics, PhaseType } from '../../services/program-generator/models/generator.types';
-import { equipmentIcon } from '../../shared/equipment-icons';
+import { equipmentIcon, registerCustomEquipmentIcons } from '../../shared/equipment-icons';
+import { formatMuscleName } from '../../shared/muscle-map';
 import { ExerciseCardComponent } from '../exercise-card/exercise-card.component';
 import { ExerciseDetailModalComponent } from '../exercise-detail-modal/exercise-detail-modal.component';
 import { ExerciseSwapModalComponent } from '../exercise-swap-modal/exercise-swap-modal.component';
-import { DbExercise } from '../../models/database.types';
+import { DbExercise, getExerciseImages } from '../../models/database.types';
 import { HoverAnimDirective } from '../hover-anim/hover-anim.directive';
 import { addIcons } from 'ionicons';
 import { PdfExportService } from '../../services/pdf-export.service';
+import { normalizeProgramTextArray } from '../../services/program.service';
 import { ToastService } from '../../services/toast.service';
 import { AiService } from '../../services/ai.service';
 import { AuthService } from '../../services/auth.service';
@@ -32,6 +34,11 @@ import {
   WeekDaySlot,
   DetailedScheduleItem,
 } from '../../shared/schedule-planner.utils';
+import type { VolumeStatusInfo } from '../../models/interfaces';
+import type { VolumeStatusType } from '../../models/types';
+export type { VolumeStatusInfo } from '../../models/interfaces';
+export type { VolumeStatusType } from '../../models/types';
+
 
 const MUSCLE_META: Record<string, { label: string; icon: string; color: string }> = {
   chest: { label: 'Chest', icon: 'heart-outline', color: '#ff6b6b' },
@@ -54,42 +61,24 @@ const EQUIPMENT_COLORS: Record<string, string> = {
   dumbbell: '#74b9ff',
   kettlebell: '#ff7675',
   cable: '#a29bfe',
-  bands: '#55efc4',
+  resistance_band: '#55efc4',
+  loop_band: '#55efc4',
   bodyweight: '#81ecec',
-  'smith-machine': '#fdcb6e',
-  'pull-up-bar': '#00cec9',
-  rope: '#fab1a0',
-  'glute-ham-raise': '#fd79a8',
-  'medicine-ball': '#e17055',
-  'stability-ball': '#00b894',
-  'suspension-trx': '#6c5ce7',
+  smith_machine: '#fdcb6e',
+  pull_up_bar: '#00cec9',
+  ez_bar: '#fab1a0',
+  glute_ham_developer: '#fd79a8',
+  medicine_ball: '#e17055',
+  stability_ball: '#00b894',
+  suspension_trainer: '#6c5ce7',
   rings: '#fdcb6e',
-  'battle-ropes': '#e17055',
-  'foam-roll': '#b2bec3',
-  'flat-bench': '#ffeaa7',
-  'incline-bench': '#ffeaa7',
-  'decline-bench': '#ffeaa7',
-  'preacher-bench': '#ffeaa7',
-  'dip-station': '#81ecec',
-  'leverage-machine': '#a29bfe',
+  battle_rope: '#e17055',
+  flat_bench: '#ffeaa7',
+  dip_station: '#81ecec',
+  chest_press_machine: '#a29bfe',
 };
 
 const EQUIPMENT_COLOR_FALLBACKS = ['#74b9ff', '#fd79a8', '#55efc4', '#fdcb6e', '#a29bfe', '#00cec9', '#ff7675', '#81ecec'];
-
-export type VolumeStatusType = 'low' | 'approaching' | 'optimal' | 'high' | 'excessive';
-
-export interface VolumeStatusInfo {
-  status: VolumeStatusType;
-  text: string;
-  ratioText: string;
-  percentText: string;
-  breakdown: string;
-  label: string;
-  icon: string;
-  color: string;
-  gradient: string;
-  percentage: number;
-}
 
 @Component({
   selector: 'app-program-preview-modal',
@@ -101,6 +90,7 @@ export interface VolumeStatusInfo {
   imports: [IonicModule, ExerciseCardComponent, ExerciseDetailModalComponent, HoverAnimDirective],
 })
 export class ProgramPreviewModalComponent implements OnInit, OnChanges {
+  readonly getExerciseImages = getExerciseImages;
   @Input() program: GeneratedProgram | null = null;
   @Input() generating = false;
   @Input() saving = false;
@@ -137,7 +127,7 @@ export class ProgramPreviewModalComponent implements OnInit, OnChanges {
     private aiService: AiService,
     private authService: AuthService
   ) {
-    addIcons({ 'bench-outline': 'assets/images/bench-outline.svg' });
+    registerCustomEquipmentIcons();
   }
 
   async polishWithAi() {
@@ -163,9 +153,9 @@ export class ProgramPreviewModalComponent implements OnInit, OnChanges {
         days: this.program.days.map((d) => ({
           name: d.day_name,
           exercises: d.exercises.map((e) => ({
-            name: e.exercise.name,
+            name: e.exercise.name_en,
             sets: e.sets,
-            targetMuscles: e.exercise.target_muscles || [],
+            targetMuscles: e.exercise.primary_muscles || [],
           })),
         })),
         equipment: gs?.equipment || this.uniqueEquipment || [],
@@ -190,16 +180,17 @@ export class ProgramPreviewModalComponent implements OnInit, OnChanges {
           }
         }
 
-        const validDiff = (['beginner', 'intermediate', 'expert'] as const).includes(result.difficulty)
+        const validDiff = (['beginner', 'intermediate', 'advanced'] as const).includes(result.difficulty)
           ? result.difficulty
           : 'intermediate';
 
         // Update generator_settings with polished difficulty and goals if present
         const currentSettings = this.program.generator_settings || {};
+        const fallbackGoals = normalizeProgramTextArray((currentSettings as any).goal_category, ['hypertrophy']);
         const updatedSettings = {
           ...currentSettings,
           difficulty: validDiff,
-          goal_category: validGoals.length > 0 ? validGoals[0] : (currentSettings as any).goal_category,
+          goal_category: validGoals.length > 0 ? validGoals : fallbackGoals,
         };
 
         const updatedProgram: GeneratedProgram = {
@@ -272,7 +263,7 @@ export class ProgramPreviewModalComponent implements OnInit, OnChanges {
         this.programChange.emit(this.program);
         this.cdr.markForCheck();
         this.cdr.detectChanges();
-        void this.toastService.success(`Swapped to ${swapped.name}`);
+        void this.toastService.success(`Swapped to ${swapped.name_en}`);
       });
     }
   }
@@ -390,8 +381,8 @@ export class ProgramPreviewModalComponent implements OnInit, OnChanges {
     const equipment = new Set<string>();
     for (const day of this.program.days) {
       for (const ex of day.exercises) {
-        for (const eq of ex.exercise.equipments) {
-          equipment.add(eq);
+        if (ex.exercise.equipment) {
+          equipment.add(ex.exercise.equipment);
         }
       }
     }
@@ -403,7 +394,7 @@ export class ProgramPreviewModalComponent implements OnInit, OnChanges {
     const muscles = new Set<string>();
     for (const day of this.program.days) {
       for (const ex of day.exercises) {
-        for (const m of ex.exercise.target_muscles) {
+        for (const m of ex.exercise.primary_muscles) {
           muscles.add(m);
         }
       }
@@ -428,10 +419,12 @@ export class ProgramPreviewModalComponent implements OnInit, OnChanges {
 
   muscleMeta(muscle: string): { label: string; icon: string; color: string } {
     const key = muscle.toLowerCase();
-    return MUSCLE_META[key] || {
-      label: this.titleCase(muscle),
-      icon: 'fitness-outline',
-      color: '#00cec9',
+    const meta = MUSCLE_META[key];
+    const friendly = formatMuscleName(muscle);
+    return {
+      label: meta?.label || friendly,
+      icon: meta?.icon || 'fitness-outline',
+      color: meta?.color || '#00cec9',
     };
   }
 

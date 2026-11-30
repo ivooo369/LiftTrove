@@ -3,8 +3,9 @@
     <div class="page-footer-shell__body">
       @if (isLoggedIn) {
         <div class="profile-wrap">
-          <!-- HERO HEADER -->
-          <div class="profile-hero">
+          <!-- HERO HEADER WITH PROFILE INFO & AI SPARKS CARD -->
+          <div class="profile-hero-section">
+            <div class="profile-hero">
             <div class="avatar-stack">
               @if (avatarUrl) {
                 <img [src]="avatarUrl" class="profile-avatar" alt="Profile picture" />
@@ -61,6 +62,88 @@
               accept="image/*"
               (change)="onFileSelected($event)"
             />
+          </div>
+
+          <!-- HERO AI SPARKS CARD (Sits right next to profile info, visible across all tabs) -->
+          <div class="hero-sparks-card">
+            <div class="hero-sparks-header">
+              <div class="hero-sparks-title">
+                <ion-icon name="flash" class="hero-sparks-icon"></ion-icon>
+                <span>AI Coach Sparks</span>
+              </div>
+              <span class="hero-sparks-badge">
+                @if (aiService.creditsRemaining() > aiService.totalCredits) {
+                  Bonus Active
+                } @else {
+                  {{ aiService.totalCredits }} Daily
+                }
+              </span>
+            </div>
+
+            <!-- Main Count & Countdown Row -->
+            <div class="hero-sparks-stat-row">
+              <div class="hero-sparks-stat-main">
+                <span class="sparks-big-number">⚡ {{ aiService.creditsRemaining() }}</span>
+                <span class="sparks-sub-lbl">
+                  @if (aiService.creditsRemaining() > aiService.totalCredits) {
+                    Available
+                  } @else {
+                    / {{ aiService.totalCredits }} Available
+                  }
+                </span>
+              </div>
+              @if (aiService.formattedResetTime(); as resetMsg) {
+                <div class="hero-sparks-timer-pill" [title]="'Rolling 24h reset: ' + resetMsg">
+                  <ion-icon name="time-outline"></ion-icon>
+                  <span>{{ resetMsg }}</span>
+                </div>
+              }
+            </div>
+
+            <!-- 5-Dot Visual Spark Meter -->
+            <div class="hero-sparks-meter">
+              @for (dot of [1, 2, 3, 4, 5]; track dot) {
+                <div
+                  class="spark-meter-pip"
+                  [class.active]="dot <= aiService.creditsRemaining()"
+                  [title]="dot <= aiService.creditsRemaining() ? 'Available Spark' : 'Used Spark'"
+                >
+                  <ion-icon name="flash"></ion-icon>
+                </div>
+              }
+            </div>
+
+            <div class="hero-sparks-divider"></div>
+
+            <!-- Compact Usage Rules Summary -->
+            <div class="hero-sparks-rules">
+              <div class="hero-rule-row">
+                <ion-icon name="checkmark-circle-outline" class="rule-icon ok"></ion-icon>
+                <span><strong>0 Sparks:</strong> Viewing saved critiques is always free.</span>
+              </div>
+              <div class="hero-rule-row">
+                <ion-icon name="flash-outline" class="rule-icon"></ion-icon>
+                <span><strong>1 Spark:</strong> Prompt Builder, Vision Import, & Critiques.</span>
+              </div>
+              <div class="hero-rule-row">
+                <ion-icon name="time-outline" class="rule-icon"></ion-icon>
+                @if (aiService.creditsRemaining() > aiService.totalCredits) {
+                  <span><strong>Refill:</strong> Paused while above {{ aiService.totalCredits }} Sparks (+1/24h below {{ aiService.totalCredits }}).</span>
+                } @else {
+                  <span><strong>Refill:</strong> +1 Spark every 24h while below {{ aiService.totalCredits }}.</span>
+                }
+              </div>
+            </div>
+
+            <!-- Upgrade to Pro Action -->
+            <div class="hero-sparks-action-row">
+              <a routerLink="/pricing" class="hero-sparks-pro-btn">
+                <ion-icon name="sparkles"></ion-icon>
+                <span>Upgrade to Pro - Unlimited Sparks & Zero Ads</span>
+                <ion-icon name="arrow-forward-outline"></ion-icon>
+              </a>
+            </div>
+          </div>
           </div>
 
           <!-- SLEEK PROFILE NAVIGATION TABS -->
@@ -501,31 +584,15 @@
 
                 <section class="equipment-section">
                   @for (cat of equipmentCategories; track cat) {
-                    <div class="equip-category" [class.primary]="cat.primary">
-                      <button type="button" class="equip-header" (click)="toggleCategory(cat.label)"
-                        [attr.aria-expanded]="isCategoryExpanded(cat.label)">
-                        <span class="equip-title">{{ cat.label }}</span>
-                        <ion-icon [name]="isCategoryExpanded(cat.label) ? 'chevron-up-outline' : 'chevron-down-outline'"
-                          class="category-toggle-icon"></ion-icon>
-                      </button>
-                      @if (isCategoryExpanded(cat.label)) {
-                        <div class="equip-grid" [class.expanded]="isCategoryExpanded(cat.label)">
-                          @for (item of cat.items; track item) {
-                            <button type="button" class="equip-item"
-                              [class.active]="isEquipmentSelected(item)" [class.always]="item === 'bodyweight'"
-                              (click)="onEquipmentToggle(item)" [attr.aria-pressed]="isEquipmentSelected(item)"
-                              [disabled]="item === 'bodyweight'">
-                              <span class="equip-check" [class.checked]="isEquipmentSelected(item)" aria-hidden="true">
-                                @if (isEquipmentSelected(item)) {
-                                  <ion-icon name="checkmark"></ion-icon>
-                                }
-                              </span>
-                              <span class="equip-name">{{ formatEquipmentName(item) }}</span>
-                            </button>
-                          }
-                        </div>
-                      }
-                    </div>
+                    <app-equipment-category-grid
+                      [label]="cat.label"
+                      [items]="cat.items"
+                      [expanded]="isCategoryExpanded(cat.label)"
+                      [primary]="!!cat.primary"
+                      [selectedItems]="equipment"
+                      (headerToggle)="toggleCategory(cat.label)"
+                      (itemToggle)="onEquipmentToggle($event)"
+                    ></app-equipment-category-grid>
                   }
                 </section>
 

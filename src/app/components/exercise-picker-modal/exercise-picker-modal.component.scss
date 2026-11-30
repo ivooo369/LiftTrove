@@ -425,6 +425,12 @@
   padding: 0.1rem 0.375rem;
   border-radius: 0.25rem;
 
+  &--safe {
+    background: rgba(16, 185, 129, 0.14);
+    color: #34d399;
+    border: 1px solid rgba(16, 185, 129, 0.35);
+  }
+
   &--caution {
     background: rgba(251, 191, 36, 0.14);
     color: #fbbf24;

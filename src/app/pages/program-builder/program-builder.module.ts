@@ -18,6 +18,7 @@ import { ExerciseSwapModalComponent } from '../../components/exercise-swap-modal
 import { ActiveWorkoutModalComponent } from '../../components/active-workout-modal/active-workout-modal.component';
 import { ActiveWorkoutBarComponent } from '../../components/active-workout-bar/active-workout-bar.component';
 import { InjuryIconComponent } from '../../components/injury-icon/injury-icon.component';
+import { EquipmentCategoryGridComponent } from '../../components/equipment-category-grid/equipment-category-grid.component';
 
 @NgModule({
   imports: [
@@ -37,6 +38,7 @@ import { InjuryIconComponent } from '../../components/injury-icon/injury-icon.co
     ActiveWorkoutModalComponent,
     ActiveWorkoutBarComponent,
     InjuryIconComponent,
+    EquipmentCategoryGridComponent,
     ProgramBuilderPageRoutingModule,
   ],
   declarations: [ProgramBuilderPage, ManualBuilderPage, ProgramDetailPage],

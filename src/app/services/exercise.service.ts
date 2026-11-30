@@ -1,156 +1,104 @@
 import { Injectable } from '@angular/core';
-import { SupabaseService } from './supabase.service';
 import { DbExercise, ExerciseFilterOptions } from '../models/database.types';
+import { ExerciseCatalogService } from './exercise-catalog.service';
+import type { ExerciseQuery, ExercisePage } from '../models/interfaces';
+export type { ExerciseQuery, ExercisePage } from '../models/interfaces';
 
-export interface ExerciseQuery {
-  page: number;
-  pageSize: number;
-  search: string;
-  muscle: string[];
-  secondaryMuscle: string[];
-  equipment: string[];
-  force: string[];
-  level: string[];
-  mechanic: string[];
-  category: string[];
-  partnerMode?: 'all' | 'solo' | 'partner';
-  sortBy: string;
-  sortAsc: boolean;
-}
-
-const SORT_COLUMNS: Record<string, string> = {
-  name: 'name',
-  level: 'level_order',
-  popularity: 'popularity',
-};
-
-export interface ExercisePage {
-  exercises: DbExercise[];
-  total: number;
-}
 
 @Injectable({
   providedIn: 'root',
 })
 export class ExerciseService {
-  constructor(private supabaseService: SupabaseService) {}
+  constructor(private catalogService: ExerciseCatalogService) {}
 
   async getExercises(query: ExerciseQuery): Promise<ExercisePage> {
-    const supabase = this.supabaseService.supabase;
+    const all = await this.catalogService.getAll();
+    const search = query.search.trim().toLowerCase();
+    const muscleSet = query.muscle.length > 0 ? new Set(query.muscle) : null;
+    const secondarySet = query.secondaryMuscle.length > 0 ? new Set(query.secondaryMuscle) : null;
+    const equipmentSet = query.equipment.length > 0 ? new Set(query.equipment) : null;
+    const forceSet = query.force_type.length > 0 ? new Set(query.force_type) : null;
+    const difficultySet = query.difficulty.length > 0 ? new Set(query.difficulty) : null;
+    const mechanicSet = query.mechanic.length > 0 ? new Set(query.mechanic) : null;
+    const categorySet = query.category.length > 0 ? new Set(query.category) : null;
+    const bodyPartSet = query.bodyPart && query.bodyPart.length > 0 ? new Set(query.bodyPart) : null;
+    const goalsSet = query.goals && query.goals.length > 0 ? new Set(query.goals) : null;
+    const metTiers = query.metTier && query.metTier.length > 0 && query.metTier.length < 3
+      ? new Set(query.metTier)
+      : null;
+
+    const filtered = all.filter((ex) => {
+      if (search) {
+        const inName = ex.name_en.toLowerCase().includes(search);
+        const inVar = (ex.variation_group || '').toLowerCase().includes(search);
+        if (!inName && !inVar) return false;
+      }
+      if (muscleSet && !(ex.primary_muscles || []).some((m) => muscleSet.has(m))) return false;
+      if (secondarySet && !(ex.secondary_muscles || []).some((m) => secondarySet.has(m))) return false;
+      if (equipmentSet && !equipmentSet.has(ex.equipment ?? '')) return false;
+      if (forceSet && !forceSet.has(ex.force_type ?? '')) return false;
+      if (difficultySet && !difficultySet.has(ex.difficulty)) return false;
+      if (mechanicSet && !mechanicSet.has(ex.mechanic ?? '')) return false;
+      if (categorySet && !categorySet.has(ex.category)) return false;
+      if (bodyPartSet && !bodyPartSet.has(ex.body_part)) return false;
+      if (goalsSet && !(ex.goals || []).some((g) => goalsSet.has(g))) return false;
+      if (metTiers) {
+        const mVal = Number(ex.met) || 5;
+        const tier = mVal < 3.0 ? 'light' : mVal <= 6.0 ? 'moderate' : 'vigorous';
+        if (!metTiers.has(tier)) return false;
+      }
+      if (query.unilateral === 'unilateral' && !ex.is_unilateral) return false;
+      if (query.unilateral === 'bilateral' && ex.is_unilateral) return false;
+      return true;
+    });
+
+    const dir = query.sortAsc ? 1 : -1;
+    const sorted = [...filtered].sort((a, b) => {
+      let cmp = 0;
+      if (query.sortBy === 'popularity') {
+        cmp = ((a.popularity ?? 0) - (b.popularity ?? 0)) * dir;
+      } else if (query.sortBy === 'met') {
+        cmp = ((Number(a.met) || 0) - (Number(b.met) || 0)) * dir;
+      } else if (query.sortBy === 'difficulty') {
+        cmp = a.difficulty.localeCompare(b.difficulty) * dir;
+      } else {
+        cmp = a.name_en.localeCompare(b.name_en) * dir;
+      }
+      return cmp !== 0 ? cmp : a.name_en.localeCompare(b.name_en);
+    });
+
     const from = (query.page - 1) * query.pageSize;
-    const to = from + query.pageSize - 1;
-
-    let builder = supabase
-      .from('exercises')
-      .select('*', { count: 'exact' })
-      .order(SORT_COLUMNS[query.sortBy] ?? 'name', {
-        ascending: query.sortAsc,
-      })
-      .order('name', { ascending: true })
-      .range(from, to);
-
-    const search = query.search.trim();
-    if (search) {
-      builder = builder.ilike('name', `%${search}%`);
-    }
-    if (query.muscle.length > 0) {
-      builder = builder.overlaps('target_muscles', query.muscle);
-    }
-    if (query.secondaryMuscle.length > 0) {
-      builder = builder.overlaps('secondary_muscles', query.secondaryMuscle);
-    }
-    if (query.equipment.length > 0) {
-      builder = builder.overlaps('equipments', query.equipment);
-    }
-    if (query.force.length > 0) {
-      builder = builder.in('force', query.force);
-    }
-    if (query.level.length > 0) {
-      builder = builder.in('level', query.level);
-    }
-    if (query.mechanic.length > 0) {
-      builder = builder.in('mechanic', query.mechanic);
-    }
-    if (query.category.length > 0) {
-      builder = builder.in('category', query.category);
-    }
-    if (query.partnerMode === 'solo') {
-      builder = builder.or('requires_partner.is.null,requires_partner.eq.false');
-    } else if (query.partnerMode === 'partner') {
-      builder = builder.eq('requires_partner', true);
-    }
-
-    const { data, count, error } = await builder;
-
-    if (error) {
-      throw new Error(error.message);
-    }
-
     return {
-      exercises: ((data as DbExercise[]) ?? []).map(normalizeExercise),
-      total: count ?? 0,
+      exercises: sorted.slice(from, from + query.pageSize),
+      total: sorted.length,
     };
   }
 
   async getExerciseById(id: string): Promise<DbExercise> {
-    const { data, error } = await this.supabaseService.supabase
-      .from('exercises')
-      .select('*')
-      .eq('id', id)
-      .single();
-
-    if (error) {
-      throw new Error(error.message);
+    const ex = await this.catalogService.getById(id);
+    if (!ex) {
+      throw new Error(`Exercise not found: ${id}`);
     }
-
-    return normalizeExercise(data as DbExercise);
+    return ex;
   }
 
   async getSimilarExercises(
     muscle: string,
     excludeId: string,
-    limit = 4
+    limit = 6,
+    variationGroup?: string | null
   ): Promise<DbExercise[]> {
-    const supabase = this.supabaseService.supabase;
-
+    const all = await this.catalogService.getAll();
     const picked: DbExercise[] = [];
-    const pickedIds = new Set<string>();
+    const pickedIds = new Set<string>([excludeId]);
 
-    const { data: primary, error: primaryError } = await supabase
-      .from('exercises')
-      .select('*')
-      .overlaps('target_muscles', [muscle])
-      .neq('id', excludeId)
-      .limit(60);
-
-    if (primaryError) {
-      throw new Error(primaryError.message);
-    }
-
-    for (const ex of shuffle(primary ?? [])) {
-      if (picked.length >= limit) {
-        break;
-      }
-      picked.push(ex);
-      pickedIds.add(ex.id);
-    }
-
-    if (picked.length < limit) {
-      const { data: secondary, error: secondaryError } = await supabase
-        .from('exercises')
-        .select('*')
-        .overlaps('secondary_muscles', [muscle])
-        .neq('id', excludeId)
-        .limit(60);
-
-      if (secondaryError) {
-        throw new Error(secondaryError.message);
-      }
-
-      for (const ex of shuffle(secondary ?? [])) {
-        if (picked.length >= limit) {
-          break;
-        }
+    // 1. Direct family variations from variation_group
+    if (variationGroup) {
+      const variations = all.filter(
+        (ex) => ex.id !== excludeId && ex.variation_group === variationGroup
+      );
+      for (const ex of shuffle(variations)) {
+        if (picked.length >= limit) break;
         if (!pickedIds.has(ex.id)) {
           picked.push(ex);
           pickedIds.add(ex.id);
@@ -158,42 +106,39 @@ export class ExerciseService {
       }
     }
 
-    return picked.map(normalizeExercise);
+    // 2. Primary muscle overlaps
+    if (picked.length < limit && muscle) {
+      const primary = all
+        .filter((ex) => ex.id !== excludeId && (ex.primary_muscles || []).includes(muscle))
+        .slice(0, 60);
+      for (const ex of shuffle(primary)) {
+        if (picked.length >= limit) break;
+        if (!pickedIds.has(ex.id)) {
+          picked.push(ex);
+          pickedIds.add(ex.id);
+        }
+      }
+    }
+
+    // 3. Secondary muscle overlaps
+    if (picked.length < limit && muscle) {
+      const secondary = all
+        .filter((ex) => ex.id !== excludeId && (ex.secondary_muscles || []).includes(muscle))
+        .slice(0, 60);
+      for (const ex of shuffle(secondary)) {
+        if (picked.length >= limit) break;
+        if (!pickedIds.has(ex.id)) {
+          picked.push(ex);
+          pickedIds.add(ex.id);
+        }
+      }
+    }
+
+    return picked;
   }
 
-  private static readonly FILTER_CACHE_TTL_MS = 10 * 60 * 1000;
-  private filterOptionsCache?: { data: ExerciseFilterOptions; fetchedAt: number };
-
   async getFilterOptions(): Promise<ExerciseFilterOptions> {
-    if (
-      this.filterOptionsCache &&
-      Date.now() - this.filterOptionsCache.fetchedAt <
-        ExerciseService.FILTER_CACHE_TTL_MS
-    ) {
-      return this.filterOptionsCache.data;
-    }
-
-    const { data, error } = await this.supabaseService.supabase.rpc(
-      'get_exercise_filters'
-    );
-
-    if (error) {
-      throw new Error(error.message);
-    }
-
-    this.filterOptionsCache = {
-      data: {
-        muscles: data?.muscles ?? [],
-        secondaryMuscles: data?.secondaryMuscles ?? [],
-        equipment: Array.from(new Set((data?.equipment ?? []).map((e: string) => e.toLowerCase() === 'body only' ? 'bodyweight' : e))),
-        force: data?.force ?? [],
-        level: data?.level ?? [],
-        mechanic: data?.mechanic ?? [],
-        category: data?.category ?? [],
-      },
-      fetchedAt: Date.now(),
-    };
-    return this.filterOptionsCache.data;
+    return this.catalogService.getFilterOptions();
   }
 }
 
@@ -204,21 +149,4 @@ function shuffle<T>(items: T[]): T[] {
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
   return copy;
-}
-function normalizeExercise(ex: DbExercise): DbExercise {
-  if (!ex) return ex;
-  if (Array.isArray(ex.equipments)) {
-    ex.equipments = ex.equipments.map((e: string) =>
-      e && e.toLowerCase().trim() === 'body only' ? 'bodyweight' : e
-    );
-  }
-  if (Array.isArray(ex.equipment_tags)) {
-    ex.equipment_tags = ex.equipment_tags.map((e: string) =>
-      e && e.toLowerCase().trim() === 'body only' ? 'bodyweight' : e
-    );
-  }
-  if (ex.id === 'Dragon_Flag' && (ex.popularity === 90 || !ex.popularity)) {
-    ex.popularity = 28.5;
-  }
-  return ex;
 }

@@ -56,6 +56,13 @@ const routes: Routes = [
     data: { preload: true },
   },
   {
+    path: 'pricing',
+    loadChildren: () =>
+      import('./pages/pricing/pricing.module').then(
+        (m) => m.PricingPageModule
+      ),
+  },
+  {
     path: 'tabs',
     loadChildren: () =>
       import('./pages/tabs/tabs.module').then((m) => m.TabsPageModule),

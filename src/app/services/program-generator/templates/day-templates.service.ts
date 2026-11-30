@@ -300,7 +300,7 @@ export class DayTemplatesService {
     difficulty: DifficultyType,
     volumeLevel: VolumeLevel
   ): { countMultiplier: number; sets: number; reps: string; rest: number } {
-    const difficultyMultiplier = difficulty === 'beginner' ? 0.75 : difficulty === 'expert' ? 1.25 : 1.0;
+    const difficultyMultiplier = difficulty === 'beginner' ? 0.75 : difficulty === 'advanced' ? 1.25 : 1.0;
 
     const volumeMultiplier = volumeLevel === 'low' ? 0.67 : volumeLevel === 'high' ? 1.33 : 1.0;
 

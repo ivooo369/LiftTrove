@@ -13,7 +13,8 @@ import { WorkoutHistoryService } from '../../services/workout-history.service';
 import { PlateCalculatorModalComponent } from '../plate-calculator-modal/plate-calculator-modal.component';
 import { ExerciseSwapModalComponent } from '../exercise-swap-modal/exercise-swap-modal.component';
 import { ExerciseDetailModalComponent } from '../exercise-detail-modal/exercise-detail-modal.component';
-import { DbExercise, DbUserExercisePr } from '../../models/database.types';
+import { DbExercise, DbUserExercisePr, getExerciseThumb } from '../../models/database.types';
+import { formatMuscleName } from '../../shared/muscle-map';
 
 @Component({
   selector: 'app-active-workout-modal',
@@ -228,8 +229,10 @@ export class ActiveWorkoutModalComponent implements OnInit {
   }
 
   getThumbUrl(ex: DbExercise): string {
-    if (ex.images && ex.images.length > 0) return ex.images[0];
-    if (ex.gif_url) return ex.gif_url;
-    return '';
+    return getExerciseThumb(ex);
+  }
+
+  formatMuscle(muscle: string): string {
+    return formatMuscleName(muscle);
   }
 }

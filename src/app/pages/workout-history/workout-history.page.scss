@@ -15,7 +15,7 @@
 }
 
 .history-container {
-  max-width: 68rem;
+  max-width: 90rem;
   margin: 0 auto;
   padding: 1rem 1rem 3rem;
 }
@@ -1045,6 +1045,146 @@
 
 .hidden-file-input {
   display: none;
+}
+
+/* ─── BODYWEIGHT TRACKER ─── */
+.bw-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.875rem;
+  margin-bottom: 1.25rem;
+}
+
+.bw-stat-card {
+  background: rgba(18, 18, 26, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 0.875rem;
+  padding: 1rem 1.125rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.bw-stat-label {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #8a8aa3;
+}
+
+.bw-stat-val {
+  font-size: 1.375rem;
+  font-weight: 800;
+  color: #f0f0f5;
+
+  &.highlight {
+    color: #e5b13a;
+  }
+
+  &.pos {
+    color: #2ecc71;
+  }
+
+  &.neg {
+    color: #00cec9;
+  }
+}
+
+.bw-log-form-card {
+  background: rgba(18, 18, 26, 0.72);
+  border: 1px solid rgba(229, 177, 58, 0.22);
+  border-radius: 0.875rem;
+  padding: 1.125rem;
+  margin-bottom: 1.25rem;
+
+  h3 {
+    margin: 0 0 0.75rem;
+    font-size: 0.9375rem;
+    font-weight: 700;
+    color: #f0f0f5;
+  }
+}
+
+.bw-form-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.bw-input {
+  flex: 0 1 11rem;
+  background: rgba(30, 30, 46, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 0.625rem;
+  padding: 0.625rem 0.875rem;
+  color: #f0f0f5;
+  font-size: 0.875rem;
+  outline: none;
+
+  &.bw-notes {
+    flex: 1 1 15rem;
+  }
+
+  &:focus {
+    border-color: #e5b13a;
+  }
+}
+
+.bw-logs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.bw-log-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  background: rgba(18, 18, 26, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 0.75rem;
+  padding: 0.875rem 1rem;
+}
+
+.bw-log-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+
+.bw-log-weight {
+  font-size: 1rem;
+  font-weight: 800;
+  color: #e5b13a;
+}
+
+.bw-log-date {
+  font-size: 0.8125rem;
+  color: #a0a0b8;
+}
+
+.bw-log-notes {
+  font-size: 0.8125rem;
+  color: #c8c8dc;
+}
+
+.bw-del-btn {
+  background: transparent;
+  border: none;
+  color: #8a8aa3;
+  cursor: pointer;
+  padding: 0.375rem;
+  font-size: 1.125rem;
+  border-radius: 0.375rem;
+  transition: color 0.15s ease, background 0.15s ease;
+
+  &:hover {
+    color: #ff7171;
+    background: rgba(255, 113, 113, 0.12);
+  }
 }
 
 /* ─── RESPONSIVE ─── */

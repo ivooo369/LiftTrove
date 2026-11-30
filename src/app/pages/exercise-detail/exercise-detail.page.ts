@@ -1,11 +1,12 @@
 import { ChangeDetectionStrategy, Component, OnInit, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { AlertController } from '@ionic/angular';
-import { NavController } from '@ionic/angular';
+import { AlertController, NavController } from '@ionic/angular';
 import { addIcons } from 'ionicons';
-import { DbExercise } from '../../models/database.types';
+import { DbExercise, getExerciseImages, getExerciseThumb } from '../../models/database.types';
 import { ExerciseService } from '../../services/exercise.service';
-import { equipmentIcon } from '../../shared/equipment-icons';
+import { equipmentIcon, formatEquipmentName, getAuxiliaryEquipment, registerCustomEquipmentIcons } from '../../shared/equipment-icons';
+import { getEquipmentImageUrl, getMuscleImageUrl } from '../../shared/asset-urls';
+import { formatMuscleName } from '../../shared/muscle-map';
 
 @Component({
   selector: 'app-exercise-detail',
@@ -27,7 +28,7 @@ export class ExerciseDetailPage implements OnInit {
     private navCtrl: NavController,
     private exerciseService: ExerciseService
   ) {
-    addIcons({ 'bench-outline': 'assets/images/bench-outline.svg' });
+    registerCustomEquipmentIcons();
   }
 
   ngOnInit() {
@@ -44,11 +45,16 @@ export class ExerciseDetailPage implements OnInit {
     try {
       const exercise = await this.exerciseService.getExerciseById(id);
       this.exercise.set(exercise);
-      const primaryMuscle = exercise.target_muscles[0];
-      if (primaryMuscle) {
+      const primaryMuscle = exercise.primary_muscles?.[0];
+      if (primaryMuscle || exercise.variation_group) {
         try {
           this.similar.set(
-            await this.exerciseService.getSimilarExercises(primaryMuscle, id, 4)
+            await this.exerciseService.getSimilarExercises(
+              primaryMuscle || '',
+              id,
+              6,
+              exercise.variation_group
+            )
           );
         } catch {
           // Similar exercises are optional - the page still renders without them
@@ -63,8 +69,32 @@ export class ExerciseDetailPage implements OnInit {
     }
   }
 
+  getImages(ex: DbExercise): string[] {
+    return getExerciseImages(ex);
+  }
+
+  getThumb(ex: DbExercise): string {
+    return getExerciseThumb(ex);
+  }
+
   equipmentIcon(eq: string): string {
     return equipmentIcon(eq);
+  }
+
+  formatEquipment(eq: string | null | undefined): string {
+    return formatEquipmentName(eq);
+  }
+
+  getAuxEquipment(ex: DbExercise): string | null {
+    return getAuxiliaryEquipment(ex);
+  }
+
+  equipmentImg(eq: string): string | null {
+    return getEquipmentImageUrl(eq);
+  }
+
+  muscleImg(muscle: string): string | null {
+    return getMuscleImageUrl(muscle);
   }
 
   forceIcon(force: string | null): string {
@@ -81,6 +111,16 @@ export class ExerciseDetailPage implements OnInit {
     return value.charAt(0).toUpperCase() + value.slice(1);
   }
 
+  getMetLevel(met: number): string {
+    if (met >= 8) return 'High Burn';
+    if (met >= 5) return 'Moderate Burn';
+    return 'Low / Steady';
+  }
+
+  formatMuscle(muscle: string): string {
+    return formatMuscleName(muscle);
+  }
+
   back() {
     this.navCtrl.back();
   }
@@ -94,9 +134,10 @@ export class ExerciseDetailPage implements OnInit {
   }
 
   async onMuscleClick(muscle: string) {
+    const friendlyName = this.formatMuscle(muscle);
     const alert = await this.alertController.create({
-      header: 'Show exercises for this muscle?',
-      message: `Filter the exercise library for ${muscle}.`,
+      header: `Explore ${friendlyName}?`,
+      message: `Filter the exercise library for ${friendlyName} exercises.`,
       cssClass: 'alert-gold',
       buttons: [
         {
@@ -104,7 +145,7 @@ export class ExerciseDetailPage implements OnInit {
           role: 'cancel',
         },
         {
-          text: 'Show exercises',
+          text: `Show ${friendlyName} exercises`,
           handler: () => {
             this.router.navigate(['/tabs/exercises'], {
               queryParams: { muscle },

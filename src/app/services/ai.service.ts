@@ -1,68 +1,9 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { SupabaseService } from './supabase.service';
 import { ToastService } from './toast.service';
+import type { AiProgramCritique, AiPolishedMetadata, AiExerciseSwapRecommendation, AiParsedPrompt, AiImportedExercise, AiImportedDay, AiImportedRoutine } from '../models/interfaces';
+export type { AiProgramCritique, AiPolishedMetadata, AiExerciseSwapRecommendation, AiParsedPrompt, AiImportedExercise, AiImportedDay, AiImportedRoutine } from '../models/interfaces';
 
-export interface AiProgramCritique {
-  summary: string;
-  score: number;
-  volumeBalance: string;
-  strengths: string[];
-  improvements: string[];
-  fatigueRecoveryNote: string;
-}
-
-export interface AiPolishedMetadata {
-  title: string;
-  description: string;
-  difficulty: 'beginner' | 'intermediate' | 'expert';
-  goalTags: string[];
-}
-
-export interface AiExerciseSwapRecommendation {
-  recommendedExerciseId: string;
-  recommendedExerciseName: string;
-  coachingTip: string;
-  matchReason: string;
-}
-
-export interface AiParsedPrompt {
-  title: string;
-  split_type: 'ppl' | 'upper-lower' | 'full-body' | 'arnold' | 'phul' | 'bro';
-  days_per_week: number;
-  difficulty: 'beginner' | 'intermediate' | 'expert';
-  goal_category: string[];
-  session_time_minutes: number;
-  equipment: string[];
-  focus_muscles: string[];
-  volume_level: 'low' | 'medium' | 'high';
-  summaryMessage: string;
-}
-
-export interface AiImportedExercise {
-  name: string;
-  raw_name?: string;
-  matched_exercise_id?: string;
-  matched_exercise_name?: string;
-  sets: number;
-  reps: string;
-  rest_seconds?: number;
-  notes?: string;
-  target_muscle?: string;
-}
-
-export interface AiImportedDay {
-  day_name: string;
-  day_notes?: string;
-  exercises: AiImportedExercise[];
-}
-
-export interface AiImportedRoutine {
-  title: string;
-  description: string;
-  difficulty: 'beginner' | 'intermediate' | 'expert';
-  split_type: 'ppl' | 'upper-lower' | 'full-body' | 'arnold' | 'phul' | 'bro';
-  days: AiImportedDay[];
-}
 
 @Injectable({
   providedIn: 'root',
@@ -72,7 +13,65 @@ export class AiService {
   private toast = inject(ToastService);
 
   readonly loading = signal<boolean>(false);
-  readonly creditsRemaining = signal<number | null>(null);
+  readonly creditsRemaining = signal<number>(5);
+  readonly resetAt = signal<string | null>(null);
+  readonly totalCredits = 5;
+
+  /**
+   * Load the user's current daily Sparks balance & next refill timestamp from profiles.
+   * Mirrors the server-side 24h rolling refill logic in consume_ai_credit().
+   */
+  async loadCredits(userId?: string): Promise<void> {
+    let uid = userId;
+    if (!uid) {
+      const { data: { user } } = await this.supabase.auth.getUser();
+      uid = user?.id;
+    }
+    if (!uid) {
+      this.creditsRemaining.set(this.totalCredits);
+      this.resetAt.set(null);
+      return;
+    }
+
+    const { data, error } = await this.supabase
+      .from('profiles')
+      .select('ai_credits_remaining, ai_credits_reset_at')
+      .eq('id', uid)
+      .single();
+
+    if (error || !data) return;
+
+    const resetIso = (data as any).ai_credits_reset_at as string | null;
+    let remaining = typeof (data as any).ai_credits_remaining === 'number'
+      ? (data as any).ai_credits_remaining
+      : this.totalCredits;
+
+    if (remaining < this.totalCredits && resetIso && Date.now() >= new Date(resetIso).getTime()) {
+      const elapsedDays = Math.floor((Date.now() - new Date(resetIso).getTime()) / (24 * 60 * 60 * 1000)) + 1;
+      remaining = Math.min(this.totalCredits, remaining + elapsedDays);
+    }
+
+    this.creditsRemaining.set(remaining);
+    this.resetAt.set(resetIso);
+  }
+
+  formattedResetTime(): string {
+    const remaining = this.creditsRemaining();
+    const resetIso = this.resetAt();
+    if (remaining >= this.totalCredits) {
+      return '';
+    }
+    if (!resetIso) {
+      return 'Next +1 Spark in 24h';
+    }
+    const msLeft = new Date(resetIso).getTime() - Date.now();
+    if (msLeft <= 0) {
+      return 'Refill ready (+1 Spark)';
+    }
+    const hrs = Math.floor(msLeft / (1000 * 60 * 60));
+    const mins = Math.floor((msLeft % (1000 * 60 * 60)) / (1000 * 60));
+    return `Next +1 Spark in ${hrs}h ${mins}m`;
+  }
 
   /**
    * Request an AI analysis & critique for a workout program.
@@ -113,7 +112,9 @@ export class AiService {
       }
 
       if (data?.error === 'OUT_OF_CREDITS') {
-        await this.toast.error(data.message || 'You have reached your daily AI limit (5/day).');
+        this.creditsRemaining.set(0);
+        if (data.resetAt) this.resetAt.set(data.resetAt);
+        await this.toast.error(data.message || `You have reached your daily AI limit (${this.totalCredits}/day).`);
         return null;
       }
 
@@ -124,6 +125,9 @@ export class AiService {
       if (data?.success && data?.data) {
         if (data.creditsRemaining !== undefined) {
           this.creditsRemaining.set(data.creditsRemaining);
+        }
+        if (data.resetAt) {
+          this.resetAt.set(data.resetAt);
         }
         return data.data as AiProgramCritique;
       }
@@ -176,13 +180,18 @@ export class AiService {
       }
 
       if (data?.error === 'OUT_OF_CREDITS') {
-        await this.toast.error(data.message || 'You have reached your daily AI limit (5/day).');
+        this.creditsRemaining.set(0);
+        if (data.resetAt) this.resetAt.set(data.resetAt);
+        await this.toast.error(data.message || `You have reached your daily AI limit (${this.totalCredits}/day).`);
         return null;
       }
 
       if (data?.success && data?.data) {
         if (data.creditsRemaining !== undefined) {
           this.creditsRemaining.set(data.creditsRemaining);
+        }
+        if (data.resetAt) {
+          this.resetAt.set(data.resetAt);
         }
         return data.data as AiPolishedMetadata;
       }
@@ -203,17 +212,19 @@ export class AiService {
    */
   async recommendExerciseSwap(payload: {
     currentExercise: {
-      name: string;
-      target_muscles?: string[];
-      equipments?: string[];
+      name_en: string;
+      primary_muscles?: string[];
+      equipment?: string | null;
       mechanic?: string | null;
+      tags?: string[] | null;
     };
     candidateExercises: Array<{
       id: string;
-      name: string;
-      target_muscles?: string[];
-      equipments?: string[];
+      name_en: string;
+      primary_muscles?: string[];
+      equipment?: string | null;
       mechanic?: string | null;
+      tags?: string[] | null;
     }>;
     injuryAreas?: string[];
     equipmentFilter?: string;
@@ -232,13 +243,18 @@ export class AiService {
       }
 
       if (data?.error === 'OUT_OF_CREDITS') {
-        await this.toast.error(data.message || 'You have reached your daily AI limit (5/day).');
+        this.creditsRemaining.set(0);
+        if (data.resetAt) this.resetAt.set(data.resetAt);
+        await this.toast.error(data.message || `You have reached your daily AI limit (${this.totalCredits}/day).`);
         return null;
       }
 
       if (data?.success && data?.data) {
         if (data.creditsRemaining !== undefined) {
           this.creditsRemaining.set(data.creditsRemaining);
+        }
+        if (data.resetAt) {
+          this.resetAt.set(data.resetAt);
         }
         return data.data as AiExerciseSwapRecommendation;
       }
@@ -277,13 +293,18 @@ export class AiService {
       }
 
       if (data?.error === 'OUT_OF_CREDITS') {
-        await this.toast.error(data.message || 'You have reached your daily AI limit (5/day).');
+        this.creditsRemaining.set(0);
+        if (data.resetAt) this.resetAt.set(data.resetAt);
+        await this.toast.error(data.message || `You have reached your daily AI limit (${this.totalCredits}/day).`);
         return null;
       }
 
       if (data?.success && data?.data) {
         if (data.creditsRemaining !== undefined) {
           this.creditsRemaining.set(data.creditsRemaining);
+        }
+        if (data.resetAt) {
+          this.resetAt.set(data.resetAt);
         }
         return data.data as AiParsedPrompt;
       }
@@ -328,13 +349,18 @@ export class AiService {
       }
 
       if (data?.error === 'OUT_OF_CREDITS') {
-        await this.toast.error(data.message || 'You have reached your daily AI limit (5/day).');
+        this.creditsRemaining.set(0);
+        if (data.resetAt) this.resetAt.set(data.resetAt);
+        await this.toast.error(data.message || `You have reached your daily AI limit (${this.totalCredits}/day).`);
         return null;
       }
 
       if (data?.success && data?.data) {
         if (data.creditsRemaining !== undefined) {
           this.creditsRemaining.set(data.creditsRemaining);
+        }
+        if (data.resetAt) {
+          this.resetAt.set(data.resetAt);
         }
         return data.data as AiImportedRoutine;
       }

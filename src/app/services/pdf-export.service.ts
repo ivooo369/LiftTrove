@@ -10,40 +10,9 @@ import {
 import {
   GeneratedProgram,
 } from './program-generator/models/generator.types';
+import type { ExportableExercise, ExportableDay, ExportableProgram, PdfScheduleItem } from '../models/interfaces';
+export type { ExportableExercise, ExportableDay, ExportableProgram } from '../models/interfaces';
 
-export interface ExportableExercise {
-  name: string;
-  target_muscles?: string[];
-  equipment?: string[];
-  sets: number;
-  reps: string | number | null;
-  rest_seconds: number;
-  notes?: string | null;
-  rpe?: number | string | null;
-  tempo?: string | null;
-  is_amrap?: boolean;
-  weight_kg?: number;
-  weight_percentage?: number;
-  superset_group?: number;
-}
-
-export interface ExportableDay {
-  day_name: string;
-  weekday?: string;
-  day_notes?: string | null;
-  exercises: ExportableExercise[];
-}
-
-export interface ExportableProgram {
-  title: string;
-  description?: string | null;
-  difficulty?: string;
-  goal_category?: string[];
-  split_type?: string | null;
-  author_name?: string | null;
-  days: ExportableDay[];
-  created_at?: string | null;
-}
 
 @Injectable({
   providedIn: 'root',
@@ -78,11 +47,9 @@ export class PdfExportService {
         weekday: assignedWeekdays[idx] || `Day ${idx + 1}`,
         day_notes: day.day_notes,
         exercises: (day.exercises || []).map((we) => ({
-          name: we.exercise?.name || 'Exercise',
-          target_muscles: we.exercise?.target_muscles || [],
-          equipment: we.exercise?.equipment_tags?.length
-            ? we.exercise.equipment_tags
-            : we.exercise?.equipments || [],
+          name: we.exercise?.name_en || 'Exercise',
+          primary_muscles: we.exercise?.primary_muscles || [],
+          equipment: we.exercise?.equipment ? [we.exercise.equipment] : [],
           sets: we.sets || 3,
           reps: we.reps || '8-12',
           rest_seconds: we.rest_seconds || 90,
@@ -124,11 +91,9 @@ export class PdfExportService {
         day_name: this.cleanDayName(day.day_name) || `Day ${idx + 1}`,
         weekday: assignedWeekdays[idx] || `Day ${idx + 1}`,
         exercises: (day.exercises || []).map((ge) => ({
-          name: ge.exercise.name,
-          target_muscles: ge.exercise.target_muscles || [],
-          equipment: ge.exercise.equipment_tags?.length
-            ? ge.exercise.equipment_tags
-            : ge.exercise.equipments || [],
+          name: ge.exercise.name_en,
+          primary_muscles: ge.exercise.primary_muscles || [],
+          equipment: ge.exercise.equipment ? [ge.exercise.equipment] : [],
           sets: ge.sets,
           reps: ge.reps,
           rest_seconds: ge.rest_seconds,
@@ -391,12 +356,6 @@ export class PdfExportService {
     y += colH + 7;
 
     // --- 4. Detailed Schedule & Exercise Tables ---
-    interface PdfScheduleItem {
-      type: 'workout' | 'rest';
-      weekday: string;
-      day?: (typeof program.days)[0];
-    }
-
     const scheduleFlow: PdfScheduleItem[] = [];
     const coveredDays = new Set<(typeof program.days)[0]>();
 
@@ -494,8 +453,8 @@ export class PdfExportService {
           if (ex.notes && ex.notes.trim()) detailsParts.push(ex.notes.trim());
 
           const subMeta: string[] = [];
-          if (ex.target_muscles?.length) {
-            subMeta.push(ex.target_muscles.map((m) => this.capitalize(m)).join(', '));
+          if (ex.primary_muscles?.length) {
+            subMeta.push(ex.primary_muscles.map((m) => this.capitalize(m)).join(', '));
           }
           if (ex.equipment?.length) {
             subMeta.push(ex.equipment.map((e) => this.capitalize(e)).join(', '));

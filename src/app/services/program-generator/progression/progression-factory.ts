@@ -49,7 +49,7 @@ export class ProgressionFactory {
   }
 
   private findMatchingWeight(exercise: any, weights: Record<string, number>): number | null {
-    const name = exercise.name.toLowerCase();
+    const name = (exercise?.name_en || '').toLowerCase();
 
     // Check direct key match first
     for (const [key, value] of Object.entries(weights)) {
@@ -76,21 +76,21 @@ export class ProgressionFactory {
     }
 
     // Fallback to muscle-based estimation
-    if (exercise.target_muscles && Array.isArray(exercise.target_muscles)) {
-      const lowerMuscles = exercise.target_muscles.map((m: string) => m.toLowerCase());
-      if (lowerMuscles.includes('chest') && weights['bench_press']) {
+    if (exercise.primary_muscles && Array.isArray(exercise.primary_muscles)) {
+      const lowerMuscles = exercise.primary_muscles.map((m: string) => m.toLowerCase());
+      if ((lowerMuscles.some((m: string) => m.includes('pectoralis') || m.includes('chest')) || exercise.body_part === 'chest') && weights['bench_press']) {
         return weights['bench_press'] * 0.9;
       }
-      if (lowerMuscles.includes('shoulders') && weights['overhead_press']) {
+      if ((lowerMuscles.some((m: string) => m.includes('deltoid') || m.includes('shoulder')) || exercise.body_part === 'shoulders') && weights['overhead_press']) {
         return weights['overhead_press'] * 0.9;
       }
-      if (lowerMuscles.includes('back') && weights['barbell_row']) {
+      if ((lowerMuscles.some((m: string) => m.includes('latissimus') || m.includes('trapezius') || m.includes('rhomboid') || m.includes('back')) || exercise.body_part === 'back') && weights['barbell_row']) {
         return weights['barbell_row'] * 0.9;
       }
-      if ((lowerMuscles.includes('quads') || lowerMuscles.includes('quadriceps') || lowerMuscles.includes('legs')) && weights['squat']) {
+      if ((lowerMuscles.some((m: string) => m.includes('quadriceps') || m.includes('quad')) || exercise.body_part === 'upper_legs') && weights['squat']) {
         return weights['squat'] * 0.9;
       }
-      if (lowerMuscles.includes('hamstrings') && weights['deadlift']) {
+      if (lowerMuscles.some((m: string) => m.includes('hamstring') || m.includes('glute')) && weights['deadlift']) {
         return weights['deadlift'] * 0.9;
       }
     }

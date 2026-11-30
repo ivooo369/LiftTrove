@@ -1,9 +1,8 @@
 import { ModalController } from '@ionic/angular';
 import { GoToPageModalComponent } from '../components/go-to-page-modal/go-to-page-modal.component';
+import type { PaginationItem } from '../models/types';
+export type { PaginationItem } from '../models/types';
 
-export type PaginationItem =
-  | { type: 'page'; page: number; key: string }
-  | { type: 'ellipsis'; position: 'left' | 'right'; suggestedPage: number; key: string };
 
 /**
  * Generates an array of page numbers and ellipsis markers.

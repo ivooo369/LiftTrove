@@ -1,7 +1,7 @@
 .heatmap {
   display: flex;
   flex-wrap: wrap;
-  gap: 1.5rem;
+  gap: 1rem;
   align-items: flex-start;
   justify-content: center;
 }
@@ -11,7 +11,8 @@
   flex-direction: column;
   align-items: center;
   width: 13.75rem;
-  flex: 1 1 12rem;
+  flex: 1 1 10rem;
+  min-width: 0;
   max-width: 13.75rem;
 }
 
@@ -40,8 +41,16 @@
   display: block;
 }
 
-:host ::ng-deep .body-chart-muscle:hover {
-  filter: brightness(0.78);
+:host ::ng-deep .body-chart-muscle {
+  cursor: pointer;
+  transition: stroke 0.15s ease, stroke-width 0.15s ease;
+
+  &:hover {
+    stroke: #e5b13a;
+    stroke-width: 0.4px;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
 }
 
 .heatmap-readout {
@@ -53,12 +62,18 @@
   font-size: 0.8125rem;
   font-weight: 600;
   text-align: center;
-  text-transform: capitalize;
   color: var(--ion-color-tertiary);
   border-radius: 62.375rem;
   padding: 0.3125rem 1rem;
   background: rgba(0, 0, 0, 0.35);
-  transition: background 0.2s ease;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: all 0.2s ease;
+
+  &.active {
+    background: rgba(229, 177, 58, 0.12);
+    border-color: rgba(229, 177, 58, 0.4);
+    box-shadow: 0 0 12px rgba(229, 177, 58, 0.2);
+  }
 }
 
 .heatmap-readout-hint {

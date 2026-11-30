@@ -1,7 +1,5 @@
-export interface WeekDayMeta {
-  short: string;
-  full: string;
-}
+import type { WeekDayMeta, WeekDaySlot, DetailedScheduleItem } from '../models/interfaces';
+export type { WeekDayMeta, WeekDaySlot, DetailedScheduleItem } from '../models/interfaces';
 
 export const WEEK_DAYS_ORDER: readonly WeekDayMeta[] = [
   { short: 'Mon', full: 'Monday' },
@@ -81,24 +79,6 @@ export function assignWeekdaysToDays(dayNames: string[], preferredDays?: string[
   // 3. Evidence-based standard distribution fallback
   const clamped = Math.min(7, Math.max(1, count));
   return STANDARD_SCHEDULE_DISTRIBUTIONS[clamped] || STANDARD_SCHEDULE_DISTRIBUTIONS[3];
-}
-
-export interface WeekDaySlot<T = any> {
-  dayShort: string;
-  dayFull: string;
-  isWorkout: boolean;
-  workoutDayIndex?: number;
-  workoutDayName?: string;
-  day?: T;
-}
-
-export interface DetailedScheduleItem<T = any> {
-  type: 'workout' | 'rest';
-  weekdayFull: string;
-  weekdayShort: string;
-  workoutDayIndex?: number;
-  cleanTitle?: string;
-  day?: T;
 }
 
 /**

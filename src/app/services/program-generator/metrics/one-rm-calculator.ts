@@ -53,7 +53,7 @@ export class OneRMCalculator {
       return null;
     }
 
-    const name = (exercise.name || '').toLowerCase();
+    const name = (exercise?.name_en || '').toLowerCase();
 
     // Check direct key match first (e.g., "bench press" matches "bench_press")
     for (const [key, value] of Object.entries(oneRMMap)) {

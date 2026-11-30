@@ -108,7 +108,7 @@ export class FallbackChainService {
 
       for (const link of chain) {
         const exercises = exercisePool.get(category)?.filter(
-          (ex) => ex.exercise.equipment_tags?.includes(link.to_tag)
+          (ex) => ex.exercise.equipment === link.to_tag || ex.exercise.equipment?.replace(/_/g, '-') === link.to_tag
         );
         if (exercises && exercises.length > 0) {
           return { equipment: link.to_tag, exercises };
@@ -116,7 +116,7 @@ export class FallbackChainService {
       }
 
       const directExercises = exercisePool.get(category)?.filter(
-        (ex) => ex.exercise.equipment_tags?.includes(preferred)
+        (ex) => ex.exercise.equipment === preferred || ex.exercise.equipment?.replace(/_/g, '-') === preferred
       );
       if (directExercises && directExercises.length > 0) {
         return { equipment: preferred, exercises: directExercises };

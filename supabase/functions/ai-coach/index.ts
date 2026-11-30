@@ -82,15 +82,15 @@ async function getLiveExerciseCatalog(supabaseClient: any): Promise<string> {
   try {
     const { data, error } = await supabaseClient
       .from("exercises")
-      .select("id, name, target_muscles, equipments")
-      .order("name", { ascending: true });
+      .select("id, name_en, primary_muscles, equipment")
+      .order("name_en", { ascending: true });
 
     if (!error && data && data.length > 0) {
       dynamicCatalogCache = data
         .map((e: any) => {
-          const m = (e.target_muscles || [])[0] || "full body";
-          const eq = (e.equipments || [])[0] || "body only";
-          return `${e.id} | ${e.name} (${m} | ${eq})`;
+          const m = (e.primary_muscles || [])[0] || "full body";
+          const eq = e.equipment || "bodyweight";
+          return `${e.id} | ${e.name_en} (${m} | ${eq})`;
         })
         .join("\n");
       lastDynamicCatalogFetch = now;
@@ -101,6 +101,31 @@ async function getLiveExerciseCatalog(supabaseClient: any): Promise<string> {
   }
 
   return dynamicCatalogCache || COMPACT_CATALOG;
+}
+
+const FREE_DAILY_CREDITS = 5;
+
+async function computeStructureHash(pd: any): Promise<string> {
+  const normalized = {
+    difficulty: String(pd?.difficulty || "").toLowerCase(),
+    goals: Array.isArray(pd?.goalCategory) ? [...pd.goalCategory].map((g: any) => String(g).toLowerCase()).sort() : [],
+    days: Array.isArray(pd?.days)
+      ? pd.days.map((d: any) => ({
+          exs: Array.isArray(d?.exercises)
+            ? d.exercises.map((e: any) => [
+                String(e?.name || "").trim().toLowerCase(),
+                Number(e?.sets || 0),
+                String(e?.reps || "").trim().toLowerCase(),
+              ])
+            : [],
+        }))
+      : [],
+  };
+  const bytes = new TextEncoder().encode(JSON.stringify(normalized));
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
 }
 
 serve(async (req) => {
@@ -174,8 +199,9 @@ serve(async (req) => {
     let credits = profile?.ai_credits_remaining ?? 5;
     const resetAt = profile?.ai_credits_reset_at ? new Date(profile.ai_credits_reset_at) : null;
 
-    if (resetAt && now >= resetAt) {
-      credits = Math.max(credits, 5);
+    if (credits < 5 && resetAt && now >= resetAt) {
+      const elapsedDays = Math.floor((now.getTime() - resetAt.getTime()) / (24 * 60 * 60 * 1000)) + 1;
+      credits = Math.min(5, credits + elapsedDays);
     }
 
     if (credits <= 0) {
@@ -354,7 +380,7 @@ serve(async (req) => {
       systemInstruction =
         "You are an elite strength & conditioning coach and fitness editor. " +
         "Analyze the provided workout program, including its weekly split, exercises, target equipment, session duration, and builder parameters. " +
-        "Output an inspiring, distinctive program title, an executive workout resume (description), accurate difficulty ('beginner', 'intermediate', or 'expert'), " +
+        "Output an inspiring, distinctive program title, an executive workout resume (description), accurate difficulty ('beginner', 'intermediate', or 'advanced'), " +
         "and 1-3 goal tags strictly chosen from ['Strength', 'Hypertrophy', 'Fat Loss', 'Endurance', 'Flexibility'].\n\n" +
         "CRITICAL INSTRUCTIONS FOR THE DESCRIPTION (EXECUTIVE RESUME):\n" +
         "- Format as an insightful, professional workout resume (about 45 to 70 words, exactly 3 well-crafted sentences).\n" +
@@ -385,7 +411,7 @@ serve(async (req) => {
             type: "STRING",
             description: "A structured 3-sentence workout resume (45-70 words): Sentence 1 on split, equipment, and session length; Sentence 2 on target adaptation, muscle focus, and cornerstone lifts; Sentence 3 on training methodology and ideal lifter profile."
           },
-          difficulty: { type: "STRING", enum: ["beginner", "intermediate", "expert"] },
+          difficulty: { type: "STRING", enum: ["beginner", "intermediate", "advanced"] },
           goalTags: { type: "ARRAY", items: { type: "STRING" } },
         },
         required: ["title", "description", "difficulty", "goalTags"],
@@ -405,17 +431,19 @@ serve(async (req) => {
         "Provide a concise, expert 1-2 sentence coaching rationale ('coachingTip') explaining why this substitute is superior.\n\n" +
         "CRITICAL RULES:\n" +
         "- The 'recommendedExerciseId' MUST be the exact 'id' of one of the candidate exercises provided in the list.\n" +
+        "- When active injuries are present, prioritize candidates tagged as joint-safe or rehab (e.g., lower_back_safe, shoulder_safe, knee_safe, no_axial_load, shoulder_stability, rehab) that still match the target muscle stimulus.\n" +
         "- The 'coachingTip' must be specific, mentioning target muscle recruitment, joint angle safety, or path of motion benefits.";
 
       const candidateListText = candidates
-        .map((c: any) => `- ID: ${c.id} | Name: ${c.name} | Muscles: ${(c.target_muscles || []).join(', ')} | Equip: ${(c.equipments || []).join(', ')} | Mechanic: ${c.mechanic || 'N/A'}`)
+        .map((c: any) => `- ID: ${c.id} | Name: ${c.name_en} | Muscles: ${(c.primary_muscles || []).join(', ')} | Equip: ${c.equipment || 'bodyweight'} | Mechanic: ${c.mechanic || 'N/A'} | Tags: ${(c.tags || []).join(', ') || 'none'}`)
         .join('\n');
 
       userPrompt =
-        `Current Exercise to Replace: ${current.name}\n` +
-        `Target Muscles: ${(current.target_muscles || []).join(', ')}\n` +
-        `Current Equipment: ${(current.equipments || []).join(', ')}\n` +
+        `Current Exercise to Replace: ${current.name_en}\n` +
+        `Target Muscles: ${(current.primary_muscles || []).join(', ')}\n` +
+        `Current Equipment: ${current.equipment || 'bodyweight'}\n` +
         `Mechanic: ${current.mechanic || 'compound'}\n` +
+        `Safety Tags: ${(current.tags || []).join(', ') || 'none'}\n` +
         `Active Injury / Joint Cautions: ${injuries}\n` +
         `Preferred Equipment Filter: ${equipment}\n\n` +
         `Candidate Substitutes Available:\n${candidateListText}\n\n` +
@@ -454,7 +482,7 @@ serve(async (req) => {
         "- 'title': Inspiring, professional program title based on prompt (e.g., '4-Day Bodyweight Upper-Body Routine').\n" +
         "- 'split_type': MUST be one of: 'ppl', 'upper-lower', 'full-body', 'arnold', 'phul', 'bro'. If priority is upper body, prefer 'upper-lower' (or 'arnold' / 'bro'). If frequency is 3 days full body, choose 'full-body'. Default to 'upper-lower' for 4 days.\n" +
         "- 'days_per_week': Integer between 2 and 6. (Default to 4 if unspecified, or 3 for full body).\n" +
-        "- 'difficulty': MUST be strictly 'beginner' if the user mentions 'beginner', 'begginer', 'easy to do', 'starter', 'simple', or 'new'. Otherwise 'intermediate' or 'expert'.\n" +
+        "- 'difficulty': MUST be strictly 'beginner' if the user mentions 'beginner', 'begginer', 'easy to do', 'starter', 'simple', or 'new'. Otherwise 'intermediate' or 'advanced'.\n" +
         "- 'goal_category': Array of goals strictly from: ['hypertrophy', 'strength', 'fat-loss', 'endurance', 'power']. (Default to ['hypertrophy']).\n" +
         "- 'session_time_minutes': Integer session length in minutes (e.g., 45, 60, 75). (Default to 45 for beginners, 60 otherwise).\n" +
         "- 'equipment': Array of required equipment available to the lifter. CRITICAL RULE: If the user states 'no equipment', 'zero equipment', 'dont have equipment', 'bodyweight only', 'calisthenics', 'at home without weights', you MUST return strictly ['bodyweight']. Absolutely NEVER return barbell, dumbbell, or machines if user has no equipment. If user says 'dumbbell only', return strictly ['dumbbell', 'bodyweight']. If and only if equipment is not mentioned at all, default to ['bodyweight', 'barbell', 'dumbbell', 'flat-bench', 'pull-up-bar'].\n" +
@@ -470,7 +498,7 @@ serve(async (req) => {
           title: { type: "STRING" },
           split_type: { type: "STRING", enum: ["ppl", "upper-lower", "full-body", "arnold", "phul", "bro"] },
           days_per_week: { type: "INTEGER" },
-          difficulty: { type: "STRING", enum: ["beginner", "intermediate", "expert"] },
+          difficulty: { type: "STRING", enum: ["beginner", "intermediate", "advanced"] },
           goal_category: { type: "ARRAY", items: { type: "STRING" } },
           session_time_minutes: { type: "INTEGER" },
           equipment: { type: "ARRAY", items: { type: "STRING" } },
@@ -521,27 +549,27 @@ serve(async (req) => {
         "   - Set 'name' to the exact exercise 'Name' from the catalog.\n" +
         "4. CANONICAL PREFERENCE RULES (Crucial - Never violate):\n" +
         "   - Standard compound exercises MUST match their clean canonical entry rather than specialty grips or niche variations:\n" +
-        "     * 'Dumbbell Flat Bench Press' or 'DB Bench Press' -> matched_exercise_id: 'Dumbbell_Bench_Press' (Name: 'Dumbbell Bench Press')\n" +
-        "     * 'Dumbbell Incline Bench Press' or 'Incline DB Press' -> matched_exercise_id: 'Incline_Dumbbell_Press' (Name: 'Incline Dumbbell Press'). NEVER choose 'Hammer_Grip_Incline_DB_Bench_Press' unless the user specifically wrote hammer grip.\n" +
-        "     * 'Barbell Flat Bench Press' or 'Flat Bench Press' -> matched_exercise_id: 'Barbell_Bench_Press_-_Medium_Grip'\n" +
-        "     * 'Barbell Incline Bench Press' -> matched_exercise_id: 'Barbell_Incline_Bench_Press_-_Medium_Grip'\n" +
-        "     * 'Goblet Squat' -> matched_exercise_id: 'Goblet_Squat'\n" +
-        "     * 'Barbell Squat' or 'Squat' -> matched_exercise_id: 'Barbell_Squat'\n" +
-        "     * 'Romanian Deadlift' or 'Dumbbell Romanian Deadlift' -> matched_exercise_id: 'Romanian_Deadlift'\n" +
-        "     * 'Barbell Deadlift' or 'Deadlift' -> matched_exercise_id: 'Barbell_Deadlift'\n" +
-        "     * 'Dumbbell Seated Shoulder Press' or 'Seated DB Press' -> matched_exercise_id: 'Dumbbell_Shoulder_Press'\n" +
-        "     * 'Dumbbell Lateral Raise' or 'Lateral Raise' -> matched_exercise_id: 'Side_Lateral_Raise'\n" +
-        "     * 'Dumbbell Calf Raise' or 'Standing Calf Raise' -> matched_exercise_id: 'Standing_Dumbbell_Calf_Raise'\n" +
-        "     * 'Pull-Up (Band Assisted)' or 'Band Assisted Pull-Up' -> matched_exercise_id: 'Band_Assisted_Pull-Up'\n" +
-        "     * 'Pull-Up' or 'Pullups' -> matched_exercise_id: 'Pullups'\n" +
-        "     * 'Chin-Up' or 'Chinups' -> matched_exercise_id: 'Chin-Up'\n" +
-        "     * 'Dumbbell Incline Bench Row' or 'Incline DB Row' -> matched_exercise_id: 'Dumbbell_Incline_Row'\n" +
-        "     * 'Dumbbell Reverse Fly' -> matched_exercise_id: 'Reverse_Flyes'\n" +
-        "     * 'EZ Bar Curl' -> matched_exercise_id: 'Close-Grip_EZ_Bar_Curl'\n" +
-        "     * 'Dumbbell Hammer Curl' or 'Hammer Curl' -> matched_exercise_id: 'Hammer_Curls'\n" +
-        "     * 'Dips' or 'Dip' -> matched_exercise_id: 'Dips_-_Chest_Version' (or 'Parallel_Bar_Dip' / 'Dips_-_Triceps_Version')\n" +
-        "     * 'Dumbbell Seated Tricep Press' or 'Seated Triceps Press' -> matched_exercise_id: 'Seated_Triceps_Press'\n" +
-        "     * 'Plank' -> matched_exercise_id: 'Plank'\n" +
+        "     * 'Dumbbell Flat Bench Press' or 'DB Bench Press' -> matched_exercise_id: 'db-bench-press' (Name: 'Dumbbell Bench Press')\n" +
+        "     * 'Dumbbell Incline Bench Press' or 'Incline DB Press' -> matched_exercise_id: 'incline-db-press' (Name: 'Incline Dumbbell Press'). NEVER choose specialty grips unless the user specifically wrote them.\n" +
+        "     * 'Barbell Flat Bench Press' or 'Flat Bench Press' -> matched_exercise_id: 'bench-press' (Name: 'Barbell Bench Press')\n" +
+        "     * 'Barbell Incline Bench Press' -> matched_exercise_id: 'incline-bench-press' (Name: 'Incline Barbell Bench Press')\n" +
+        "     * 'Goblet Squat' -> matched_exercise_id: 'db-goblet-squat' (Name: 'Dumbbell Goblet Squat', or 'goblet-squat' for kettlebell)\n" +
+        "     * 'Barbell Squat' or 'Squat' -> matched_exercise_id: 'squat' (Name: 'Barbell Back Squat')\n" +
+        "     * 'Romanian Deadlift' -> matched_exercise_id: 'romanian-deadlift' (Name: 'Romanian Deadlift'); 'Dumbbell Romanian Deadlift' -> 'dumbbell-romanian-deadlift'\n" +
+        "     * 'Barbell Deadlift' or 'Deadlift' -> matched_exercise_id: 'deadlift' (Name: 'Barbell Deadlift')\n" +
+        "     * 'Dumbbell Seated Shoulder Press' or 'Seated DB Press' -> matched_exercise_id: 'seated-db-press' (Name: 'Seated Dumbbell Shoulder Press'); standing -> 'dumbbell-shoulder-press'\n" +
+        "     * 'Dumbbell Lateral Raise' or 'Lateral Raise' -> matched_exercise_id: 'lateral-raise' (Name: 'Dumbbell Lateral Raise')\n" +
+        "     * 'Dumbbell Calf Raise' -> matched_exercise_id: 'dumbbell-calf-raise'; 'Standing Calf Raise' -> 'standing-calf-raise'\n" +
+        "     * 'Pull-Up (Band Assisted)' or 'Band Assisted Pull-Up' -> matched_exercise_id: 'band-assisted-pull-ups' (Name: 'Band Assisted Pull Ups')\n" +
+        "     * 'Pull-Up' or 'Pullups' -> matched_exercise_id: 'pull-up' (Name: 'Pull-Up')\n" +
+        "     * 'Chin-Up' or 'Chinups' -> matched_exercise_id: 'chin-ups' (Name: 'Chin-Ups')\n" +
+        "     * 'Dumbbell Incline Bench Row' or 'Chest-Supported Dumbbell Row' -> matched_exercise_id: 'chest-supported-db-row' (Name: 'Chest-Supported Dumbbell Row')\n" +
+        "     * 'Dumbbell Reverse Fly' -> matched_exercise_id: 'dumbbell-reverse-fly' (Name: 'Dumbbell Reverse Fly')\n" +
+        "     * 'EZ Bar Curl' -> matched_exercise_id: 'ez-bar-curl' (Name: 'EZ-Bar Curl')\n" +
+        "     * 'Dumbbell Hammer Curl' or 'Hammer Curl' -> matched_exercise_id: 'hammer-curl' (Name: 'Dumbbell Hammer Curl')\n" +
+        "     * 'Dips' or 'Dip' -> matched_exercise_id: 'dips' (Name: 'Chest Dips', or 'bench-dips' for bench dips)\n" +
+        "     * 'Dumbbell Seated Tricep Press' or 'Seated Dumbbell Tricep Extension' -> matched_exercise_id: 'seated-dumbbell-tricep-extension' (Name: 'Seated Dumbbell Tricep Extension')\n" +
+        "     * 'Plank' -> matched_exercise_id: 'plank' (Name: 'Plank')\n" +
         "   - Deduplication: Never assign the same exercise ID to two different exercises in the same day unless explicitly repeated.\n\n" +
         "ROUTINE STRUCTURE RULES:\n" +
         "1. Structure into distinct training days. Only extract active workout days containing exercises.\n" +
@@ -553,7 +581,7 @@ serve(async (req) => {
         "5. Notes: Include any specific execution cues, RPE, superset pairings, or tempo notes.\n" +
         "6. Target Muscle: Identify the primary target muscle group strictly from: ['chest', 'back', 'shoulders', 'biceps', 'triceps', 'quads', 'hamstrings', 'glutes', 'calves', 'abs'].\n" +
         "7. Program Split: Determine the split_type strictly from: ['ppl', 'upper-lower', 'full-body', 'arnold', 'phul', 'bro'].\n" +
-        "8. Difficulty: Determine difficulty strictly from: ['beginner', 'intermediate', 'expert'].\n\n" +
+        "8. Difficulty: Determine difficulty strictly from: ['beginner', 'intermediate', 'advanced'].\n\n" +
         "OFFICIAL LIFTTROVE EXERCISE CATALOG:\n" +
         liveCatalog;
 
@@ -574,7 +602,7 @@ serve(async (req) => {
           },
           difficulty: {
             type: "STRING",
-            enum: ["beginner", "intermediate", "expert"]
+            enum: ["beginner", "intermediate", "advanced"]
           },
           split_type: {
             type: "STRING",
@@ -604,7 +632,7 @@ serve(async (req) => {
                       },
                       matched_exercise_id: {
                         type: "STRING",
-                        description: "The exact matching exercise ID from the LiftTrove catalog (e.g., 'Incline_Dumbbell_Press')."
+                        description: "The exact matching exercise ID from the LiftTrove catalog (e.g., 'incline-db-press')."
                       },
                       matched_exercise_name: {
                         type: "STRING",
@@ -675,11 +703,6 @@ serve(async (req) => {
     let successfulModel = "";
 
     for (const modelName of CASCADE_MODELS) {
-      // If request has image, skip text-only Gemma models
-      if (hasImagePayload && modelName.startsWith("gemma")) {
-        continue;
-      }
-
       const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${geminiApiKey}`;
 
       try {
@@ -687,8 +710,25 @@ serve(async (req) => {
         const timeoutId = setTimeout(() => controller.abort(), 35000); // 35s window per model
 
         const isGemma = modelName.startsWith("gemma");
+        const imagePart =
+          hasImagePayload && body.imageBase64
+            ? {
+                inlineData: {
+                  mimeType: body.mimeType || "image/jpeg",
+                  data: (body.imageBase64.includes(",")
+                    ? body.imageBase64.split(",")[1]
+                    : body.imageBase64
+                  ).trim(),
+                },
+              }
+            : null;
+
+        const gemmaParts: any[] = imagePart
+          ? [imagePart, { text: `${systemInstruction}\n\n${userPrompt}\n\nIMPORTANT: Output strictly valid JSON.` }]
+          : [{ text: `${systemInstruction}\n\n${userPrompt}\n\nIMPORTANT: Output strictly valid JSON.` }];
+
         const bodyPayload: Record<string, unknown> = {
-          contents: [{ role: "user", parts: [{ text: `${systemInstruction}\n\n${userPrompt}\n\nIMPORTANT: Output strictly valid JSON.` }] }],
+          contents: [{ role: "user", parts: gemmaParts }],
           generationConfig: {
             temperature: 0.1,
             maxOutputTokens: 4096,
@@ -698,19 +738,9 @@ serve(async (req) => {
         // For Gemini models, enable native responseSchema & multimodal inline data
         if (!isGemma) {
           bodyPayload.systemInstruction = { parts: [{ text: systemInstruction }] };
-          const userParts: any[] = [];
-          if (hasImagePayload && body.imageBase64) {
-            const rawB64 = body.imageBase64.includes(",")
-              ? body.imageBase64.split(",")[1]
-              : body.imageBase64;
-            userParts.push({
-              inlineData: {
-                mimeType: body.mimeType || "image/jpeg",
-                data: rawB64.trim(),
-              },
-            });
-          }
-          userParts.push({ text: userPrompt });
+          const userParts: any[] = imagePart
+            ? [imagePart, { text: userPrompt }]
+            : [{ text: userPrompt }];
 
           bodyPayload.contents = [{ role: "user", parts: userParts }];
           (bodyPayload.generationConfig as any).responseMimeType = "application/json";
@@ -771,15 +801,35 @@ serve(async (req) => {
       user_uuid: user.id,
     });
 
-    // 5. If critique on a saved program, cache it in DB permanently
-    if (body.action === "critique_program" && body.programId) {
-      await supabase
-        .from("workout_programs")
-        .update({
-          ai_critique: parsedOutput,
-          ai_summary: parsedOutput.summary,
-        })
-        .eq("id", body.programId);
+    // 5. Cache program critique both on workout_programs and in shared ai_critique_cache
+    if (body.action === "critique_program") {
+      if (body.programId) {
+        await supabase
+          .from("workout_programs")
+          .update({
+            ai_critique: parsedOutput,
+            ai_summary: parsedOutput.summary,
+          })
+          .eq("id", body.programId);
+      }
+
+      if (body.programData?.days?.length) {
+        try {
+          const hash = critiqueStructureHash || await computeStructureHash(body.programData);
+          await supabase
+            .from("ai_critique_cache")
+            .upsert(
+              {
+                structure_hash: hash,
+                ai_critique: parsedOutput,
+                ai_summary: parsedOutput.summary,
+              },
+              { onConflict: "structure_hash" }
+            );
+        } catch {
+          // Shared cache upsert best-effort
+        }
+      }
     }
 
     return new Response(
@@ -788,6 +838,7 @@ serve(async (req) => {
         data: parsedOutput,
         modelUsed: successfulModel,
         creditsRemaining: creditResult?.remaining ?? (credits - 1),
+        resetAt: creditResult?.reset_at ?? null,
       }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );

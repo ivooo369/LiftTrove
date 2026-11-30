@@ -5,7 +5,7 @@ create table if not exists public.workout_programs (
   title text not null,
   description text,
   cover_color text not null default '#6c5ce7',
-  difficulty text not null check (difficulty in ('beginner', 'intermediate', 'expert')),
+  difficulty text not null check (difficulty in ('beginner', 'intermediate', 'advanced')),
   goal_category text[] not null default '{}',
   author_id uuid not null references auth.users(id) on delete cascade,
   is_public boolean not null default true,

@@ -252,7 +252,7 @@
             <div class="day-exercises" (click)="$event.stopPropagation()">
               @for (ex of item.day.exercises; let exIndex = $index; track trackByExercise(exIndex, ex)) {
               <div class="exercise-with-details" (click)="openExercise(ex.exercise)" style="cursor: pointer;">
-                <div class="card-with-details" [appHoverAnim]="ex.exercise.images">
+                <div class="card-with-details" [appHoverAnim]="getExerciseImages(ex.exercise)">
                   <app-exercise-card [exercise]="ex.exercise" [fullHeight]="true" [hoverSwap]="true"
                     [disableClick]="true" [squareBottom]="true" [style.--card-index]="exIndex"></app-exercise-card>
                   <div class="card-details-section">

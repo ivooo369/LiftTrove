@@ -1,0 +1,47 @@
+<div class="equip-category" [class.primary]="primary" [class.my-equipment]="highlighted">
+  <button
+    type="button"
+    class="equip-header"
+    (click)="headerToggle.emit()"
+    [attr.aria-expanded]="expanded"
+  >
+    <span class="equip-title">{{ label }}</span>
+    <ion-icon
+      [name]="expanded ? 'chevron-up-outline' : 'chevron-down-outline'"
+      class="category-toggle-icon"
+    ></ion-icon>
+  </button>
+
+  @if (expanded) {
+    <div class="equip-grid expanded">
+      @for (item of items; track item) {
+        <button
+          type="button"
+          class="equip-item"
+          [class.active]="isSelected(item)"
+          [class.always]="isDisabled(item)"
+          [disabled]="isDisabled(item)"
+          [attr.aria-pressed]="isSelected(item)"
+          [title]="formatName(item)"
+          (click)="onItemClick(item)"
+        >
+          <span class="equip-check" [class.checked]="isSelected(item)" aria-hidden="true">
+            @if (isSelected(item)) {
+              <ion-icon name="checkmark"></ion-icon>
+            }
+          </span>
+
+          @if (getEquipmentImg(item); as imgUrl) {
+            <img [src]="imgUrl" class="equip-icon-img" alt="" loading="lazy" />
+          } @else {
+            <span class="equip-icon-box" aria-hidden="true">
+              <ion-icon [name]="getEquipmentIcon(item)"></ion-icon>
+            </span>
+          }
+
+          <span class="equip-name">{{ formatName(item) }}</span>
+        </button>
+      }
+    </div>
+  }
+</div>

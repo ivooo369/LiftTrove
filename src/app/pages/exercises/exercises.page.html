@@ -7,34 +7,59 @@
         </ion-searchbar>
       </div>
 
-      <div class="programs-tabs">
-        <div class="tab-header">
-          @for (tab of muscleTabs; track tab.value) {
-          <button class="tab-button" [class.active]="activeMuscleTab() === tab.value" (click)="setMuscleTab(tab.value)">
-            <span>{{ tab.label }}</span>
-          </button>
-          }
-        </div>
-      </div>
-
       <!-- Filter Subbar (Level, Dropdown Filters, Sort, Reset) -->
       <!-- Filter dropdowns and sort controls -->
       <div class="filter-subbar">
         <div class="chip-group dropdown-group">
           <span class="subbar-label">Filter:</span>
+          <!-- Body Region Dropdown Pill -->
+          <div class="filter-dd-wrapper">
+            <button class="filter-chip dd-chip" [class.active]="bodyPart().length > 0"
+              (click)="toggleDropdown('bodyPart')">
+              <span>Body Region</span>
+              @if (bodyPart().length > 0) {
+              <span class="chip-badge">{{ bodyPart().length }}</span>
+              }
+              <ion-icon name="chevron-down-outline" class="dd-chevron"></ion-icon>
+            </button>
+            @if (openDropdown() === 'bodyPart') {
+            <div class="discovery-dropdown-menu body-part-dropdown">
+              <div class="dd-header">
+                <span class="dd-title">Body Region ({{ filterOptions().bodyPart?.length || 0 }})</span>
+                @if (bodyPart().length > 0) {
+                <button class="dd-clear-btn" (click)="clearFilter('bodyPart')">
+                  Clear ({{ bodyPart().length }})
+                </button>
+                }
+              </div>
+              <div class="dd-chips-grid">
+                @for (bp of filterOptions().bodyPart; track bp) {
+                <button class="filter-chip dd-option-chip" [class.active]="bodyPart().includes(bp)"
+                  (click)="toggleOption('bodyPart', bp)">
+                  @if (bodyPart().includes(bp)) {
+                  <ion-icon name="checkmark-outline"></ion-icon>
+                  }
+                  <span class="chip-filter-label">{{ formatBodyPart(bp) }} ({{ getBodyPartCount(bp) }})</span>
+                </button>
+                }
+              </div>
+            </div>
+            }
+          </div>
+
           <!-- Main Muscle Dropdown Pill -->
           <div class="filter-dd-wrapper">
             <button class="filter-chip dd-chip" [class.active]="muscle().length > 0" (click)="toggleDropdown('muscle')">
-              <span>Main</span>
+              <span>Main Muscles</span>
               @if (muscle().length > 0) {
               <span class="chip-badge">{{ muscle().length }}</span>
               }
               <ion-icon name="chevron-down-outline" class="dd-chevron"></ion-icon>
             </button>
             @if (openDropdown() === 'muscle') {
-            <div class="discovery-dropdown-menu">
+            <div class="discovery-dropdown-menu muscle-dropdown">
               <div class="dd-header">
-                <span class="dd-title">Main Muscle ({{ filterOptions().muscles.length }})</span>
+                <span class="dd-title">Main Muscles ({{ filterOptions().muscles.length }})</span>
                 @if (muscle().length > 0) {
                 <button class="dd-clear-btn" (click)="clearFilter('muscle')">
                   Clear ({{ muscle().length }})
@@ -55,10 +80,13 @@
                 @for (m of filteredMuscles(); track m) {
                 <button class="filter-chip dd-option-chip" [class.active]="muscle().includes(m)"
                   (click)="toggleOption('muscle', m)">
+                  @if (muscleImg(m); as mImg) {
+                  <img [src]="mImg" class="chip-filter-img" alt="" loading="lazy" />
+                  }
+                  <span class="chip-filter-label">{{ formatMuscle(m) }}</span>
                   @if (muscle().includes(m)) {
                   <ion-icon name="checkmark-outline"></ion-icon>
                   }
-                  {{ capitalize(m) }}
                 </button>
                 }
                 @if (filteredMuscles().length === 0) {
@@ -73,16 +101,16 @@
           <div class="filter-dd-wrapper">
             <button class="filter-chip dd-chip" [class.active]="secondaryMuscle().length > 0"
               (click)="toggleDropdown('secondaryMuscle')">
-              <span>Secondary</span>
+              <span>Secondary Muscles</span>
               @if (secondaryMuscle().length > 0) {
               <span class="chip-badge">{{ secondaryMuscle().length }}</span>
               }
               <ion-icon name="chevron-down-outline" class="dd-chevron"></ion-icon>
             </button>
             @if (openDropdown() === 'secondaryMuscle') {
-            <div class="discovery-dropdown-menu">
+            <div class="discovery-dropdown-menu muscle-dropdown">
               <div class="dd-header">
-                <span class="dd-title">Secondary Muscle ({{ filterOptions().secondaryMuscles.length }})</span>
+                <span class="dd-title">Secondary Muscles ({{ filterOptions().secondaryMuscles.length }})</span>
                 @if (secondaryMuscle().length > 0) {
                 <button class="dd-clear-btn" (click)="clearFilter('secondaryMuscle')">
                   Clear ({{ secondaryMuscle().length }})
@@ -103,10 +131,13 @@
                 @for (m of filteredSecondaryMuscles(); track m) {
                 <button class="filter-chip dd-option-chip" [class.active]="secondaryMuscle().includes(m)"
                   (click)="toggleOption('secondaryMuscle', m)">
+                  @if (muscleImg(m); as mImg) {
+                  <img [src]="mImg" class="chip-filter-img" alt="" loading="lazy" />
+                  }
+                  <span class="chip-filter-label">{{ formatMuscle(m) }}</span>
                   @if (secondaryMuscle().includes(m)) {
                   <ion-icon name="checkmark-outline"></ion-icon>
                   }
-                  {{ capitalize(m) }}
                 </button>
                 }
                 @if (filteredSecondaryMuscles().length === 0) {
@@ -151,10 +182,17 @@
                 @for (eq of filteredEquipment(); track eq) {
                 <button class="filter-chip dd-option-chip" [class.active]="equipment().includes(eq)"
                   (click)="toggleOption('equipment', eq)">
+                  @if (equipmentImg(eq); as eqImg) {
+                  <img [src]="eqImg" class="chip-filter-img chip-filter-equip" alt="" loading="lazy" />
+                  } @else {
+                  <span class="chip-filter-icon-box chip-filter-equip" aria-hidden="true">
+                    <ion-icon [name]="equipmentIcon(eq)"></ion-icon>
+                  </span>
+                  }
+                  <span class="chip-filter-label">{{ formatEquipment(eq) }}</span>
                   @if (equipment().includes(eq)) {
                   <ion-icon name="checkmark-outline"></ion-icon>
                   }
-                  {{ formatEquipment(eq) }}
                 </button>
                 }
                 @if (filteredEquipment().length === 0) {
@@ -165,31 +203,31 @@
             }
           </div>
 
-          <!-- Level Dropdown Pill -->
+          <!-- Difficulty Dropdown Pill -->
           <div class="filter-dd-wrapper">
-            <button class="filter-chip dd-chip" [class.active]="level().length > 0" (click)="toggleDropdown('level')">
-              <span>Level</span>
-              @if (level().length > 0) {
-              <span class="chip-badge">{{ level().length }}</span>
+            <button class="filter-chip dd-chip" [class.active]="difficulty().length > 0" (click)="toggleDropdown('difficulty')">
+              <span>Difficulty</span>
+              @if (difficulty().length > 0) {
+              <span class="chip-badge">{{ difficulty().length }}</span>
               }
               <ion-icon name="chevron-down-outline" class="dd-chevron"></ion-icon>
             </button>
-            @if (openDropdown() === 'level') {
+            @if (openDropdown() === 'difficulty') {
             <div class="discovery-dropdown-menu">
               <div class="dd-header">
-                <span class="dd-title">Level</span>
-                @if (level().length > 0) {
-                <button class="dd-clear-btn" (click)="clearFilter('level')">Clear</button>
+                <span class="dd-title">Difficulty</span>
+                @if (difficulty().length > 0) {
+                <button class="dd-clear-btn" (click)="clearFilter('difficulty')">Clear</button>
                 }
               </div>
               <div class="dd-chips-grid">
-                @for (d of ['beginner', 'intermediate', 'expert']; track d) {
-                <button class="filter-chip dd-option-chip" [class.active]="level().includes(d)"
-                  (click)="toggleOption('level', d)">
-                  @if (level().includes(d)) {
+                @for (d of filterOptions().difficulty; track d) {
+                <button class="filter-chip dd-option-chip" [class.active]="difficulty().includes(d)"
+                  (click)="toggleOption('difficulty', d)">
+                  @if (difficulty().includes(d)) {
                   <ion-icon name="checkmark-outline"></ion-icon>
                   }
-                  {{ capitalize(d) }}
+                  <span class="chip-filter-label">{{ capitalize(d) }} ({{ getDifficultyCount(d) }})</span>
                 </button>
                 }
               </div>
@@ -222,7 +260,7 @@
                   @if (category().includes(cat)) {
                   <ion-icon name="checkmark-outline"></ion-icon>
                   }
-                  {{ capitalize(cat) }}
+                  <span class="chip-filter-label">{{ capitalize(cat) }} ({{ getCategoryCount(cat) }})</span>
                 </button>
                 }
               </div>
@@ -241,7 +279,7 @@
               <ion-icon name="chevron-down-outline" class="dd-chevron"></ion-icon>
             </button>
             @if (openDropdown() === 'mechanic') {
-            <div class="discovery-dropdown-menu">
+            <div class="discovery-dropdown-menu mechanic-dropdown">
               <div class="dd-header">
                 <span class="dd-title">Mechanic</span>
                 @if (mechanic().length > 0) {
@@ -255,7 +293,7 @@
                   @if (mechanic().includes(mech)) {
                   <ion-icon name="checkmark-outline"></ion-icon>
                   }
-                  {{ capitalize(mech) }}
+                  <span class="chip-filter-label">{{ capitalize(mech) }} ({{ getMechanicCount(mech) }})</span>
                 </button>
                 }
               </div>
@@ -265,74 +303,143 @@
 
           <!-- Force Dropdown Pill -->
           <div class="filter-dd-wrapper">
-            <button class="filter-chip dd-chip" [class.active]="force().length > 0" (click)="toggleDropdown('force')">
+            <button class="filter-chip dd-chip" [class.active]="forceType().length > 0" (click)="toggleDropdown('force_type')">
               <span>Force</span>
-              @if (force().length > 0) {
-              <span class="chip-badge">{{ force().length }}</span>
+              @if (forceType().length > 0) {
+              <span class="chip-badge">{{ forceType().length }}</span>
               }
               <ion-icon name="chevron-down-outline" class="dd-chevron"></ion-icon>
             </button>
-            @if (openDropdown() === 'force') {
+            @if (openDropdown() === 'force_type') {
             <div class="discovery-dropdown-menu">
               <div class="dd-header">
                 <span class="dd-title">Force</span>
-                @if (force().length > 0) {
-                <button class="dd-clear-btn" (click)="clearFilter('force')">Clear</button>
+                @if (forceType().length > 0) {
+                <button class="dd-clear-btn" (click)="clearFilter('force_type')">Clear</button>
                 }
               </div>
               <div class="dd-chips-grid">
-                @for (f of filterOptions().force; track f) {
-                <button class="filter-chip dd-option-chip" [class.active]="force().includes(f)"
-                  (click)="toggleOption('force', f)">
-                  @if (force().includes(f)) {
+                @for (f of filterOptions().force_type; track f) {
+                <button class="filter-chip dd-option-chip" [class.active]="forceType().includes(f)"
+                  (click)="toggleOption('force_type', f)">
+                  @if (forceType().includes(f)) {
                   <ion-icon name="checkmark-outline"></ion-icon>
                   }
-                  {{ capitalize(f) }}
+                  <span class="chip-filter-label">{{ capitalize(f) }} ({{ getForceTypeCount(f) }})</span>
                 </button>
                 }
               </div>
             </div>
             }
           </div>
-          <!-- Partner / Solo Dropdown Pill -->
+          <!-- Training Goals Dropdown Pill -->
           <div class="filter-dd-wrapper">
-            <button class="filter-chip dd-chip" [class.active]="partnerMode() !== 'all'"
-              (click)="toggleDropdown('partner')">
-              <span>Partner</span>
-              @if (partnerMode() !== 'all') {
-              <span class="chip-badge">{{ partnerMode() === 'solo' ? 'Solo' : 'Required' }}</span>
+            <button class="filter-chip dd-chip" [class.active]="goals().length > 0"
+              (click)="toggleDropdown('goals')">
+              <span>Goal</span>
+              @if (goals().length > 0) {
+              <span class="chip-badge">{{ goals().length }}</span>
               }
               <ion-icon name="chevron-down-outline" class="dd-chevron"></ion-icon>
             </button>
-            @if (openDropdown() === 'partner') {
+            @if (openDropdown() === 'goals') {
             <div class="discovery-dropdown-menu">
               <div class="dd-header">
-                <span class="dd-title">Partner / Solo</span>
-                @if (partnerMode() !== 'all') {
-                <button class="dd-clear-btn" (click)="setPartnerMode('all')">Clear</button>
+                <span class="dd-title">Training Goal</span>
+                @if (goals().length > 0) {
+                <button class="dd-clear-btn" (click)="clearFilter('goals')">Clear</button>
                 }
               </div>
               <div class="dd-chips-grid">
-                <button class="filter-chip dd-option-chip" [class.active]="partnerMode() === 'all'"
-                  (click)="setPartnerMode('all')">
-                  @if (partnerMode() === 'all') {
+                @for (g of goalOptions(); track g.value) {
+                <button class="filter-chip dd-option-chip" [class.active]="goals().includes(g.value)"
+                  (click)="toggleOption('goals', g.value)">
+                  @if (goals().includes(g.value)) {
                   <ion-icon name="checkmark-outline"></ion-icon>
                   }
-                  All Exercises
+                  <span class="chip-filter-label">{{ g.label }} ({{ getGoalCount(g.value) }})</span>
                 </button>
-                <button class="filter-chip dd-option-chip" [class.active]="partnerMode() === 'solo'"
-                  (click)="setPartnerMode('solo')">
-                  @if (partnerMode() === 'solo') {
+                }
+              </div>
+            </div>
+            }
+          </div>
+
+          <!-- MET Burn Dropdown Pill -->
+          <div class="filter-dd-wrapper">
+            <button class="filter-chip dd-chip" [class.active]="metTier().length > 0"
+              (click)="toggleDropdown('met')">
+              <span>Energy (MET)</span>
+              @if (metTier().length > 0) {
+              <span class="chip-badge">{{ metTier().length }}</span>
+              }
+              <ion-icon name="chevron-down-outline" class="dd-chevron"></ion-icon>
+            </button>
+            @if (openDropdown() === 'met') {
+            <div class="discovery-dropdown-menu met-dropdown">
+              <div class="dd-header">
+                <span class="dd-title">Calorie Burn (MET)</span>
+                @if (metTier().length > 0) {
+                <button class="dd-clear-btn" (click)="clearFilter('metTier')">Clear</button>
+                }
+              </div>
+              <div class="dd-chips-grid">
+                @for (tier of metTierOptions(); track tier.value) {
+                <button class="filter-chip dd-option-chip" [class.active]="metTier().includes(tier.value)"
+                  (click)="toggleOption('metTier', tier.value)">
+                  @if (metTier().includes(tier.value)) {
                   <ion-icon name="checkmark-outline"></ion-icon>
                   }
-                  👤 Solo Only
+                  <span class="chip-filter-label met-tier-label">
+                    <span class="met-tier-title">{{ tier.label }} ({{ getMetTierCount(tier.value) }})</span>
+                    <span class="met-tier-range">{{ tier.range }}</span>
+                  </span>
                 </button>
-                <button class="filter-chip dd-option-chip" [class.active]="partnerMode() === 'partner'"
-                  (click)="setPartnerMode('partner')">
-                  @if (partnerMode() === 'partner') {
+                }
+              </div>
+            </div>
+            }
+          </div>
+
+          <!-- Movement Pattern (Unilateral / Bilateral) Dropdown Pill -->
+          <div class="filter-dd-wrapper">
+            <button class="filter-chip dd-chip" [class.active]="unilateral() !== 'all'"
+              (click)="toggleDropdown('unilateral')">
+              <span>Movement</span>
+              @if (unilateral() !== 'all') {
+              <span class="chip-badge">{{ unilateral() === 'unilateral' ? '1-Side' : '2-Sides' }}</span>
+              }
+              <ion-icon name="chevron-down-outline" class="dd-chevron"></ion-icon>
+            </button>
+            @if (openDropdown() === 'unilateral') {
+            <div class="discovery-dropdown-menu">
+              <div class="dd-header">
+                <span class="dd-title">Movement Pattern</span>
+                @if (unilateral() !== 'all') {
+                <button class="dd-clear-btn" (click)="setUnilateral('all')">Clear</button>
+                }
+              </div>
+              <div class="dd-chips-grid">
+                <button class="filter-chip dd-option-chip" [class.active]="unilateral() === 'all'"
+                  (click)="setUnilateral('all')">
+                  @if (unilateral() === 'all') {
                   <ion-icon name="checkmark-outline"></ion-icon>
                   }
-                  👥 Partner Required
+                  <span class="chip-filter-label">All Movements</span>
+                </button>
+                <button class="filter-chip dd-option-chip" [class.active]="unilateral() === 'bilateral'"
+                  (click)="setUnilateral('bilateral')">
+                  @if (unilateral() === 'bilateral') {
+                  <ion-icon name="checkmark-outline"></ion-icon>
+                  }
+                  <span class="chip-filter-label">Bilateral (Two-sided) ({{ getUnilateralCount('bilateral') }})</span>
+                </button>
+                <button class="filter-chip dd-option-chip" [class.active]="unilateral() === 'unilateral'"
+                  (click)="setUnilateral('unilateral')">
+                  @if (unilateral() === 'unilateral') {
+                  <ion-icon name="checkmark-outline"></ion-icon>
+                  }
+                  <span class="chip-filter-label">Unilateral (One-sided) ({{ getUnilateralCount('unilateral') }})</span>
                 </button>
               </div>
             </div>

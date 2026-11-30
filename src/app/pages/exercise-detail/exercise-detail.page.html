@@ -23,125 +23,218 @@
 
       @if (!loading() && !error() && exercise(); as ex) {
         <div class="detail-grid">
-          <!-- Media -->
-          <div class="media-card" [appHoverAnim]="ex.images" [autoplay]="true" [autoplayInterval]="1000">
-            <div class="exercise-media">
-              @if (ex.level) {
-                <span class="level-badge level-{{ ex.level }}">{{ ex.level }}</span>
-              }
-              <img class="frame frame-0" [src]="ex.images[0] || ex.gif_url || ''" loading="lazy" decoding="async"
-                alt="{{ ex.name }}" />
-                @if (ex.images[1]) {
-                  <img class="frame frame-1" [src]="ex.images[1]" loading="lazy" decoding="async"
+          <!-- Left Column (Media & Target Muscles) -->
+          <div class="detail-left-col">
+            <!-- Media -->
+            <div class="media-card" [appHoverAnim]="getImages(ex)" [autoplay]="true" [autoplayInterval]="1000">
+              <div class="exercise-media">
+                @if (ex.difficulty) {
+                  <span class="level-badge level-{{ ex.difficulty }}">{{ ex.difficulty }}</span>
+                }
+                <img class="frame frame-0" [src]="getThumb(ex)" loading="eager" fetchpriority="high" decoding="async"
+                  alt="{{ ex.name_en }}" />
+                @if (ex.images.flat?.peak; as peak) {
+                  <img class="frame frame-1" [src]="peak" loading="eager" decoding="async"
                     alt="" aria-hidden="true" />
                 }
               </div>
             </div>
-            <!-- Info -->
-            <div class="info">
-              <h1 class="name">{{ ex.name }}</h1>
-              <div class="meta-row">
-                @if (ex.requires_partner) {
-                  <span class="meta partner-meta">
-                    <ion-icon name="people-outline"></ion-icon>Partner Required
-                  </span>
-                }
-                @if (ex.force) {
-                  <span class="meta">
-                    <ion-icon [name]="forceIcon(ex.force)"></ion-icon>{{ capitalize(ex.force) }}
-                  </span>
-                }
-                @if (ex.mechanic) {
-                  <span class="meta">
-                    <ion-icon name="settings-outline"></ion-icon>{{ capitalize(ex.mechanic) }}
-                  </span>
-                }
-                @if (ex.category) {
-                  <span class="meta">
-                    <ion-icon name="fitness-outline"></ion-icon>{{ capitalize(ex.category) }}
-                  </span>
-                }
-              </div>
-              @if (ex.equipments.length > 0) {
-                <div class="section">
-                  <h2>Equipment</h2>
-                  <div class="chips">
-                    @for (eq of ex.equipments; track eq) {
-                      <span class="chip equip">
-                        <ion-icon [name]="equipmentIcon(eq)"></ion-icon>{{ eq }}
-                      </span>
-                    }
-                  </div>
-                </div>
-              }
-              @if (ex.target_muscles.length > 0) {
-                <div class="section">
+
+            <!-- Target Muscles -->
+            @if (ex.primary_muscles.length > 0 || ex.secondary_muscles.length > 0) {
+              <div class="specs-card">
+                <div class="section left-section">
                   <h2>Target Muscles</h2>
-                  <div class="chips">
-                    @for (m of ex.target_muscles; track m) {
-                      <span class="chip tag-primary">{{ m | titlecase }}</span>
+                  <div class="muscle-cards-grid">
+                    @for (m of ex.primary_muscles; track m) {
+                      <div class="muscle-card primary-card">
+                        @if (muscleImg(m); as mImg) {
+                          <div class="muscle-card-img-wrap">
+                            <img [src]="mImg" alt="{{ m }}" />
+                          </div>
+                        }
+                        <div class="muscle-card-info">
+                          <span class="muscle-role-pill primary">Primary</span>
+                          <span class="muscle-label">{{ formatMuscle(m) }}</span>
+                        </div>
+                      </div>
                     }
-                  </div>
-                </div>
-              }
-              @if (ex.secondary_muscles.length > 0) {
-                <div class="section">
-                  <h2>Secondary Muscles</h2>
-                  <div class="chips">
                     @for (s of ex.secondary_muscles; track s) {
-                      <span class="chip tag-secondary">{{ s | titlecase }}</span>
+                      <div class="muscle-card secondary-card">
+                        @if (muscleImg(s); as sImg) {
+                          <div class="muscle-card-img-wrap">
+                            <img [src]="sImg" alt="{{ s }}" />
+                          </div>
+                        }
+                        <div class="muscle-card-info">
+                          <span class="muscle-role-pill secondary">Secondary</span>
+                          <span class="muscle-label">{{ formatMuscle(s) }}</span>
+                        </div>
+                      </div>
                     }
                   </div>
-                </div>
-              }
-              @if (ex.instructions.length > 0) {
-                <div class="section">
-                  <h2>Instructions</h2>
-                  <ol class="instructions">
-                    @for (step of ex.instructions; track step) {
-                      <li>{{ step }}</li>
-                    }
-                  </ol>
-                </div>
-              }
-            </div>
-            <!-- Muscle heatmap -->
-            @if (ex.target_muscles.length > 0 || ex.secondary_muscles.length > 0) {
-              <div class="detail-heatmap">
-                <h2>Muscle Map</h2>
-                <div class="legend">
-                  <span class="legend-item">
-                    <span class="swatch swatch-primary"></span>
-                    Primary
-                  </span>
-                  <span class="legend-item">
-                    <span class="swatch swatch-secondary"></span>
-                    Secondary
-                  </span>
-                </div>
-                <p class="hint">Click a region to filter the library.</p>
-                <app-muscle-heatmap [target]="ex.target_muscles" [secondary]="ex.secondary_muscles"
-                (muscleClick)="onMuscleClick($event)"></app-muscle-heatmap>
-              </div>
-            }
-            <!-- Similar exercises -->
-            @if (similar().length > 0) {
-              <div class="similar-section">
-                <h2>Similar exercises</h2>
-                <div class="similar-grid">
-                  @for (sim of similar(); track trackById(i, sim); let i = $index) {
-                    <app-exercise-card class="similar-card"
-                    [exercise]="sim" [style.--card-index]="i" (opened)="openSimilar($event)"></app-exercise-card>
-                  }
                 </div>
               </div>
             }
           </div>
-        }
-      </div>
 
-      @if (!loading()) {
-        <app-footer></app-footer>
+          <!-- Right Column: Info -->
+          <div class="info">
+            <h1 class="name">{{ ex.name_en }}</h1>
+            <div class="meta-row">
+              @if (ex.goals && ex.goals.length > 0) {
+                @for (goal of ex.goals; track goal) {
+                  <span class="meta goal-pill">
+                    <ion-icon name="trophy-outline"></ion-icon>{{ capitalize(goal) }}
+                  </span>
+                }
+              }
+              @if (ex.force_type) {
+                <span class="meta">
+                  <ion-icon [name]="forceIcon(ex.force_type)"></ion-icon>{{ capitalize(ex.force_type) }}
+                </span>
+              }
+              @if (ex.mechanic) {
+                <span class="meta">
+                  <ion-icon name="settings-outline"></ion-icon>{{ capitalize(ex.mechanic) }}
+                </span>
+              }
+              @if (ex.category) {
+                <span class="meta">
+                  <ion-icon name="fitness-outline"></ion-icon>{{ capitalize(ex.category) }}
+                </span>
+              }
+              @if (ex.body_part) {
+                <span class="meta">
+                  <ion-icon name="body-outline"></ion-icon>{{ capitalize(ex.body_part.replace('_', ' ')) }}
+                </span>
+              }
+              @if (ex.is_unilateral) {
+                <span class="meta unilateral-pill">
+                  <ion-icon name="swap-horizontal-outline"></ion-icon>Unilateral
+                </span>
+              }
+              @if (ex.is_bodyweight) {
+                <span class="meta bodyweight-pill-meta">
+                  <ion-icon name="accessibility-outline"></ion-icon>Bodyweight
+                </span>
+              }
+              @if (ex.variation_group) {
+                <span class="meta variation-pill">
+                  <ion-icon name="git-branch-outline"></ion-icon>{{ capitalize(ex.variation_group.replace('-', ' ')) }} Family
+                </span>
+              }
+            </div>
+
+            <!-- Equipment & Metabolic Output -->
+            @if (ex.equipment || ex.met) {
+              <div class="equip-met-row">
+                <!-- Equipment -->
+                @if (ex.equipment) {
+                  <div class="section">
+                    <h2>Equipment</h2>
+                    <div class="equip-showcase">
+                      @if (equipmentImg(ex.equipment); as eqImg) {
+                        <div class="equip-img-frame">
+                          <img [src]="eqImg" alt="{{ ex.equipment }}" />
+                        </div>
+                      } @else {
+                        <div class="equip-icon-frame">
+                          <ion-icon [name]="equipmentIcon(ex.equipment)"></ion-icon>
+                        </div>
+                      }
+                      <div class="equip-details">
+                        <span class="equip-tag-label">Required Gear</span>
+                        <span class="equip-name-title">
+                          {{ formatEquipment(ex.equipment) }}
+                          @if (getAuxEquipment(ex); as aux) {
+                            <span class="aux-badge">+ {{ aux }}</span>
+                          }
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                }
+
+                <!-- Metabolic Output -->
+                @if (ex.met) {
+                  <div class="section">
+                    <h2>Metabolic Output</h2>
+                    <div class="met-showcase">
+                      <div class="met-icon-frame">
+                        <ion-icon name="flame"></ion-icon>
+                      </div>
+                      <div class="met-details">
+                        <span class="met-tag-label">Energy Expenditure</span>
+                        <span class="met-name-title">{{ ex.met }} METs <span class="met-badge">{{ getMetLevel(ex.met) }}</span></span>
+                      </div>
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+
+            @if (ex.description_en) {
+              <div class="section">
+                <h2>Description</h2>
+                <p class="description-text">{{ ex.description_en }}</p>
+              </div>
+            }
+            @if (ex.instructions_en.length > 0) {
+              <div class="section">
+                <h2>Instructions</h2>
+                <ol class="instructions">
+                  @for (step of ex.instructions_en; track step) {
+                    <li>{{ step }}</li>
+                  }
+                </ol>
+              </div>
+            }
+            @if (ex.tips_en && ex.tips_en.length > 0) {
+              <div class="section">
+                <h2>Pro Tips</h2>
+                <ul class="tips-list">
+                  @for (tip of ex.tips_en; track tip) {
+                    <li><ion-icon name="bulb-outline" color="warning"></ion-icon> {{ tip }}</li>
+                  }
+                </ul>
+              </div>
+            }
+
+          </div>
+          <!-- Muscle heatmap -->
+          @if (ex.primary_muscles.length > 0 || ex.secondary_muscles.length > 0) {
+            <div class="detail-heatmap">
+              <h2>Muscle Map</h2>
+              <div class="legend">
+                <span class="legend-item">
+                  <span class="swatch swatch-primary"></span>
+                  Primary
+                </span>
+                <span class="legend-item">
+                  <span class="swatch swatch-secondary"></span>
+                  Secondary
+                </span>
+              </div>
+              <p class="hint">Click a region to filter the library.</p>
+              <app-muscle-heatmap [target]="ex.primary_muscles" [secondary]="ex.secondary_muscles"
+              (muscleClick)="onMuscleClick($event)"></app-muscle-heatmap>
+            </div>
+          }
+          <!-- Similar exercises -->
+          @if (similar().length > 0) {
+            <div class="similar-section">
+              <h2>{{ ex.variation_group ? capitalize(ex.variation_group.replace('-', ' ')) + ' Variations & Similar' : 'Similar Exercises' }}</h2>
+              <div class="similar-grid">
+                @for (sim of similar(); track trackById(i, sim); let i = $index) {
+                  <app-exercise-card class="similar-card"
+                  [exercise]="sim" [style.--card-index]="i" (opened)="openSimilar($event)"></app-exercise-card>
+                }
+              </div>
+            </div>
+          }
+        </div>
       }
     </div>
-  </ion-content>
+  </div>
+</ion-content>

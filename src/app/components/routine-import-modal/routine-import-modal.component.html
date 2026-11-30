@@ -132,7 +132,7 @@
 
                   <div class="exercise-chips-flow">
                     <div class="exercise-chip" *ngFor="let ex of item.day.exercises">
-                      <span class="ex-name">{{ ex.matchedExercise.name }}</span>
+                      <span class="ex-name">{{ getExerciseName(ex) }}</span>
                       <span class="ex-scheme">{{ ex.extracted.sets }}x{{ ex.extracted.reps }}</span>
                       <span class="ex-match-dot" [class.partial]="!ex.isExactMatch" [title]="ex.isExactMatch ? 'Exact DB match' : 'Fuzzy matched'"></span>
                     </div>
