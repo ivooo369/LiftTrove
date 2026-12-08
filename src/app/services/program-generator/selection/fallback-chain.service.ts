@@ -30,9 +30,8 @@ export class FallbackChainService {
       result = await Promise.race([queryPromise, timeoutPromise]);
     } catch (err) {
       console.error('[FallbackChains] Query timeout or error:', err);
-      // Return empty map on timeout to allow generation to continue
-      this.chainsCache = new Map();
-      return this.chainsCache;
+      // Return empty map on transient failure without poisoning the session cache
+      return new Map();
     }
 
     const { data, error } = result as any;

@@ -513,3 +513,17 @@
     transform: translateY(0);
   }
 }
+
+@media (max-width: 30rem) {
+  .choice-library {
+    padding: 1rem 0.75rem 2.5rem;
+  }
+
+  .hero-title {
+    font-size: 1.55rem;
+  }
+
+  .choice-ai-prompt-bar {
+    padding: 1rem;
+  }
+}

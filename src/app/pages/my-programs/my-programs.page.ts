@@ -1,10 +1,12 @@
-import { Component, signal, OnInit, inject, computed } from '@angular/core';
+import { Component, DestroyRef, signal, OnInit, inject, computed } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, NavigationEnd } from '@angular/router';
 import { ModalController } from '@ionic/angular';
 import { ProgramService, DbWorkoutProgramWithStats } from '../../services/program.service';
 import { AuthService } from '../../services/auth.service';
 import { ToastService } from '../../services/toast.service';
 import { generatePagination, promptGoToPage } from '../../shared/pagination.utils';
+import { getProgramDurationWeeks } from '../../services/program-generator/models/generator.types';
 import { filter } from 'rxjs/operators';
 
 @Component({
@@ -19,6 +21,8 @@ export class MyProgramsPage implements OnInit {
   private toastService = inject(ToastService);
   private modalCtrl = inject(ModalController);
   private router = inject(Router);
+  private destroyRef = inject(DestroyRef);
+  private loadRequestId = 0;
 
   readonly pageSize = 12;
   loading = signal(false);
@@ -26,14 +30,43 @@ export class MyProgramsPage implements OnInit {
   createdPrograms = signal<DbWorkoutProgramWithStats[]>([]);
   savedPrograms = signal<DbWorkoutProgramWithStats[]>([]);
   activeTab = signal<'created' | 'saved'>('created');
+  durationFilter = signal<'all' | 'weekly' | 'multiweek'>('all');
   createdPage = signal(1);
   savedPage = signal(1);
 
+  private matchesDurationFilter(p: DbWorkoutProgramWithStats): boolean {
+    const mode = this.durationFilter();
+    if (mode === 'all') return true;
+    const isMulti = getProgramDurationWeeks(p.generator_settings) > 1;
+    return mode === 'multiweek' ? isMulti : !isMulti;
+  }
+
+  filteredCreatedPrograms = computed(() =>
+    this.createdPrograms().filter((p) => this.matchesDurationFilter(p))
+  );
+
+  filteredSavedPrograms = computed(() =>
+    this.savedPrograms().filter((p) => this.matchesDurationFilter(p))
+  );
+
+  activeTabDurationCounts = computed(() => {
+    const source = this.activeTab() === 'created' ? this.createdPrograms() : this.savedPrograms();
+    let multiweek = 0;
+    for (const p of source) {
+      if (getProgramDurationWeeks(p.generator_settings) > 1) multiweek++;
+    }
+    return {
+      all: source.length,
+      weekly: source.length - multiweek,
+      multiweek,
+    };
+  });
+
   totalCreatedPages = computed(() =>
-    Math.max(1, Math.ceil(this.createdPrograms().length / this.pageSize))
+    Math.max(1, Math.ceil(this.filteredCreatedPrograms().length / this.pageSize))
   );
   totalSavedPages = computed(() =>
-    Math.max(1, Math.ceil(this.savedPrograms().length / this.pageSize))
+    Math.max(1, Math.ceil(this.filteredSavedPrograms().length / this.pageSize))
   );
 
   createdPages = computed(() => {
@@ -78,34 +111,42 @@ export class MyProgramsPage implements OnInit {
 
   pagedCreatedPrograms = computed(() => {
     const start = (this.createdPage() - 1) * this.pageSize;
-    return this.createdPrograms().slice(start, start + this.pageSize);
+    return this.filteredCreatedPrograms().slice(start, start + this.pageSize);
   });
 
   pagedSavedPrograms = computed(() => {
     const start = (this.savedPage() - 1) * this.pageSize;
-    return this.savedPrograms().slice(start, start + this.pageSize);
+    return this.filteredSavedPrograms().slice(start, start + this.pageSize);
   });
 
   createdRangeStart = computed(() =>
-    this.createdPrograms().length === 0 ? 0 : (this.createdPage() - 1) * this.pageSize + 1
+    this.filteredCreatedPrograms().length === 0 ? 0 : (this.createdPage() - 1) * this.pageSize + 1
   );
   createdRangeEnd = computed(() =>
-    Math.min(this.createdPage() * this.pageSize, this.createdPrograms().length)
+    Math.min(this.createdPage() * this.pageSize, this.filteredCreatedPrograms().length)
   );
   savedRangeStart = computed(() =>
-    this.savedPrograms().length === 0 ? 0 : (this.savedPage() - 1) * this.pageSize + 1
+    this.filteredSavedPrograms().length === 0 ? 0 : (this.savedPage() - 1) * this.pageSize + 1
   );
   savedRangeEnd = computed(() =>
-    Math.min(this.savedPage() * this.pageSize, this.savedPrograms().length)
+    Math.min(this.savedPage() * this.pageSize, this.filteredSavedPrograms().length)
   );
 
+  setDurationFilter(mode: 'all' | 'weekly' | 'multiweek') {
+    this.durationFilter.set(mode);
+    this.createdPage.set(1);
+    this.savedPage.set(1);
+  }
+
   ngOnInit() {
-    this.loadData();
+    void this.loadData();
 
     this.router.events.pipe(
-      filter(event => event instanceof NavigationEnd)
+      filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+      filter((event) => event.urlAfterRedirects.split('?')[0].startsWith('/tabs/my-programs')),
+      takeUntilDestroyed(this.destroyRef)
     ).subscribe(() => {
-      this.loadData();
+      void this.loadData();
     });
   }
 
@@ -140,6 +181,7 @@ export class MyProgramsPage implements OnInit {
   }
 
   async loadData() {
+    const requestId = ++this.loadRequestId;
     this.loading.set(true);
     this.error.set(null);
     try {
@@ -147,6 +189,7 @@ export class MyProgramsPage implements OnInit {
         this.programService.getUserPrograms(),
         this.programService.getSavedPrograms(),
       ]);
+      if (requestId !== this.loadRequestId) return;
       const currentUser = this.authService.user;
       const currentAvatar =
         this.authService.avatarUrl$.value ||
@@ -172,9 +215,12 @@ export class MyProgramsPage implements OnInit {
       this.createdPage.set(1);
       this.savedPage.set(1);
     } catch (err) {
+      if (requestId !== this.loadRequestId) return;
       this.error.set(err instanceof Error ? err.message : 'Failed to load programs');
     } finally {
-      this.loading.set(false);
+      if (requestId === this.loadRequestId) {
+        this.loading.set(false);
+      }
     }
   }
 
@@ -195,6 +241,9 @@ export class MyProgramsPage implements OnInit {
     try {
       await this.programService.deleteProgram(program.id);
       this.createdPrograms.update(list => list.filter(p => p.id !== program.id));
+      if (this.createdPage() > this.totalCreatedPages()) {
+        this.createdPage.set(this.totalCreatedPages());
+      }
       await this.toastService.success('Program deleted');
     } catch (err) {
       await this.toastService.error(err instanceof Error ? err.message : 'Failed to delete program');
@@ -221,6 +270,9 @@ export class MyProgramsPage implements OnInit {
     try {
       await this.programService.unbookmarkProgram(program.id);
       this.savedPrograms.update(list => list.filter(p => p.id !== program.id));
+      if (this.savedPage() > this.totalSavedPages()) {
+        this.savedPage.set(this.totalSavedPages());
+      }
       await this.toastService.success('Removed from saved');
     } catch (err) {
       await this.toastService.error(err instanceof Error ? err.message : 'Failed to remove bookmark');
@@ -274,17 +326,27 @@ export class MyProgramsPage implements OnInit {
 
   private showConfirm(header: string, message: string): Promise<boolean> {
     return new Promise(resolve => {
+      let settled = false;
+      const settle = (value: boolean) => {
+        if (!settled) {
+          settled = true;
+          resolve(value);
+        }
+      };
       const alert = document.createElement('ion-alert');
       alert.header = header;
       alert.message = message;
       alert.buttons = [
-        { text: 'Cancel', role: 'cancel', handler: () => resolve(false) },
-        { text: 'Confirm', role: 'destructive', handler: () => resolve(true) },
+        { text: 'Cancel', role: 'cancel', handler: () => settle(false) },
+        { text: 'Confirm', role: 'destructive', handler: () => settle(true) },
       ];
       alert.cssClass = 'custom-alert';
       document.body.appendChild(alert);
       alert.present().then(() => {
-        alert.onDidDismiss().then(() => alert.remove());
+        alert.onDidDismiss().then(() => {
+          settle(false);
+          alert.remove();
+        });
       });
     });
   }

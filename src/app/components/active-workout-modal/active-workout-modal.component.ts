@@ -3,6 +3,7 @@ import {
   Component,
   OnInit,
   inject,
+  signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -13,7 +14,8 @@ import { WorkoutHistoryService } from '../../services/workout-history.service';
 import { PlateCalculatorModalComponent } from '../plate-calculator-modal/plate-calculator-modal.component';
 import { ExerciseSwapModalComponent } from '../exercise-swap-modal/exercise-swap-modal.component';
 import { ExerciseDetailModalComponent } from '../exercise-detail-modal/exercise-detail-modal.component';
-import { DbExercise, DbUserExercisePr, getExerciseThumb } from '../../models/database.types';
+import { HoverAnimDirective } from '../hover-anim/hover-anim.directive';
+import { DbExercise, DbUserExercisePr, getExerciseImages, getExerciseThumb } from '../../models/database.types';
 import { formatMuscleName } from '../../shared/muscle-map';
 
 @Component({
@@ -22,7 +24,7 @@ import { formatMuscleName } from '../../shared/muscle-map';
   styleUrls: ['./active-workout-modal.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
-  imports: [CommonModule, FormsModule, IonicModule, ExerciseDetailModalComponent],
+  imports: [CommonModule, FormsModule, IonicModule, ExerciseDetailModalComponent, HoverAnimDirective],
 })
 export class ActiveWorkoutModalComponent implements OnInit {
   readonly sessionService = inject(WorkoutSessionService);
@@ -32,7 +34,7 @@ export class ActiveWorkoutModalComponent implements OnInit {
   private alertCtrl = inject(AlertController);
 
   // New PRs achieved this session
-  newPrsAchieved: DbUserExercisePr[] = [];
+  readonly newPrsAchieved = signal<DbUserExercisePr[]>([]);
 
   // Detail modal state
   selectedDetailExerciseId: string | null = null;
@@ -54,16 +56,30 @@ export class ActiveWorkoutModalComponent implements OnInit {
   }
 
   onWeightChange(exIndex: number, setIndex: number, event: Event): void {
-    const val = parseFloat((event.target as HTMLInputElement).value);
+    const input = event.target as HTMLInputElement;
+    if (input.value.trim() === '') {
+      this.sessionService.updateSetWeight(exIndex, setIndex, 0);
+      return;
+    }
+    const val = parseFloat(input.value);
     if (!isNaN(val) && val >= 0) {
       this.sessionService.updateSetWeight(exIndex, setIndex, val);
+    } else {
+      input.value = String(this.sessionService.exercises()[exIndex]?.sets[setIndex]?.weight ?? 0);
     }
   }
 
   onRepsChange(exIndex: number, setIndex: number, event: Event): void {
-    const val = parseInt((event.target as HTMLInputElement).value, 10);
+    const input = event.target as HTMLInputElement;
+    if (input.value.trim() === '') {
+      this.sessionService.updateSetReps(exIndex, setIndex, 0);
+      return;
+    }
+    const val = parseInt(input.value, 10);
     if (!isNaN(val) && val >= 0) {
       this.sessionService.updateSetReps(exIndex, setIndex, val);
+    } else {
+      input.value = String(this.sessionService.exercises()[exIndex]?.sets[setIndex]?.reps ?? 0);
     }
   }
 
@@ -174,7 +190,7 @@ export class ActiveWorkoutModalComponent implements OnInit {
         this.completedSummary,
         exercisesSnapshot
       );
-      this.newPrsAchieved = res.newPrs;
+      this.newPrsAchieved.set(res.newPrs);
     } catch (err) {
       console.warn('Failed to save to history:', err);
     }
@@ -230,6 +246,14 @@ export class ActiveWorkoutModalComponent implements OnInit {
 
   getThumbUrl(ex: DbExercise): string {
     return getExerciseThumb(ex);
+  }
+
+  getImages(ex: DbExercise): string[] {
+    return getExerciseImages(ex);
+  }
+
+  getPeakUrl(ex: DbExercise): string {
+    return ex?.images?.flat?.peak || '';
   }
 
   formatMuscle(muscle: string): string {

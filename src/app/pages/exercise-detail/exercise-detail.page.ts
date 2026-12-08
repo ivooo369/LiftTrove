@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AlertController, NavController } from '@ionic/angular';
 import { addIcons } from 'ionicons';
@@ -7,6 +8,7 @@ import { ExerciseService } from '../../services/exercise.service';
 import { equipmentIcon, formatEquipmentName, getAuxiliaryEquipment, registerCustomEquipmentIcons } from '../../shared/equipment-icons';
 import { getEquipmentImageUrl, getMuscleImageUrl } from '../../shared/asset-urls';
 import { formatMuscleName } from '../../shared/muscle-map';
+import { getOrderedTargetMuscles } from '../../services/program-generator/models/generator.types';
 
 @Component({
   selector: 'app-exercise-detail',
@@ -20,6 +22,8 @@ export class ExerciseDetailPage implements OnInit {
   readonly similar = signal<DbExercise[]>([]);
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
+  private readonly destroyRef = inject(DestroyRef);
+  private loadRequestId = 0;
 
   constructor(
     private route: ActivatedRoute,
@@ -32,40 +36,54 @@ export class ExerciseDetailPage implements OnInit {
   }
 
   ngOnInit() {
-    const id = this.route.snapshot.paramMap.get('id');
-    if (!id) {
-      this.error.set('No exercise id in the URL.');
-      this.loading.set(false);
-      return;
-    }
-    void this.loadExercise(id);
+    this.route.paramMap
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((params) => {
+        const id = params.get('id');
+        if (!id) {
+          this.error.set('No exercise id in the URL.');
+          this.loading.set(false);
+          return;
+        }
+        void this.loadExercise(id);
+      });
   }
 
   async loadExercise(id: string) {
+    const requestId = ++this.loadRequestId;
+    this.loading.set(true);
+    this.error.set(null);
+    this.exercise.set(null);
+    this.similar.set([]);
+
     try {
       const exercise = await this.exerciseService.getExerciseById(id);
+      if (requestId !== this.loadRequestId) return;
       this.exercise.set(exercise);
       const primaryMuscle = exercise.primary_muscles?.[0];
       if (primaryMuscle || exercise.variation_group) {
         try {
-          this.similar.set(
-            await this.exerciseService.getSimilarExercises(
-              primaryMuscle || '',
-              id,
-              6,
-              exercise.variation_group
-            )
+          const sim = await this.exerciseService.getSimilarExercises(
+            primaryMuscle || '',
+            id,
+            6,
+            exercise.variation_group
           );
+          if (requestId !== this.loadRequestId) return;
+          this.similar.set(sim);
         } catch {
           // Similar exercises are optional - the page still renders without them
         }
       }
     } catch (err) {
+      if (requestId !== this.loadRequestId) return;
       this.error.set(
         err instanceof Error ? err.message : 'Failed to load the exercise'
       );
     } finally {
-      this.loading.set(false);
+      if (requestId === this.loadRequestId) {
+        this.loading.set(false);
+      }
     }
   }
 
@@ -119,6 +137,10 @@ export class ExerciseDetailPage implements OnInit {
 
   formatMuscle(muscle: string): string {
     return formatMuscleName(muscle);
+  }
+
+  orderedMuscles(ex: DbExercise, role: 'primary' | 'secondary'): string[] {
+    return getOrderedTargetMuscles(ex, role);
   }
 
   back() {

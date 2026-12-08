@@ -18,10 +18,6 @@
         <!-- Page header -->
         <header class="manual-hero">
           <div class="hero-top-nav">
-            <button type="button" class="back-btn" (click)="navigateBack()" [disabled]="saving">
-              <ion-icon name="chevron-back-outline"></ion-icon>
-              <span>Back</span>
-            </button>
             <div class="hero-badge">
               <ion-icon name="create-outline"></ion-icon>
               <span>Manual Architect</span>
@@ -31,7 +27,7 @@
                 <ion-icon name="cloud-upload-outline"></ion-icon>
                 <span>Import Routine</span>
               </button>
-              <button type="button" class="hero-switch-btn" routerLink="/programs/generate">
+              <button type="button" class="hero-switch-btn" routerLink="/programs/generator">
                 <ion-icon name="sparkles-outline"></ion-icon>
                 <span>Auto Generator</span>
               </button>
@@ -386,11 +382,24 @@
                 <div class="day-exercises-container">
                   <div class="sub-header">
                     <h4>Prescribed Exercises ({{ day.exercises.length }})</h4>
-                    <button type="button" class="add-ex-btn" (click)="openExercisePicker(i)"
-                      [disabled]="day.exercises.length >= 20">
-                      <ion-icon name="add-circle-outline"></ion-icon>
-                      <span>Add Exercise</span>
-                    </button>
+                    <div class="sub-header-actions">
+                      <button type="button" class="add-ex-btn warmup-btn"
+                        (click)="generateWarmupForDay(i)"
+                        [disabled]="isGeneratingWarmup(day) || day.exercises.length === 0">
+                        <ion-icon name="flame-outline"></ion-icon>
+                        <span>{{ hasWarmupForDay(day) ? 'Refresh Warm-Up' : 'Generate Warm-Up' }}</span>
+                      </button>
+                      @if (hasWarmupForDay(day)) {
+                      <button type="button" class="mini-btn danger" (click)="removeWarmupForDay(i)" title="Remove Warm-Up">
+                        <ion-icon name="close-circle-outline"></ion-icon>
+                      </button>
+                      }
+                      <button type="button" class="add-ex-btn" (click)="openExercisePicker(i)"
+                        [disabled]="day.exercises.length >= 20">
+                        <ion-icon name="add-circle-outline"></ion-icon>
+                        <span>Add Exercise</span>
+                      </button>
+                    </div>
                   </div>
 
                   @if (day.exercises.length === 0) {
@@ -402,11 +411,16 @@
                   }
 
                   @for (ex of day.exercises; track trackByExercise(exIndex, ex); let exIndex = $index) {
-                  <div class="exercise-card">
+                  <div class="exercise-card" [class.is-warmup]="day.is_warmup?.[ex.id]">
                     <div class="ex-top">
                       <div class="ex-idx">{{ exIndex + 1 }}</div>
                       <div class="ex-details">
-                        <strong class="ex-name">{{ ex.name_en }}</strong>
+                        <div class="ex-name-row">
+                          <strong class="ex-name">{{ ex.name_en }}</strong>
+                          @if (day.is_warmup?.[ex.id]) {
+                          <span class="warmup-badge">Warm-Up</span>
+                          }
+                        </div>
                         <div class="ex-muscles">
                           @for (m of ex.primary_muscles; track m) {
                           <span class="muscle-tag">{{ capitalizeMuscle(m) }}</span>
@@ -601,7 +615,7 @@
                   <span class="btn-text">{{ isEditMode ? 'Update Program' : 'Save Program' }}</span>
                 </ion-button>
 
-                <ion-button expand="block" class="switch-generator-btn" routerLink="/programs/generate">
+                <ion-button expand="block" class="switch-generator-btn" routerLink="/programs/generator">
                   <ion-icon name="sparkles-outline" slot="start"></ion-icon>
                   <span>Auto Generator</span>
                 </ion-button>

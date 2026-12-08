@@ -10,19 +10,19 @@ export type { EquipmentCategoryGroup } from '../models/interfaces';
 export const REPDB_EQUIPMENT_CATEGORIES: EquipmentCategoryGroup[] = [
   {
     label: 'Essentials',
-    items: ['bodyweight', 'barbell', 'dumbbell', 'flat_bench', 'pull_up_bar'],
-    alwaysAvailable: true,
-    primary: true,
-  },
-  {
-    label: 'Common Additions',
-    items: ['kettlebell', 'resistance_band', 'loop_band', 'cable', 'dip_station', 'plates', 'ez_bar'],
+    items: ['barbell', 'dumbbell', 'flat_bench', 'pull_up_bar'],
     alwaysAvailable: false,
     primary: true,
   },
   {
-    label: 'Benches & Functional Rigs',
-    items: ['rings', 'suspension_trainer', 'plyo_box', 'ab_wheel', 'trap_bar'],
+    label: 'Common Additions',
+    items: ['kettlebell', 'ez_bar', 'trap_bar', 'plates', 'cable', 'resistance_band', 'loop_band', 'ab_wheel'],
+    alwaysAvailable: false,
+    primary: true,
+  },
+  {
+    label: 'Benches, Rigs & Stations',
+    items: ['dip_station', 'rings', 'suspension_trainer', 'plyo_box', 'back_extension_machine', 'glute_ham_developer'],
     alwaysAvailable: false,
   },
   {
@@ -54,7 +54,6 @@ export const REPDB_EQUIPMENT_CATEGORIES: EquipmentCategoryGroup[] = [
       'standing_calf_raise_machine',
       'seated_calf_raise_machine',
       'ab_crunch_machine',
-      'back_extension_machine',
       'hip_abduction_machine',
       'hip_adduction_machine',
       'bicep_curl_machine',
@@ -62,7 +61,6 @@ export const REPDB_EQUIPMENT_CATEGORIES: EquipmentCategoryGroup[] = [
       'preacher_curl_machine',
       'dip_machine',
       'assisted_pullup_machine',
-      'glute_ham_developer',
     ],
     alwaysAvailable: false,
   },
@@ -82,7 +80,7 @@ export const REPDB_EQUIPMENT_CATEGORIES: EquipmentCategoryGroup[] = [
     alwaysAvailable: false,
   },
   {
-    label: 'Balls, Sleds & Grips',
+    label: 'Balls, Sleds & Grip',
     items: [
       'sled',
       'battle_rope',

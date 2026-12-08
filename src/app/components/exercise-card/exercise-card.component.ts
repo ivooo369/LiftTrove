@@ -67,8 +67,14 @@ export class ExerciseCardComponent implements OnChanges {
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['exercise']) {
-      this.loaded.set(false);
-      this.cdr.markForCheck();
+      const prevEx = changes['exercise'].previousValue as DbExercise | undefined;
+      const nextEx = changes['exercise'].currentValue as DbExercise | undefined;
+      const prevThumb = prevEx ? getExerciseThumb(prevEx) : '';
+      const nextThumb = nextEx ? getExerciseThumb(nextEx) : '';
+      if (prevThumb !== nextThumb) {
+        this.loaded.set(false);
+        this.cdr.markForCheck();
+      }
     }
   }
 

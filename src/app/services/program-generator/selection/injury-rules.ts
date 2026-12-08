@@ -191,7 +191,7 @@ const LOWER_BACK_CAUTION_CORE =
   /\b(sit-?up|russian twist|hanging .*leg raise|v-?up|dragon flag|jackknife)\b/;
 
 const KNEE_EXCLUDE_NAME =
-  /\b(jump|hop|leap|bound|sprint|sissy squat|pistol squat|box squat|depth|lunge|split squat|bulgarian|step-up)\b/;
+  /\b(jump|hop|leap|bound|sprint|sissy squat|pistol squat|box squat|depth|lunge|split squat|bulgarian|step[- ]?ups?)\b/;
 
 const SHOULDER_EXCLUDE_NAME =
   /\b(behind[- ]the[- ]neck|upright row|handstand|pike press|arnold press|push press|overhead press|military press|shoulder press|jerk|snatch|clean|dips?)\b/;
@@ -209,13 +209,13 @@ const ELBOW_OVERHEAD_TRICEPS = /\boverhead\b.*\b(triceps?|extension)\b/;
 const ELBOW_GRIP_STRESS_NAME = /\b(underhand|reverse[- ]grip|close[- ]grip)\b/;
 
 const HIP_EXCLUDE_NAME =
-  /\b(squat|deadlift|rdl|lunge|split squat|bulgarian|step-up|good morning|hip thrust|glute bridge|kettlebell swing|clean|snatch)\b/;
+  /\b(squat|deadlift|rdl|lunge|split squat|bulgarian|step[- ]?ups?|good morning|hip thrust|glute bridge|kettlebell swing|clean|snatch)\b/;
 
 const NECK_EXCLUDE_NAME =
   /\b(shrug|behind[- ]the[- ]neck|upright row|overhead press|military press|push press|shoulder press|handstand|pike press)\b/;
 
 const ANKLE_EXCLUDE_NAME =
-  /\b(jump|hop|leap|bound|sprint|skip|running|calf|calves|lunge|split squat|bulgarian|step-up|squat|clean|snatch|jerk)\b/;
+  /\b(jump|hop|leap|bound|sprint|skip|running|calf|calves|lunge|split squat|bulgarian|step[- ]?ups?|squat|clean|snatch|jerk)\b/;
 
 const HAMSTRING_EXCLUDE_NAME =
   /\b(rdl|deadlift|good morning|leg curl|glute ham|nordic|sprint|kettlebell swing|clean|snatch|heel flick)\b/;

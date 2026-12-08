@@ -18,11 +18,28 @@
       <div class="preview-body">
         <section class="preview-hero">
           <div class="hero-copy">
+            @if (hasProgressionPlan()) {
+            <span class="preview-multiweek-badge">
+              <ion-icon name="layers-outline"></ion-icon>
+              {{ getProgressionWeeks().length }}-Week Periodized Plan
+            </span>
+            }
             <h1 class="program-title">{{ program.title }}</h1>
             <p class="program-description">{{ program.description }}</p>
           </div>
 
           <div class="metrics-grid">
+            @if (hasProgressionPlan()) {
+            <div class="metric-card" style="--metric-accent: #74b9ff">
+              <span class="metric-icon">
+                <ion-icon name="layers-outline"></ion-icon>
+              </span>
+              <div class="metric-copy">
+                <span class="metric-value">{{ getProgressionWeeks().length }}</span>
+                <span class="metric-label">Weeks</span>
+              </div>
+            </div>
+            }
             <div class="metric-card" style="--metric-accent: #E5B13A">
               <span class="metric-icon">
                 <ion-icon name="calendar-outline"></ion-icon>
@@ -32,12 +49,13 @@
                 <span class="metric-label">Days / Week</span>
               </div>
             </div>
+            @let activeMetrics = getActiveMetrics() ?? program.metrics;
             <div class="metric-card" style="--metric-accent: #a29bfe">
               <span class="metric-icon">
                 <ion-icon name="barbell-outline"></ion-icon>
               </span>
               <div class="metric-copy">
-                <span class="metric-value">{{ program.metrics.total_exercises }}</span>
+                <span class="metric-value">{{ activeMetrics.total_exercises }}</span>
                 <span class="metric-label">Exercises</span>
               </div>
             </div>
@@ -55,7 +73,7 @@
                 <ion-icon name="analytics-outline"></ion-icon>
               </span>
               <div class="metric-copy">
-                <span class="metric-value">{{ (program.metrics.compound_ratio * 100).toFixed(0) }}%</span>
+                <span class="metric-value">{{ (activeMetrics.compound_ratio * 100).toFixed(0) }}%</span>
                 <span class="metric-label">Compound</span>
               </div>
             </div>
@@ -64,7 +82,7 @@
                 <ion-icon name="trophy-outline"></ion-icon>
               </span>
               <div class="metric-copy">
-                <span class="metric-value">{{ program.metrics.difficulty_score }}/10</span>
+                <span class="metric-value">{{ activeMetrics.difficulty_score }}/10</span>
                 <span class="metric-label">Difficulty</span>
               </div>
             </div>
@@ -115,18 +133,18 @@
             <span class="section-icon" style="--icon-color: #E5B13A">
               <ion-icon name="analytics-outline"></ion-icon>
             </span>
-            <h2>Weekly Volume Targets</h2>
+            <h2>@if (hasProgressionPlan()) { Week {{ selectedPreviewWeek }} Volume Targets } @else { Weekly Volume Targets }</h2>
             <span class="section-hint">sets vs target</span>
           </div>
           <div class="volume-explanation">
             <ion-icon name="information-circle-outline"></ion-icon>
-            <span>Primary muscles count as 1× per set, secondary muscles as 0.5× per set. Total = primary + (secondary ×
-              0.5).</span>
+            <span>Primary muscles count as 1× per set, weighted secondary muscles up to 0.5× per set. Total = primary +
+              weighted secondary. Chips below each bar show sets / target and the weekly MRV upper limit per muscle part.</span>
           </div>
           <div class="volume-legend">
             <span class="legend-chip legend-low">
               <span class="legend-indicator"></span>
-              <span class="legend-label">&lt;70% Maintenance</span>
+              <span class="legend-label">&lt;70% Below Target</span>
             </span>
             <span class="legend-chip legend-approaching">
               <span class="legend-indicator"></span>
@@ -134,15 +152,15 @@
             </span>
             <span class="legend-chip legend-optimal">
               <span class="legend-indicator"></span>
-              <span class="legend-label">90-125% Optimal</span>
+              <span class="legend-label">90-125% On Target</span>
             </span>
             <span class="legend-chip legend-high">
               <span class="legend-indicator"></span>
-              <span class="legend-label">126-160% High / Compound</span>
+              <span class="legend-label">126-160% Above Target</span>
             </span>
             <span class="legend-chip legend-excessive">
               <span class="legend-indicator"></span>
-              <span class="legend-label">&gt;160% Recovery Watch</span>
+              <span class="legend-label">&gt;160% Over Target</span>
             </span>
           </div>
           <div class="volume-grid">
@@ -169,11 +187,39 @@
                   <div class="volume-fill" [class]="'fill-' + mStatus.status"
                     [style.width.%]="getVolumePercentage(muscle)"></div>
                 </div>
+                @if (mStatus.subparts?.length) {
+                <div class="volume-subparts">
+                  @for (sp of mStatus.subparts; track sp.key) {
+                  <span [class]="'subpart-chip subpart-chip--' + sp.status"
+                        [class.subpart-chip--empty]="sp.total === 0"
+                        [title]="sp.actual + ' direct + ' + sp.secondary_sets + ' secondary sets • Target: ' + sp.target + '/wk • Upper limit (MRV): ' + sp.upper_limit + '/wk'">
+                    <span class="subpart-name">{{ sp.label }}</span>
+                    <span class="subpart-val">{{ sp.total }}/{{ sp.target }}</span>
+                    <span class="subpart-max">max {{ sp.upper_limit }}</span>
+                  </span>
+                  }
+                </div>
+                }
               </div>
             </div>
             }
           </div>
         </section>
+
+        @if (hasProgressionPlan()) {
+        <app-multi-week-calendar
+          [progressionPlan]="getProgressionWeeks()"
+          [mesocycleBlocks]="program.mesocycle_blocks ?? program.generator_settings?.mesocycle_blocks"
+          [periodizationModel]="program.generator_settings?.periodization_model"
+          [progressionModel]="program.generator_settings?.progression_model"
+          [baseDays]="getBaseDaysForCalendar()"
+          [selectedDaysPref]="program.generator_settings?.selected_days || $any(program).schedule_days"
+          [selectedWeek]="selectedPreviewWeek"
+          [compact]="true"
+          (weekSelected)="selectPreviewWeek($event)"
+          (daySelected)="onCalendarDayJump($event)"
+        ></app-multi-week-calendar>
+        }
 
         <div class="section-card days-section">
           <div class="section-header">
@@ -195,8 +241,10 @@
                 [class.is-workout]="slot.isWorkout"
                 [class.is-rest]="!slot.isWorkout"
                 (click)="scrollToSlot(slot)"
-                role="button"
-                tabindex="0"
+                (keydown.enter)="scrollToSlot(slot)"
+                (keydown.space)="$event.preventDefault(); scrollToSlot(slot)"
+                [attr.role]="slot.isWorkout ? 'button' : null"
+                [attr.tabindex]="slot.isWorkout ? 0 : null"
               >
                 <div class="col-day-header">
                   <span class="col-day-name">{{ slot.dayShort }}</span>
@@ -249,11 +297,10 @@
             </div>
 
             @if (isDayExpanded(item.workoutDayIndex!)) {
-            <div class="day-exercises" (click)="$event.stopPropagation()">
-              @for (ex of item.day.exercises; let exIndex = $index; track trackByExercise(exIndex, ex)) {
+            <ng-template #previewExerciseCard let-ex="ex" let-exIndex="exIndex" let-dayIndex="dayIndex">
               <div class="exercise-with-details" (click)="openExercise(ex.exercise)" style="cursor: pointer;">
-                <div class="card-with-details" [appHoverAnim]="getExerciseImages(ex.exercise)">
-                  <app-exercise-card [exercise]="ex.exercise" [fullHeight]="true" [hoverSwap]="true"
+                <div class="card-with-details" [class.card-with-details--warmup]="ex.is_warmup" [appHoverAnim]="getExerciseImages(ex.exercise)">
+                  <app-exercise-card [exercise]="ex.exercise" [fullHeight]="true" [hoverSwap]="false"
                     [disableClick]="true" [squareBottom]="true" [style.--card-index]="exIndex"></app-exercise-card>
                   <div class="card-details-section">
                     @if (ex.sets && ex.reps) {
@@ -268,6 +315,14 @@
                       <ion-icon name="timer-outline"></ion-icon>
                       <span>{{ ex.rest_seconds }}s rest</span>
                     </div>
+                    }
+                    @for (delta of getExerciseDeltas(dayIndex, exIndex, ex); track delta.label) {
+                    <span class="delta-badge" [class]="'delta-badge--' + delta.tone">{{ delta.label }}</span>
+                    }
+                    @if (ex.is_warmup) {
+                    <ion-badge color="warning" class="detail-badge">
+                      <ion-icon name="flame-outline"></ion-icon>Warm-Up
+                    </ion-badge>
                     }
                     @if (ex.rpe) {
                     <ion-badge color="primary" class="detail-badge">
@@ -298,9 +353,52 @@
                       <ion-icon name="swap-horizontal-outline"></ion-icon>
                       <span>Swap</span>
                     </button>
+                    @if (hasProgressionPlan() && !ex.is_warmup) {
+                      @let trajectory = getExerciseWeekTrajectory(dayIndex, exIndex, ex);
+                      @if (trajectory.length > 1) {
+                      <div class="preview-week-strip" (click)="$event.stopPropagation()">
+                        @for (pt of trajectory; track pt.week) {
+                        <button
+                          type="button"
+                          class="pwk-pill"
+                          [class.active]="selectedPreviewWeek === pt.week"
+                          [class.is-deload]="pt.phase === 'deload'"
+                          (click)="selectPreviewWeek(pt.week, $event)"
+                          [title]="'Week ' + pt.week + ': ' + pt.sets + '×' + pt.reps"
+                        >
+                          <span>W{{ pt.week }}: {{ pt.sets }}×{{ pt.reps }}</span>
+                        </button>
+                        }
+                      </div>
+                      }
+                    }
                   </div>
                 </div>
               </div>
+            </ng-template>
+
+            <div class="day-exercises" (click)="$event.stopPropagation()">
+              @if (hasWarmupExercises(item.day)) {
+              <div class="preview-section-divider warmup-divider">
+                <ion-icon name="flame-outline"></ion-icon>
+                <span>Warm-Up</span>
+                <span class="section-count">{{ getWarmupCount(item.day) }}</span>
+              </div>
+              @for (ex of item.day.exercises; let exIndex = $index; track trackByExercise(exIndex, ex)) {
+                @if (ex.is_warmup) {
+                  <ng-container [ngTemplateOutlet]="previewExerciseCard" [ngTemplateOutletContext]="{ ex: ex, exIndex: exIndex, dayIndex: item.workoutDayIndex! }"></ng-container>
+                }
+              }
+              <div class="preview-section-divider main-divider">
+                <ion-icon name="barbell-outline"></ion-icon>
+                <span>Main Workout</span>
+                <span class="section-count">{{ getWorkingCount(item.day) }}</span>
+              </div>
+              }
+              @for (ex of item.day.exercises; let exIndex = $index; track trackByExercise(exIndex, ex)) {
+                @if (!ex.is_warmup) {
+                  <ng-container [ngTemplateOutlet]="previewExerciseCard" [ngTemplateOutletContext]="{ ex: ex, exIndex: exIndex, dayIndex: item.workoutDayIndex! }"></ng-container>
+                }
               }
             </div>
             }
@@ -357,54 +455,6 @@
         </div>
       </div>
       }
-
-      @if (hasProgressionPlan()) {
-      <section class="section-card progression-section" (click)="toggleProgression()">
-        <div class="section-header">
-          <span class="section-icon" style="--icon-color: #e5b13a">
-            <ion-icon name="trending-up-outline"></ion-icon>
-          </span>
-          <h2>Progression Plan</h2>
-          <span class="section-hint">{{ getProgressionWeeks().length }} weeks</span>
-          <ion-icon [name]="progressionExpanded ? 'chevron-up-outline' : 'chevron-down-outline'"
-            class="expand-icon"></ion-icon>
-        </div>
-
-        @if (progressionExpanded) {
-        <div class="progression-timeline">
-          @for (week of getProgressionWeeks(); track week.week) {
-          <div class="progression-week" [class.deload]="isDeloadWeek(week)"
-            [style.--phase-color]="getPhaseColor(week.phase)">
-            <div class="week-header">
-              <span class="week-number">Week {{ week.week }}</span>
-              <span class="phase-badge" [style.background]="getPhaseColor(week.phase)">
-                {{ getPhaseLabel(week.phase) }}
-              </span>
-              @if (isDeloadWeek(week)) {
-              <ion-icon name="remove-circle-outline" class="deload-icon"></ion-icon>
-              }
-            </div>
-            <div class="week-details">
-              <span class="volume-mod">Volume: {{ (getPhaseVolumeModifier(week.phase) * 100).toFixed(0) }}%</span>
-              @if (week.notes) {
-              <span class="week-notes">{{ week.notes }}</span>
-              }
-            </div>
-            @if (hasWeightAdjustments(week.weight_adjustments)) {
-            <div class="weight-adjustments">
-              @for (adj of weightAdjustmentEntries(week.weight_adjustments); track adj.key) {
-              <span class="adj-badge" [style.--adj-color]="adj.value > 0 ? '#00cec9' : '#ff7675'">
-                {{ adj.key }}: {{ adj.value > 0 ? '+' : '' }}{{ adj.value }}%
-              </span>
-              }
-            </div>
-            }
-          </div>
-          }
-        </div>
-        }
-      </section>
-      }
     </ion-content>
 
     @if (program) {
@@ -424,11 +474,20 @@
         <ion-icon name="document-text-outline"></ion-icon>
         Export PDF
       </button>
+      @if (onEditInBuilder.observed) {
+      <button type="button" class="preview-btn preview-btn-ghost" (click)="editInBuilder()"
+        [disabled]="generating || saving || aiPolishing" title="Customize exercises and schedule in Manual Builder">
+        <ion-icon name="create-outline"></ion-icon>
+        Edit in Builder
+      </button>
+      }
+      @if (onRegenerate.observed) {
       <button type="button" class="preview-btn preview-btn-ghost" (click)="regenerate()"
         [disabled]="generating || saving || aiPolishing">
         <ion-icon name="refresh-outline"></ion-icon>
         Regenerate
       </button>
+      }
       <button type="button" class="preview-btn preview-btn-primary" (click)="confirm()"
         [disabled]="generating || saving || aiPolishing">
         @if (saving) {

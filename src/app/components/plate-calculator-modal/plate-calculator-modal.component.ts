@@ -26,6 +26,7 @@ export class PlateCalculatorModalComponent implements OnInit {
   @Input() unit: 'kg' | 'lbs' = 'kg';
 
   readonly targetWeight = signal<number>(60);
+  readonly weightInputText = signal<string>('60');
   readonly selectedUnit = signal<'kg' | 'lbs'>('kg');
   readonly selectedBar = signal<number>(20); // current bar weight in active unit
 
@@ -124,11 +125,9 @@ export class PlateCalculatorModalComponent implements OnInit {
     const defaultBar = this.unit === 'lbs' ? 45 : 20;
     this.selectedBar.set(defaultBar);
 
-    if (this.initialWeight > 0) {
-      this.targetWeight.set(this.initialWeight);
-    } else {
-      this.targetWeight.set(this.unit === 'lbs' ? 135 : 60);
-    }
+    const startWeight = this.initialWeight > 0 ? this.initialWeight : (this.unit === 'lbs' ? 135 : 60);
+    this.targetWeight.set(startWeight);
+    this.weightInputText.set(String(startWeight));
   }
 
   setUnit(newUnit: 'kg' | 'lbs'): void {
@@ -139,12 +138,16 @@ export class PlateCalculatorModalComponent implements OnInit {
       // Convert kg to lbs
       this.selectedUnit.set('lbs');
       this.selectedBar.set(45);
-      this.targetWeight.set(Math.round(current * 2.20462 / 5) * 5 || 135);
+      const next = Math.round(current * 2.20462 / 5) * 5 || 135;
+      this.targetWeight.set(next);
+      this.weightInputText.set(String(next));
     } else {
       // Convert lbs to kg
       this.selectedUnit.set('kg');
       this.selectedBar.set(20);
-      this.targetWeight.set(Math.round((current / 2.20462) / 2.5) * 2.5 || 60);
+      const next = Math.round((current / 2.20462) / 2.5) * 2.5 || 60;
+      this.targetWeight.set(next);
+      this.weightInputText.set(String(next));
     }
   }
 
@@ -154,14 +157,25 @@ export class PlateCalculatorModalComponent implements OnInit {
 
   adjustWeight(delta: number): void {
     const current = this.targetWeight();
-    const updated = Math.max(this.selectedBar(), current + delta);
-    this.targetWeight.set(Math.round(updated * 100) / 100);
+    const updated = Math.round(Math.max(this.selectedBar(), current + delta) * 100) / 100;
+    this.targetWeight.set(updated);
+    this.weightInputText.set(String(updated));
   }
 
   onWeightInput(event: Event): void {
-    const val = parseFloat((event.target as HTMLInputElement).value);
+    const input = event.target as HTMLInputElement;
+    const raw = input.value;
+    if (raw.trim() === '') {
+      this.weightInputText.set('');
+      this.targetWeight.set(0);
+      return;
+    }
+    const val = parseFloat(raw);
     if (!isNaN(val) && val >= 0) {
+      this.weightInputText.set(raw);
       this.targetWeight.set(val);
+    } else {
+      input.value = this.weightInputText();
     }
   }
 

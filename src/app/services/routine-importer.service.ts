@@ -154,6 +154,7 @@ export class RoutineImporterService {
 
     const matchedDays: MatchedDayResult[] = [];
     let currentDayName = 'Workout Day 1';
+    let pendingWeekday: string | null = null;
     let currentDayExercises: MatchedExerciseResult[] = [];
     let usedIdsInDay = new Set<string>();
     let totalCandidateLines = 0;
@@ -170,73 +171,137 @@ export class RoutineImporterService {
       usedIdsInDay = new Set<string>();
     };
 
+    const dayOnlyHeaderRx =
+      /^(?:day\s*\d+|monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|wed|thu|fri|sat|sun)$/i;
     const dayHeaderRx =
-      /^(?:#{1,4}\s*)?(?:day\s*\d+|monday|tuesday|wednesday|thursday|friday|saturday|sunday|push|pull|legs|upper|lower|full\s*body|arms|chest|back|shoulders|core)(?:\b[^0-9]*)$/i;
-    const setsRepsRx = /(\d+)\s*(?:sets?)?\s*[x×*]\s*(\d+(?:\s*[-–]\s*\d+)?|amrap|max)/i;
-    const setsOfRepsRx = /(\d+)\s*sets?\s*(?:of\s*)?(\d+(?:\s*[-–]\s*\d+)?)/i;
-    const restRx = /@?\s*(\d+)\s*(?:s|sec|secs|seconds)\s*(?:rest)?\b/i;
+      /^(?:#{1,4}\s*)?(?:day\s*\d+|monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|wed|thu|fri|sat|sun|push|pull|legs|(?:full\s+)?upper(?:\s+body)?|(?:full\s+)?lower(?:\s+body)?|full\s*body|upper\s*body|lower\s*body|arms|chest|back|shoulders|glutes|abs|core|strength|hypertrophy|power|conditioning|cardio|workout|routine|session)(?:\b[^0-9]*(?:\s+(?:day\s*)?\d{1,2}\b[^0-9]*)?)?$/i;
+    const subtitleFocusRx =
+      /\b(?:upper|lower|full\s*body|push|pull|legs|chest|back|shoulders|arms|biceps|triceps|quads|hamstrings|glutes|calves|abs|core|strength|hypertrophy|power|conditioning|mobility|cardio|workout|split|routine|heavy|light|focus)\b|[+&/]/i;
+    const exerciseActionWordRx =
+      /\b(?:press|squat|deadlift|curl|row|dip|pull\s*up|chin\s*up|pulldown|fly|flye|raise|extension|plank|crunch|lunge|pushdown|pressdown|push\s*up|shrug|thrust|rdl|calf)\b/i;
+    const setsRepsRx =
+      /(\d+)\s*(?:sets?)?\s*[x*]\s*(\d+(?:\s*-\s*\d+)?(?:\s*(?:seconds|secs|sec|s|minutes|mins|min)\b)?|amrap|max)/i;
+    const setsOfRepsRx =
+      /(\d+)\s*sets?\s*(?:of\s*)?(\d+(?:\s*-\s*\d+)?(?:\s*(?:seconds|secs|sec|s|minutes|mins|min)\b)?)/i;
+    const restRx =
+      /@?\s*(\d+)\s*(?:seconds|secs|sec|s)\s*rest\b|\brest\s*:?\s*(\d+)\s*(?:seconds|secs|sec|s)\b/i;
 
+    // Expand lines that combine two prescribed movements with " + " (e.g., "Decline Push-Up - 1 x 10-20 + Normal Push-Up 1 x 10-20")
+    const expandedLines: string[] = [];
     for (const rawLine of lines) {
-      const cleanedLine = rawLine.replace(/^#{1,4}\s*/, '').replace(/^[-*•\u2022]\s*/, '').replace(/^\d+[.)]\s+/, '').trim();
+      const normalizedDashes = rawLine
+        .replace(/[\u2010-\u2015\u2212]/g, '-')
+        .replace(/×/g, 'x')
+        .replace(/\b(\d+)\s+to\s+(\d+)\b/gi, '$1-$2');
+      const plusParts = normalizedDashes.split(/\s+\+\s+/);
+      if (
+        plusParts.length > 1 &&
+        plusParts.every((part) => setsRepsRx.test(part) || setsOfRepsRx.test(part))
+      ) {
+        expandedLines.push(...plusParts);
+      } else {
+        expandedLines.push(normalizedDashes);
+      }
+    }
+
+    for (const rawLine of expandedLines) {
+      const cleanedLine = rawLine
+        .replace(/^#{1,4}\s*/, '')
+        .replace(/^[-*\u2022]\s*/, '')
+        .replace(/^(?:[a-z]\d+|\d+[a-z]?)[.):]\s+/i, '')
+        .trim();
       if (!cleanedLine) continue;
 
       if (/^(?:rest|rest\s*day|off|off\s*day|recovery)$/i.test(cleanedLine.replace(/:$/, ''))) {
         flushDay();
+        pendingWeekday = null;
         continue;
       }
 
       const hasPrescription = setsRepsRx.test(cleanedLine) || setsOfRepsRx.test(cleanedLine);
-      if (!hasPrescription && (cleanedLine.endsWith(':') || dayHeaderRx.test(cleanedLine))) {
-        flushDay();
-        currentDayName = cleanedLine.replace(/:$/, '').trim() || `Workout Day ${matchedDays.length + 1}`;
+      const headerCandidate = cleanedLine.replace(/:$/, '').trim();
+      const isSubtitleAfterHeader =
+        !hasPrescription &&
+        currentDayExercises.length === 0 &&
+        Boolean(pendingWeekday) &&
+        !dayOnlyHeaderRx.test(headerCandidate) &&
+        (dayHeaderRx.test(cleanedLine) ||
+          (subtitleFocusRx.test(headerCandidate) && !exerciseActionWordRx.test(headerCandidate)));
+
+      if (
+        !hasPrescription &&
+        (cleanedLine.endsWith(':') ||
+          (dayHeaderRx.test(cleanedLine) && !exerciseActionWordRx.test(headerCandidate)) ||
+          isSubtitleAfterHeader)
+      ) {
+        if (isSubtitleAfterHeader) {
+          currentDayName = `${pendingWeekday}: ${headerCandidate}`;
+          pendingWeekday = null;
+        } else {
+          flushDay();
+          pendingWeekday = dayOnlyHeaderRx.test(headerCandidate) ? headerCandidate : null;
+          currentDayName = headerCandidate || `Workout Day ${matchedDays.length + 1}`;
+        }
         continue;
       }
+      pendingWeekday = null;
 
       // Parse exercise line
       let namePart = cleanedLine;
       let sets = 3;
       let reps = '8-12';
       let restSeconds = 90;
+      let notes = '';
+
+      const parenNoteMatch = /\(([^)]+)\)\s*$/.exec(namePart);
+      if (parenNoteMatch && !/\d+\s*(?:s|sec|min)/i.test(parenNoteMatch[1])) {
+        notes = parenNoteMatch[1].trim();
+        namePart = namePart.slice(0, parenNoteMatch.index).trim();
+      }
 
       const restMatch = restRx.exec(namePart);
       if (restMatch) {
-        restSeconds = Number(restMatch[1]) || 90;
+        restSeconds = Number(restMatch[1] || restMatch[2]) || 90;
         namePart = namePart.replace(restMatch[0], ' ');
       }
 
       const srMatch = setsRepsRx.exec(namePart) || setsOfRepsRx.exec(namePart);
       if (srMatch) {
         sets = Math.max(1, Math.min(12, Number(srMatch[1]) || 3));
-        reps = srMatch[2].replace(/\s+/g, '');
-        namePart = namePart.slice(0, srMatch.index).trim();
+        reps = srMatch[2].replace(/\s*-\s*/g, '-').replace(/\s+/g, ' ').trim();
+        namePart = `${namePart.slice(0, srMatch.index)} ${namePart.slice(srMatch.index + srMatch[0].length)}`.trim();
       }
 
-      namePart = namePart.replace(/[-–:|,]+$/, '').trim();
-      if (namePart.length < 3 || namePart.split(/\s+/).length > 7) {
-        // Long sentence / prose — defer to LLM
+      namePart = namePart.replace(/^[-:|,\s]+|[-:|,\s]+$/g, '').trim();
+      if (namePart.length < 2 || namePart.split(/\s+/).length > 8) {
+        // Long sentence / prose - defer to LLM
         return null;
       }
 
       totalCandidateLines++;
       const match = this.findBestMatch(namePart, undefined, catalog, usedIdsInDay);
-      if (match.confidence >= 0.78 && !match.exercise.id.startsWith('imported_')) {
+      const isCatalogMatch = !match.exercise.id.startsWith('imported_');
+      if (match.confidence >= 0.72 && isCatalogMatch) {
         highConfMatches++;
-        usedIdsInDay.add(match.exercise.id);
-        currentDayExercises.push({
-          extracted: {
-            raw_name: namePart,
-            matched_exercise_id: match.exercise.id,
-            matched_exercise_name: match.exercise.name_en,
-            name: match.exercise.name_en,
-            sets,
-            reps,
-            rest_seconds: restSeconds,
-          },
-          matchedExercise: match.exercise,
-          matchConfidence: match.confidence,
-          isExactMatch: match.confidence >= 0.95,
-        });
       }
+      if (isCatalogMatch) {
+        usedIdsInDay.add(match.exercise.id);
+      }
+      currentDayExercises.push({
+        extracted: {
+          raw_name: namePart,
+          matched_exercise_id: match.exercise.id,
+          matched_exercise_name: match.exercise.name_en,
+          name: match.exercise.name_en,
+          sets,
+          reps,
+          rest_seconds: restSeconds,
+          ...(notes ? { notes } : {}),
+        },
+        matchedExercise: match.exercise,
+        matchConfidence: match.confidence,
+        isExactMatch: match.confidence >= 0.95,
+      });
     }
 
     flushDay();
@@ -244,7 +309,7 @@ export class RoutineImporterService {
     if (
       totalCandidateLines < 2 ||
       matchedDays.length === 0 ||
-      highConfMatches / totalCandidateLines < 0.85
+      highConfMatches / totalCandidateLines < 0.75
     ) {
       return null;
     }
@@ -270,7 +335,7 @@ export class RoutineImporterService {
 
   private static readonly ACTION_FAMILIES = [
     'press',
-    'flyes',
+    'fly',
     'curl',
     'row',
     'squat',
@@ -327,15 +392,33 @@ export class RoutineImporterService {
     'barbell deadlift': 'deadlift',
     'conventional deadlift': 'deadlift',
     'romanian deadlift': 'romanian-deadlift',
-    'dumbbell romanian deadlift': 'romanian-deadlift',
+    'dumbbell romanian deadlift': 'dumbbell-romanian-deadlift',
+    'db romanian deadlift': 'dumbbell-romanian-deadlift',
+    'dip': 'dips',
+    'dips': 'dips',
+    'chest dip': 'dips',
+    'chest dips': 'dips',
+    'parallel bar dip': 'dips',
+    'parallel bar dips': 'dips',
+    'bench dip': 'bench-dips',
+    'bench dips': 'bench-dips',
+    'tricep dip': 'bench-dips',
+    'push up': 'push-up',
+    'pushup': 'push-up',
+    'normal push up': 'push-up',
+    'standard push up': 'push-up',
+    'regular push up': 'push-up',
+    'decline push up': 'decline-push-up',
+    'incline dumbbell fly': 'incline-dumbbell-fly',
+    'dumbbell incline fly': 'incline-dumbbell-fly',
     'overhead press': 'ohp',
     'military press': 'ohp',
     'standing military press': 'ohp',
     'standing overhead press': 'ohp',
     'barbell overhead press': 'ohp',
     'dumbbell shoulder press': 'dumbbell-shoulder-press',
-    'dumbbell seated shoulder press': 'dumbbell-shoulder-press',
-    'seated dumbbell shoulder press': 'dumbbell-shoulder-press',
+    'dumbbell seated shoulder press': 'seated-db-press',
+    'seated dumbbell shoulder press': 'seated-db-press',
     'pull up': 'pull-up',
     'pullup': 'pull-up',
     'pullups': 'pull-up',
@@ -347,30 +430,51 @@ export class RoutineImporterService {
     'barbell row': 'barbell-row',
     'bent over row': 'barbell-row',
     'bent over barbell row': 'barbell-row',
-    'dumbbell row': 'single-arm-chest-supported-dumbbell-row',
+    'dumbbell row': 'bent-over-db-row',
+    'chest supported dumbbell row': 'chest-supported-db-row',
+    'dumbbell incline bench row': 'chest-supported-db-row',
+    'incline dumbbell bench row': 'chest-supported-db-row',
+    'incline dumbbell row': 'chest-supported-db-row',
+    'dumbbell incline row': 'chest-supported-db-row',
+    'bent over dumbbell row': 'bent-over-db-row',
+    'dumbbell bent over row': 'bent-over-db-row',
     'one arm dumbbell row': 'single-arm-chest-supported-dumbbell-row',
+    'single arm dumbbell row': 'single-arm-db-row',
     'seated cable row': 'seated-cable-row',
     'seated row': 'seated-cable-row',
     'cable row': 'seated-cable-row',
     'lateral raise': 'lateral-raise',
     'side lateral raise': 'lateral-raise',
     'dumbbell lateral raise': 'lateral-raise',
+    'reverse fly': 'dumbbell-reverse-fly',
+    'dumbbell reverse fly': 'dumbbell-reverse-fly',
     'face pull': 'face-pull',
     'barbell curl': 'barbell-curl',
     'bicep curl': 'bicep-curl',
     'dumbbell curl': 'bicep-curl',
     'dumbbell bicep curl': 'bicep-curl',
+    'alternating dumbbell bicep curl': 'bicep-curl',
     'hammer curl': 'hammer-curl',
     'dumbbell hammer curl': 'hammer-curl',
+    'alternating dumbbell hammer curl': 'hammer-curl',
     'tricep pushdown': 'tricep-pushdown',
     'triceps pushdown': 'tricep-pushdown',
+    'dumbbell tricep press': 'dumbbell-tricep-extension',
+    'dumbbell seated tricep press': 'seated-dumbbell-tricep-extension',
+    'seated dumbbell tricep press': 'seated-dumbbell-tricep-extension',
+    'seated tricep press': 'seated-dumbbell-tricep-extension',
+    'seated dumbbell tricep extension': 'seated-dumbbell-tricep-extension',
+    'dumbbell tricep extension': 'dumbbell-tricep-extension',
+    'overhead tricep extension': 'overhead-tricep-extension',
     'skull crusher': 'skull-crusher',
     'skull crushers': 'skull-crusher',
     'leg press': 'leg-press',
     'leg extension': 'leg-extension',
     'seated leg curl': 'seated-leg-curl',
     'calf raise': 'standing-calf-raise',
+    'dumbbell calf raise': 'dumbbell-calf-raise',
     'standing calf raise': 'standing-calf-raise',
+    'bulgarian split squat': 'bulgarian-split-squat',
     'plank': 'plank',
   };
 
@@ -392,6 +496,7 @@ export class RoutineImporterService {
       .replace(/\(.*?\)/g, '')
       .replace(/\[.*?\]/g, '')
       .replace(/[^a-z0-9\s]/g, ' ')
+      .replace(/\b(?:normal|standard|regular|alternating|alternate|alt)\b/g, ' ')
       .replace(/\bbb\b/g, 'barbell')
       .replace(/\bdb\b/g, 'dumbbell')
       .replace(/\binc\b/g, 'incline')
@@ -407,7 +512,14 @@ export class RoutineImporterService {
       .replace(/\bcalves\b/g, 'calf')
       .replace(/\bflyes\b/g, 'fly')
       .replace(/\bflye\b/g, 'fly')
+      .replace(/\bflies\b/g, 'fly')
       .replace(/\bflys\b/g, 'fly')
+      .replace(/\bdips\b/g, 'dip')
+      .replace(/\bpush\s*ups?\b/g, 'push up')
+      .replace(/\bpull\s*ups?\b/g, 'pull up')
+      .replace(/\bchin\s*ups?\b/g, 'chin up')
+      .replace(/\brows\b/g, 'row')
+      .replace(/\bsquats\b/g, 'squat')
       .replace(/\bcurls\b/g, 'curl')
       .replace(/\braises\b/g, 'raise')
       .replace(/\s+/g, ' ')
@@ -473,11 +585,11 @@ export class RoutineImporterService {
 
       const dbTokens = new Set(cleanDbName.split(' ').filter((t) => t.length > 1));
 
-      // 1. Critical Angle Check: Incline / Decline / Flat
-      const qIncline = queryTokens.has('incline');
-      const dbIncline = dbTokens.has('incline');
+      // 1. Critical Angle Check: Incline / Decline (only strict for presses/flies, not chest-supported bench rows)
+      const qIncline = queryTokens.has('incline') && !queryTokens.has('row');
+      const dbIncline = dbTokens.has('incline') && !dbTokens.has('row');
       if (qIncline !== dbIncline) {
-        continue; // Incline exercises can NEVER match non-incline exercises
+        continue; // Incline presses/flies must not match flat presses/flies
       }
 
       const qDecline = queryTokens.has('decline');
@@ -486,10 +598,19 @@ export class RoutineImporterService {
         continue; // Decline exercises can NEVER match non-decline exercises
       }
 
-      // 2. Action Family Protection (e.g. flyes vs curl vs press vs row)
+      // 2. Action Family Protection (e.g. fly vs curl vs press vs row; allow tricep press <-> extension/pushdown)
       let actionConflict = false;
       for (const act of RoutineImporterService.ACTION_FAMILIES) {
-        if (cleanQuery.includes(act) && !cleanDbName.includes(act)) {
+        const hasQ = act.includes(' ') ? cleanQuery.includes(act) : queryTokens.has(act);
+        const hasDb = act.includes(' ') ? cleanDbName.includes(act) : dbTokens.has(act);
+        if (hasQ && !hasDb) {
+          if (
+            act === 'press' &&
+            cleanQuery.includes('tricep') &&
+            (cleanDbName.includes('extension') || cleanDbName.includes('pushdown'))
+          ) {
+            continue;
+          }
           actionConflict = true;
           break;
         }
@@ -583,15 +704,18 @@ export class RoutineImporterService {
     return RoutineImporterService.staticNormalize(name);
   }
 
+  private syntheticIdSeq = 0;
+
   /**
    * Constructs a graceful synthetic DbExercise if user entered a custom/novel movement.
    */
   private createSyntheticExercise(name: string, targetMuscle?: string): DbExercise {
-    const slug = name.toLowerCase().replace(/[^a-z0-9]/g, '_').slice(0, 40);
+    const safeName = (name || 'Custom Exercise').trim() || 'Custom Exercise';
+    const slug = safeName.toLowerCase().replace(/[^a-z0-9]/g, '_').slice(0, 40) || 'custom';
     const muscle = targetMuscle || 'chest';
     return {
-      id: `imported_${slug}_${Date.now()}`,
-      name_en: name.trim(),
+      id: `imported_${slug}_${Date.now()}_${++this.syntheticIdSeq}`,
+      name_en: safeName,
       primary_muscles: [muscle],
       secondary_muscles: [],
       equipment: 'barbell',
@@ -619,9 +743,13 @@ export class RoutineImporterService {
     raw: AiImportedRoutine,
     matchedDays: MatchedDayResult[]
   ): GeneratedProgram {
-    const splitType = (raw.split_type || 'upper-lower') as SplitType;
-    const difficulty = (raw.difficulty || 'intermediate') as DifficultyType;
-    const daysPerWeek = Math.min(6, Math.max(2, matchedDays.length));
+    const validSplits: SplitType[] = ['ppl', 'upper-lower', 'full-body', 'arnold', 'phul', 'bro'];
+    const rawSplit = String(raw.split_type || '').toLowerCase() as SplitType;
+    const splitType: SplitType = validSplits.includes(rawSplit) ? rawSplit : 'upper-lower';
+
+    const validDifficulties: DifficultyType[] = ['beginner', 'intermediate', 'advanced'];
+    const rawDifficulty = String(raw.difficulty || '').toLowerCase() as DifficultyType;
+    const difficulty: DifficultyType = validDifficulties.includes(rawDifficulty) ? rawDifficulty : 'intermediate';
     const assignedDays = assignWeekdaysToDays(matchedDays.map((d) => d.day_name));
 
     const settings: GeneratorSettings = {

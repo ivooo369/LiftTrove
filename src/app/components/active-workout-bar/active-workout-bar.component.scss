@@ -4,7 +4,7 @@
 
 .active-workout-bar {
   position: fixed;
-  bottom: 0.875rem;
+  bottom: calc(0.875rem + var(--mobile-bottom-nav-h, 0px) + env(safe-area-inset-bottom, 0px));
   left: 50%;
   transform: translateX(-50%);
   width: calc(100% - 1.5rem);

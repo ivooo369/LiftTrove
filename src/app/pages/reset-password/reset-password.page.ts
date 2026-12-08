@@ -20,6 +20,8 @@ export class ResetPasswordPage implements OnInit, OnDestroy {
   busy = false;
 
   private recoverySub?: Subscription;
+  private destroyed = false;
+  private acceptingRecovery = false;
 
   constructor(
     private authService: AuthService,
@@ -32,14 +34,15 @@ export class ResetPasswordPage implements OnInit, OnDestroy {
     // URL - verify the link immediately. The SDK
     // fires PASSWORD_RECOVERY on success, handled below via receiveRecovery().
     Promise.resolve(this.tryTokenHash()).then(() => {
+      if (this.destroyed) return;
       // The recovery session may have been detected during app boot (before
       // this page loaded) or right now - handle both via flag + stream.
       if (this.authService.recoveryPending) {
-        this.acceptRecovery();
+        void this.acceptRecovery();
         return;
       }
       this.recoverySub = this.authService.recovery$.subscribe(() =>
-        this.acceptRecovery()
+        void this.acceptRecovery()
       );
     });
   }
@@ -58,23 +61,32 @@ export class ResetPasswordPage implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.destroyed = true;
     this.recoverySub?.unsubscribe();
   }
 
   private async acceptRecovery() {
-    if (this.recoveryReady) {
+    if (this.recoveryReady || this.acceptingRecovery) {
       return;
     }
-    this.authService.acknowledgeRecovery();
-    const session = await this.authService.refreshSession();
-    if (!session) {
-      this.expired = true;
-      return;
+    this.acceptingRecovery = true;
+    try {
+      this.authService.acknowledgeRecovery();
+      const session = await this.authService.refreshSession();
+      if (!session) {
+        this.expired = true;
+        return;
+      }
+      this.recoveryReady = true;
+    } finally {
+      this.acceptingRecovery = false;
     }
-    this.recoveryReady = true;
   }
 
   async setNewPassword() {
+    if (this.busy) {
+      return;
+    }
     if (this.password.length < 8) {
       await this.toastService.error('Password must be at least 8 characters.');
       return;
@@ -85,8 +97,13 @@ export class ResetPasswordPage implements OnInit, OnDestroy {
     }
 
     this.busy = true;
-    const { error } = await this.authService.updatePassword(this.password);
-    this.busy = false;
+    let error: { message?: string } | null = null;
+    try {
+      const res = await this.authService.updatePassword(this.password);
+      error = res.error;
+    } finally {
+      this.busy = false;
+    }
 
     if (error) {
       await this.toastService.error(

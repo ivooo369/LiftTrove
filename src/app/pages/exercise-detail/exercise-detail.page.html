@@ -7,7 +7,7 @@
       <!-- Loading -->
       @if (loading()) {
         <div class="state-block">
-          <ion-spinner name="crescent"></ion-spinner>
+          <ion-spinner name="crescent" color="tertiary"></ion-spinner>
           <p class="ion-text-medium">Loading exercise...</p>
         </div>
       }
@@ -46,7 +46,7 @@
                 <div class="section left-section">
                   <h2>Target Muscles</h2>
                   <div class="muscle-cards-grid">
-                    @for (m of ex.primary_muscles; track m) {
+                    @for (m of orderedMuscles(ex, 'primary'); track m) {
                       <div class="muscle-card primary-card">
                         @if (muscleImg(m); as mImg) {
                           <div class="muscle-card-img-wrap">
@@ -59,7 +59,7 @@
                         </div>
                       </div>
                     }
-                    @for (s of ex.secondary_muscles; track s) {
+                    @for (s of orderedMuscles(ex, 'secondary'); track s) {
                       <div class="muscle-card secondary-card">
                         @if (muscleImg(s); as sImg) {
                           <div class="muscle-card-img-wrap">
@@ -73,6 +73,7 @@
                       </div>
                     }
                   </div>
+                  <app-muscle-breakdown [exercise]="ex"></app-muscle-breakdown>
                 </div>
               </div>
             }
@@ -106,7 +107,7 @@
               }
               @if (ex.body_part) {
                 <span class="meta">
-                  <ion-icon name="body-outline"></ion-icon>{{ capitalize(ex.body_part.replace('_', ' ')) }}
+                  <ion-icon name="body-outline"></ion-icon>{{ capitalize(ex.body_part.split('_').join(' ')) }}
                 </span>
               }
               @if (ex.is_unilateral) {
@@ -121,7 +122,7 @@
               }
               @if (ex.variation_group) {
                 <span class="meta variation-pill">
-                  <ion-icon name="git-branch-outline"></ion-icon>{{ capitalize(ex.variation_group.replace('-', ' ')) }} Family
+                  <ion-icon name="git-branch-outline"></ion-icon>{{ capitalize(ex.variation_group.split('-').join(' ')) }} Family
                 </span>
               }
             </div>
@@ -180,6 +181,7 @@
                 <p class="description-text">{{ ex.description_en }}</p>
               </div>
             }
+            <app-exercise-insights [exercise]="ex"></app-exercise-insights>
             @if (ex.instructions_en.length > 0) {
               <div class="section">
                 <h2>Instructions</h2>
@@ -201,7 +203,7 @@
               </div>
             }
 
-          </div>
+            </div>
           <!-- Muscle heatmap -->
           @if (ex.primary_muscles.length > 0 || ex.secondary_muscles.length > 0) {
             <div class="detail-heatmap">
@@ -224,7 +226,7 @@
           <!-- Similar exercises -->
           @if (similar().length > 0) {
             <div class="similar-section">
-              <h2>{{ ex.variation_group ? capitalize(ex.variation_group.replace('-', ' ')) + ' Variations & Similar' : 'Similar Exercises' }}</h2>
+              <h2>{{ ex.variation_group ? capitalize(ex.variation_group.split('-').join(' ')) + ' Variations & Similar' : 'Similar Exercises' }}</h2>
               <div class="similar-grid">
                 @for (sim of similar(); track trackById(i, sim); let i = $index) {
                   <app-exercise-card class="similar-card"
@@ -236,5 +238,7 @@
         </div>
       }
     </div>
+
+    <app-footer></app-footer>
   </div>
 </ion-content>

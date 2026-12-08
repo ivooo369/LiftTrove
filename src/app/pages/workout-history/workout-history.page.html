@@ -3,126 +3,109 @@
     <div class="page-footer-shell__body">
       <div class="history-container">
         <!-- HERO HEADER WITH LIFETIME ATHLETE STATS -->
-    <header class="history-hero">
-      <div class="hero-top-row">
-        <div class="hero-badge">
-          <ion-icon name="trending-up-outline"></ion-icon>
-          <span>ATHLETE PROGRESSION</span>
-        </div>
-        <div class="hero-actions">
-          <button type="button" class="hero-sync-btn hero-pdf-btn" (click)="exportPdf()" title="Download PDF Progress Report">
-            <ion-icon name="document-text-outline"></ion-icon>
-            <span>PDF Report</span>
+        <header class="history-hero">
+          <div class="hero-top-row">
+            <div class="hero-badge">
+              <ion-icon name="trending-up-outline"></ion-icon>
+              <span>ATHLETE PROGRESSION</span>
+            </div>
+            <div class="hero-actions">
+              <button type="button" class="hero-sync-btn hero-pdf-btn" (click)="exportPdf()"
+                title="Download PDF Progress Report">
+                <ion-icon name="document-text-outline"></ion-icon>
+                <span>PDF Report</span>
+              </button>
+              <button type="button" class="hero-sync-btn" (click)="historyService.loadHistory(true); bodyweightService.loadLogs(true)"
+                title="Sync with Cloud">
+                <ion-icon name="sync-outline"></ion-icon>
+                <span>Sync</span>
+              </button>
+            </div>
+          </div>
+
+          <h1 class="hero-title">TRAINING LOGBOOK & ANALYTICS</h1>
+          <p class="hero-subtitle">
+            Track your strength curves, estimated 1RMs, and personal records over time.
+          </p>
+
+          <!-- LIFETIME STATS STRIP -->
+          @if (historyService.lifetimeStats(); as stats) {
+          <div class="lifetime-stats-strip">
+            <div class="stat-pill">
+              <span class="stat-num">{{ stats.totalWorkouts }}</span>
+              <span class="stat-txt">WORKOUTS</span>
+            </div>
+            <div class="stat-divider"></div>
+            <div class="stat-pill">
+              <span class="stat-num">{{ stats.totalVolume | number }}</span>
+              <span class="stat-txt">{{ athleteUnits.toUpperCase() }} LIFTED</span>
+            </div>
+            <div class="stat-divider"></div>
+            <div class="stat-pill">
+              <span class="stat-num">{{ stats.totalSets }}</span>
+              <span class="stat-txt">SETS LOGGED</span>
+            </div>
+            <div class="stat-divider"></div>
+            <div class="stat-pill highlight">
+              <span class="stat-num">{{ stats.totalPrs }}</span>
+              <span class="stat-txt">ALL-TIME PRs</span>
+            </div>
+          </div>
+          }
+        </header>
+
+        <!-- NAVIGATION TABS -->
+        <div class="history-tabs-nav">
+          <button type="button" class="nav-tab-btn" [class.active]="activeTab() === 'analytics'"
+            (click)="setTab('analytics')">
+            <ion-icon name="analytics-outline"></ion-icon>
+            <span>Progression Curves</span>
           </button>
-          <button type="button" class="hero-sync-btn" (click)="historyService.loadHistory(true)" title="Sync with Cloud">
-            <ion-icon name="sync-outline"></ion-icon>
-            <span>Sync</span>
+          <button type="button" class="nav-tab-btn" [class.active]="activeTab() === 'history'"
+            (click)="setTab('history')">
+            <ion-icon name="calendar-outline"></ion-icon>
+            <span>Workout Logs ({{ historyService.workoutLogs().length }})</span>
+          </button>
+          <button type="button" class="nav-tab-btn" [class.active]="activeTab() === 'prs'" (click)="setTab('prs')">
+            <ion-icon name="trophy-outline"></ion-icon>
+            <span>PR Trophy Shelf ({{ historyService.prs().length }})</span>
+          </button>
+          <button type="button" class="nav-tab-btn" [class.active]="activeTab() === 'bodyweight'"
+            (click)="setTab('bodyweight')">
+            <ion-icon name="scale-outline"></ion-icon>
+            <span>Bodyweight ({{ bodyweightService.logs().length }})</span>
+          </button>
+          <button type="button" class="nav-tab-btn" [class.active]="activeTab() === 'backup'"
+            (click)="setTab('backup')">
+            <ion-icon name="cloud-download-outline"></ion-icon>
+            <span>Data & Export</span>
           </button>
         </div>
-      </div>
 
-      <h1 class="hero-title">TRAINING LOGBOOK & ANALYTICS</h1>
-      <p class="hero-subtitle">
-        Track your strength curves, estimated 1RMs, and personal records over time.
-      </p>
-
-      <!-- LIFETIME STATS STRIP -->
-      @if (historyService.lifetimeStats(); as stats) {
-        <div class="lifetime-stats-strip">
-          <div class="stat-pill">
-            <span class="stat-num">{{ stats.totalWorkouts }}</span>
-            <span class="stat-txt">WORKOUTS</span>
-          </div>
-          <div class="stat-divider"></div>
-          <div class="stat-pill">
-            <span class="stat-num">{{ stats.totalVolume | number }}</span>
-            <span class="stat-txt">KG LIFTED</span>
-          </div>
-          <div class="stat-divider"></div>
-          <div class="stat-pill">
-            <span class="stat-num">{{ stats.totalSets }}</span>
-            <span class="stat-txt">SETS LOGGED</span>
-          </div>
-          <div class="stat-divider"></div>
-          <div class="stat-pill highlight">
-            <span class="stat-num">{{ stats.totalPrs }}</span>
-            <span class="stat-txt">ALL-TIME PRs</span>
-          </div>
-        </div>
-      }
-    </header>
-
-    <!-- NAVIGATION TABS -->
-    <div class="history-tabs-nav">
-      <button
-        type="button"
-        class="nav-tab-btn"
-        [class.active]="activeTab() === 'analytics'"
-        (click)="setTab('analytics')"
-      >
-        <ion-icon name="analytics-outline"></ion-icon>
-        <span>Progression Curves</span>
-      </button>
-      <button
-        type="button"
-        class="nav-tab-btn"
-        [class.active]="activeTab() === 'history'"
-        (click)="setTab('history')"
-      >
-        <ion-icon name="calendar-outline"></ion-icon>
-        <span>Workout Logs ({{ historyService.workoutLogs().length }})</span>
-      </button>
-      <button
-        type="button"
-        class="nav-tab-btn"
-        [class.active]="activeTab() === 'prs'"
-        (click)="setTab('prs')"
-      >
-        <ion-icon name="trophy-outline"></ion-icon>
-        <span>PR Trophy Shelf ({{ historyService.prs().length }})</span>
-      </button>
-      <button
-        type="button"
-        class="nav-tab-btn"
-        [class.active]="activeTab() === 'bodyweight'"
-        (click)="setTab('bodyweight')"
-      >
-        <ion-icon name="scale-outline"></ion-icon>
-        <span>Bodyweight ({{ bodyweightService.logs().length }})</span>
-      </button>
-      <button
-        type="button"
-        class="nav-tab-btn"
-        [class.active]="activeTab() === 'backup'"
-        (click)="setTab('backup')"
-      >
-        <ion-icon name="cloud-download-outline"></ion-icon>
-        <span>Data & Export</span>
-      </button>
-    </div>
-
-    <!-- TAB 1: PROGRESSION & STRENGTH CHARTS -->
-    @if (activeTab() === 'analytics') {
-      <div class="tab-pane analytics-pane">
-        @if (historyService.loggedExercisesList().length === 0) {
+        <!-- TAB 1: PROGRESSION & STRENGTH CHARTS -->
+        @if (activeTab() === 'analytics') {
+        <div class="tab-pane analytics-pane">
+          @if (historyService.loggedExercisesList().length === 0) {
           <div class="empty-history-card">
             <ion-icon name="barbell-outline" class="empty-icon"></ion-icon>
             <h3>No Logged Exercises Yet</h3>
-            <p>Complete a workout session using the active tracker to start graphing your strength curves and personal records!</p>
+            <p>Complete a workout session using the active tracker to start graphing your strength curves and personal
+              records!</p>
             <button type="button" class="gold-cta-btn" (click)="goToDiscovery()">
               <ion-icon name="flame-outline"></ion-icon>
               <span>Browse Programs & Start Workout</span>
             </button>
           </div>
-        } @else {
+          } @else {
           <!-- EXERCISE & METRIC SELECTOR STRIP -->
           <div class="chart-controls-box">
             <div class="exercise-picker-col">
               <label for="exercise-select" class="picker-label">EXERCISE TO GRAPH</label>
               <div class="custom-select-wrap">
-                <select id="exercise-select" class="custom-select" [value]="selectedExerciseId() || ''" (change)="onExerciseChange($event)">
+                <select id="exercise-select" class="custom-select" [value]="selectedExerciseId() || ''"
+                  (change)="onExerciseChange($event)">
                   @for (ex of historyService.loggedExercisesList(); track ex.id) {
-                    <option [value]="ex.id">{{ ex.name }}</option>
+                  <option [value]="ex.id">{{ ex.name }}</option>
                   }
                 </select>
                 <ion-icon name="chevron-down-outline" class="select-chevron"></ion-icon>
@@ -132,28 +115,16 @@
             <div class="metric-picker-col">
               <span class="picker-label">METRIC</span>
               <div class="metric-btn-group">
-                <button
-                  type="button"
-                  class="metric-pill"
-                  [class.active]="chartMetric() === 'e1rm'"
-                  (click)="setChartMetric('e1rm')"
-                >
+                <button type="button" class="metric-pill" [class.active]="chartMetric() === 'e1rm'"
+                  (click)="setChartMetric('e1rm')">
                   Estimated 1RM
                 </button>
-                <button
-                  type="button"
-                  class="metric-pill"
-                  [class.active]="chartMetric() === 'max_weight'"
-                  (click)="setChartMetric('max_weight')"
-                >
+                <button type="button" class="metric-pill" [class.active]="chartMetric() === 'max_weight'"
+                  (click)="setChartMetric('max_weight')">
                   Max Weight
                 </button>
-                <button
-                  type="button"
-                  class="metric-pill"
-                  [class.active]="chartMetric() === 'volume'"
-                  (click)="setChartMetric('volume')"
-                >
+                <button type="button" class="metric-pill" [class.active]="chartMetric() === 'volume'"
+                  (click)="setChartMetric('volume')">
                   Total Volume
                 </button>
               </div>
@@ -162,415 +133,423 @@
             <div class="timeframe-picker-col">
               <span class="picker-label">RANGE</span>
               <div class="timeframe-btn-group">
-                <button type="button" class="tf-btn" [class.active]="timeframe() === '1M'" (click)="setTimeframe('1M')">1M</button>
-                <button type="button" class="tf-btn" [class.active]="timeframe() === '3M'" (click)="setTimeframe('3M')">3M</button>
-                <button type="button" class="tf-btn" [class.active]="timeframe() === '6M'" (click)="setTimeframe('6M')">6M</button>
-                <button type="button" class="tf-btn" [class.active]="timeframe() === '1Y'" (click)="setTimeframe('1Y')">1Y</button>
-                <button type="button" class="tf-btn" [class.active]="timeframe() === 'ALL'" (click)="setTimeframe('ALL')">ALL</button>
+                <button type="button" class="tf-btn" [class.active]="timeframe() === '1M'"
+                  (click)="setTimeframe('1M')">1M</button>
+                <button type="button" class="tf-btn" [class.active]="timeframe() === '3M'"
+                  (click)="setTimeframe('3M')">3M</button>
+                <button type="button" class="tf-btn" [class.active]="timeframe() === '6M'"
+                  (click)="setTimeframe('6M')">6M</button>
+                <button type="button" class="tf-btn" [class.active]="timeframe() === '1Y'"
+                  (click)="setTimeframe('1Y')">1Y</button>
+                <button type="button" class="tf-btn" [class.active]="timeframe() === 'ALL'"
+                  (click)="setTimeframe('ALL')">ALL</button>
               </div>
             </div>
           </div>
 
           <!-- THE SVG PROGRESSION CHART -->
           @if (chartData(); as c) {
-            <div class="chart-card">
-              <div class="chart-card-header">
-                <div class="chart-headline">
-                  <span class="chart-metric-title">
-                    {{ chartMetric() === 'e1rm' ? 'Estimated 1-Rep Max (Epley)' : chartMetric() === 'max_weight' ? 'Peak Weight Lifted' : 'Session Volume' }}
-                  </span>
-                  @if (c.trendDelta !== 0) {
-                    <span class="trend-badge" [class.positive]="c.trendDelta > 0" [class.negative]="c.trendDelta < 0">
-                      {{ c.trendDelta > 0 ? '+' : '' }}{{ c.trendDelta }} kg ({{ c.trendDelta > 0 ? '+' : '' }}{{ c.trendPct }}%)
-                    </span>
-                  }
-                </div>
-                <div class="chart-summary-tag">
-                  {{ c.svgPoints.length }} {{ c.svgPoints.length === 1 ? 'session' : 'sessions' }} recorded
-                </div>
-              </div>
-
-              <!-- SVG CANVAS -->
-              <div class="svg-wrapper">
-                <svg
-                  [attr.viewBox]="'0 0 ' + svgWidth + ' ' + svgHeight"
-                  class="progression-svg"
-                  preserveAspectRatio="xMidYMid meet"
-                >
-                  <defs>
-                    <linearGradient id="goldGradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stop-color="#e5b13a" stop-opacity="0.3" />
-                      <stop offset="100%" stop-color="#e5b13a" stop-opacity="0.0" />
-                    </linearGradient>
-                    <linearGradient id="lineGlow" x1="0" y1="0" x2="1" y2="0">
-                      <stop offset="0%" stop-color="#f59e0b" />
-                      <stop offset="50%" stop-color="#e5b13a" />
-                      <stop offset="100%" stop-color="#ffd56b" />
-                    </linearGradient>
-                  </defs>
-
-                  <!-- Horizontal Grid Lines -->
-                  <line [attr.x1]="paddingX" [attr.y1]="paddingTop" [attr.x2]="svgWidth - paddingX" [attr.y2]="paddingTop" class="grid-line" />
-                  <line [attr.x1]="paddingX" [attr.y1]="svgHeight / 2" [attr.x2]="svgWidth - paddingX" [attr.y2]="svgHeight / 2" class="grid-line" />
-                  <line [attr.x1]="paddingX" [attr.y1]="svgHeight - paddingBottom" [attr.x2]="svgWidth - paddingX" [attr.y2]="svgHeight - paddingBottom" class="grid-line grid-line--bottom" />
-
-                  <!-- Y-Axis labels -->
-                  <text [attr.x]="paddingX - 10" [attr.y]="paddingTop + 4" class="axis-label" text-anchor="end">{{ c.yMax }}</text>
-                  <text [attr.x]="paddingX - 10" [attr.y]="svgHeight / 2 + 4" class="axis-label" text-anchor="end">{{ Math.round((c.yMax + c.yMin) / 2) }}</text>
-                  <text [attr.x]="paddingX - 10" [attr.y]="svgHeight - paddingBottom + 4" class="axis-label" text-anchor="end">{{ c.yMin }}</text>
-
-                  <!-- Shaded Area Polygon -->
-                  @if (c.areaD) {
-                    <path [attr.d]="c.areaD" fill="url(#goldGradient)" />
-                  }
-
-                  <!-- Stroke Line -->
-                  @if (c.pathD) {
-                    <path [attr.d]="c.pathD" fill="none" stroke="url(#lineGlow)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-                  }
-
-                  <!-- Data Point Dots & Clickable Hit Areas -->
-                  @for (pt of c.svgPoints; track pt.data.workoutLogId; let idx = $index) {
-                    <g
-                      class="chart-node"
-                      [class.hovered]="hoveredPointIndex() === idx"
-                      (mouseenter)="setHoveredPoint(idx)"
-                      (mouseleave)="setHoveredPoint(null)"
-                      (click)="setHoveredPoint(idx)"
-                    >
-                      <circle [attr.cx]="pt.x" [attr.y]="pt.y" r="14" fill="transparent" class="hit-area" />
-                      <circle [attr.cx]="pt.x" [attr.y]="pt.y" r="5" class="outer-dot" />
-                      <circle [attr.cx]="pt.x" [attr.y]="pt.y" r="2.5" class="inner-dot" />
-
-                      <!-- X-Axis Date Labels -->
-                      <text [attr.x]="pt.x" [attr.y]="svgHeight - paddingBottom + 20" class="x-axis-date" text-anchor="middle">
-                        {{ pt.data.formattedDate }}
-                      </text>
-                    </g>
-                  }
-                </svg>
-
-                <!-- Tooltip Overlay -->
-                @if (hoveredPointIndex() !== null && c.svgPoints[hoveredPointIndex()!]; as activePt) {
-                  <div
-                    class="chart-tooltip"
-                    [style.left.%]="(activePt.x / svgWidth) * 100"
-                    [style.top.px]="activePt.y - 12"
-                  >
-                    <div class="tooltip-header">
-                      <span>{{ activePt.data.formattedDate }}</span>
-                      <span class="tooltip-routine">{{ activePt.data.programTitle }}</span>
-                    </div>
-                    <div class="tooltip-body">
-                      <div class="tt-stat"><strong>Peak Weight:</strong> {{ activePt.data.maxWeight }} kg ({{ activePt.data.repsAtMax }} reps)</div>
-                      <div class="tt-stat"><strong>Est. 1RM:</strong> {{ activePt.data.bestE1rm }} kg</div>
-                      <div class="tt-stat"><strong>Total Volume:</strong> {{ activePt.data.totalVolume | number }} kg</div>
-                    </div>
-                  </div>
+          <div class="chart-card">
+            <div class="chart-card-header">
+              <div class="chart-headline">
+                <span class="chart-metric-title">
+                  {{ chartMetric() === 'e1rm' ? 'Estimated 1-Rep Max (Epley)' : chartMetric() === 'max_weight' ? 'Peak
+                  Weight Lifted' : 'Session Volume' }}
+                </span>
+                @if (c.trendDelta !== 0) {
+                <span class="trend-badge" [class.positive]="c.trendDelta > 0" [class.negative]="c.trendDelta < 0">
+                  {{ c.trendDelta > 0 ? '+' : '' }}{{ c.trendDelta }} {{ athleteUnits }} ({{ c.trendDelta > 0 ? '+' : '' }}{{ c.trendPct
+                  }}%)
+                </span>
                 }
               </div>
+              <div class="chart-summary-tag">
+                {{ c.svgPoints.length }} {{ c.svgPoints.length === 1 ? 'session' : 'sessions' }} recorded
+              </div>
             </div>
-          }
-        }
-      </div>
-    }
 
-    <!-- TAB 2: WORKOUT LOGS TIMELINE -->
-    @if (activeTab() === 'history') {
-      <div class="tab-pane history-pane">
-        @if (historyService.workoutLogs().length === 0) {
+            <!-- SVG CANVAS -->
+            <div class="svg-wrapper">
+              <svg [attr.viewBox]="'0 0 ' + svgWidth + ' ' + svgHeight" class="progression-svg"
+                preserveAspectRatio="xMidYMid meet">
+                <defs>
+                  <linearGradient id="goldGradient" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#e5b13a" stop-opacity="0.3" />
+                    <stop offset="100%" stop-color="#e5b13a" stop-opacity="0.0" />
+                  </linearGradient>
+                  <linearGradient id="lineGlow" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stop-color="#f59e0b" />
+                    <stop offset="50%" stop-color="#e5b13a" />
+                    <stop offset="100%" stop-color="#ffd56b" />
+                  </linearGradient>
+                </defs>
+
+                <!-- Horizontal Grid Lines -->
+                <line [attr.x1]="paddingX" [attr.y1]="paddingTop" [attr.x2]="svgWidth - paddingX" [attr.y2]="paddingTop"
+                  class="grid-line" />
+                <line [attr.x1]="paddingX" [attr.y1]="svgHeight / 2" [attr.x2]="svgWidth - paddingX"
+                  [attr.y2]="svgHeight / 2" class="grid-line" />
+                <line [attr.x1]="paddingX" [attr.y1]="svgHeight - paddingBottom" [attr.x2]="svgWidth - paddingX"
+                  [attr.y2]="svgHeight - paddingBottom" class="grid-line grid-line--bottom" />
+
+                <!-- Y-Axis labels -->
+                <text [attr.x]="paddingX - 10" [attr.y]="paddingTop + 4" class="axis-label" text-anchor="end">{{ c.yMax
+                  }}</text>
+                <text [attr.x]="paddingX - 10" [attr.y]="svgHeight / 2 + 4" class="axis-label" text-anchor="end">{{
+                  Math.round((c.yMax + c.yMin) / 2) }}</text>
+                <text [attr.x]="paddingX - 10" [attr.y]="svgHeight - paddingBottom + 4" class="axis-label"
+                  text-anchor="end">{{ c.yMin }}</text>
+
+                <!-- Shaded Area Polygon -->
+                @if (c.areaD) {
+                <path [attr.d]="c.areaD" fill="url(#goldGradient)" />
+                }
+
+                <!-- Stroke Line -->
+                @if (c.pathD) {
+                <path [attr.d]="c.pathD" fill="none" stroke="url(#lineGlow)" stroke-width="3" stroke-linecap="round"
+                  stroke-linejoin="round" />
+                }
+
+                <!-- Data Point Dots & Clickable Hit Areas -->
+                @for (pt of c.svgPoints; track pt.data.workoutLogId; let idx = $index) {
+                <g class="chart-node" [class.hovered]="hoveredPointIndex() === idx" (mouseenter)="setHoveredPoint(idx)"
+                  (mouseleave)="setHoveredPoint(null)" (click)="setHoveredPoint(idx)">
+                  <circle [attr.cx]="pt.x" [attr.y]="pt.y" r="14" fill="transparent" class="hit-area" />
+                  <circle [attr.cx]="pt.x" [attr.y]="pt.y" r="5" class="outer-dot" />
+                  <circle [attr.cx]="pt.x" [attr.y]="pt.y" r="2.5" class="inner-dot" />
+
+                  <!-- X-Axis Date Labels -->
+                  <text [attr.x]="pt.x" [attr.y]="svgHeight - paddingBottom + 20" class="x-axis-date"
+                    text-anchor="middle">
+                    {{ pt.data.formattedDate }}
+                  </text>
+                </g>
+                }
+              </svg>
+
+              <!-- Tooltip Overlay -->
+              @if (hoveredPointIndex() !== null && c.svgPoints[hoveredPointIndex()!]; as activePt) {
+              <div class="chart-tooltip"
+                [style.left.%]="Math.min(82, Math.max(18, (activePt.x / svgWidth) * 100))"
+                [style.top.%]="(activePt.y / svgHeight) * 100">
+                <div class="tooltip-header">
+                  <span>{{ activePt.data.formattedDate }}</span>
+                  <span class="tooltip-routine">{{ activePt.data.programTitle }}</span>
+                </div>
+                <div class="tooltip-body">
+                  <div class="tt-stat"><strong>Peak Weight:</strong> {{ activePt.data.maxWeight }} {{ athleteUnits }} ({{
+                    activePt.data.repsAtMax }} reps)</div>
+                  <div class="tt-stat"><strong>Est. 1RM:</strong> {{ activePt.data.bestE1rm }} {{ athleteUnits }}</div>
+                  <div class="tt-stat"><strong>Total Volume:</strong> {{ activePt.data.totalVolume | number }} {{ athleteUnits }}</div>
+                </div>
+              </div>
+              }
+            </div>
+          </div>
+          }
+          }
+        </div>
+        }
+
+        <!-- TAB 2: WORKOUT LOGS TIMELINE -->
+        @if (activeTab() === 'history') {
+        <div class="tab-pane history-pane">
+          @if (historyService.workoutLogs().length === 0) {
           <div class="empty-history-card">
             <ion-icon name="calendar-outline" class="empty-icon"></ion-icon>
             <h3>No Workout Sessions Recorded</h3>
-            <p>Every time you hit "Complete Workout" in the gym tracker, your sets, reps, and tonnage will appear in this timeline.</p>
+            <p>Every time you hit "Complete Workout" in the gym tracker, your sets, reps, and tonnage will appear in
+              this timeline.</p>
           </div>
-        } @else {
+          } @else {
           <div class="logs-timeline">
             @for (log of historyService.workoutLogs(); track log.id) {
-              <div class="log-card" [class.expanded]="isLogExpanded(log.id)">
-                <!-- Card Header (Always Visible) -->
-                <div class="log-card-header" (click)="toggleExpandLog(log.id)">
-                  <div class="log-left-col">
-                    <div class="log-date-tag">
-                      <ion-icon name="time-outline"></ion-icon>
-                      <span>{{ formatDate(log.completed_at) }}</span>
-                    </div>
-                    <h3 class="log-program-title">{{ log.program_title }}</h3>
-                    <div class="log-routine-name">{{ log.day_name }}</div>
+            <div class="log-card" [class.expanded]="isLogExpanded(log.id)">
+              <!-- Card Header (Always Visible) -->
+              <div class="log-card-header" (click)="toggleExpandLog(log.id)">
+                <div class="log-left-col">
+                  <div class="log-date-tag">
+                    <ion-icon name="time-outline"></ion-icon>
+                    <span>{{ formatDate(log.completed_at) }}</span>
                   </div>
+                  <h3 class="log-program-title">{{ log.program_title }}</h3>
+                  <div class="log-routine-name">{{ log.day_name }}</div>
+                </div>
 
-                  <div class="log-right-col">
-                    <div class="log-metric-pill">
-                      <span class="metric-val">{{ log.total_volume | number }}</span>
-                      <span class="metric-lbl">{{ log.unit }}</span>
-                    </div>
-                    <div class="log-meta-strip">
-                      <span>{{ formatDuration(log.duration_seconds) }}</span>
-                      <span>•</span>
-                      <span>{{ log.completed_sets }} sets</span>
-                    </div>
+                <div class="log-right-col">
+                  <div class="log-metric-pill">
+                    <span class="metric-val">{{ log.total_volume | number }}</span>
+                    <span class="metric-lbl">{{ log.unit }}</span>
                   </div>
-
-                  <div class="log-expand-icon">
-                    <ion-icon [name]="isLogExpanded(log.id) ? 'chevron-up-outline' : 'chevron-down-outline'"></ion-icon>
+                  <div class="log-meta-strip">
+                    <span>{{ formatDuration(log.duration_seconds) }}</span>
+                    <span>•</span>
+                    <span>{{ log.completed_sets }} sets</span>
                   </div>
                 </div>
 
-                <!-- Card Body (Set-by-set breakdown, shown when expanded) -->
-                @if (isLogExpanded(log.id)) {
-                  <div class="log-expanded-body">
-                    @for (ex of log.sets; track ex.exercise_id) {
-                      <div class="log-exercise-item">
-                        <div class="log-ex-title-row">
-                          <span class="log-ex-title">{{ ex.exercise_name }}</span>
-                          @if (ex.primary_muscles && ex.primary_muscles.length > 0) {
-                            <span class="log-ex-muscle">{{ formatMuscle(ex.primary_muscles[0]) }}</span>
-                          }
-                        </div>
-
-                        <div class="log-sets-table">
-                          @for (set of ex.sets; track set.set_number) {
-                            <div class="log-set-row" [class.incomplete]="!set.completed">
-                              <span class="set-idx">Set {{ set.set_number }}</span>
-                              <span class="set-type-tag">{{ set.set_type }}</span>
-                              <span class="set-numbers">{{ set.weight }} {{ log.unit }} × {{ set.reps }} reps</span>
-                              <span class="set-e1rm-pill">1RM ~{{ set.e1rm }} {{ log.unit }}</span>
-                            </div>
-                          }
-                        </div>
-                      </div>
-                    }
-
-                    <div class="log-footer-actions">
-                      <button type="button" class="log-delete-btn" (click)="confirmDeleteWorkout(log, $event)">
-                        <ion-icon name="trash-outline"></ion-icon>
-                        <span>Delete Entry</span>
-                      </button>
-                    </div>
-                  </div>
-                }
+                <div class="log-expand-icon">
+                  <ion-icon [name]="isLogExpanded(log.id) ? 'chevron-up-outline' : 'chevron-down-outline'"></ion-icon>
+                </div>
               </div>
+
+              <!-- Card Body (Set-by-set breakdown, shown when expanded) -->
+              @if (isLogExpanded(log.id)) {
+              <div class="log-expanded-body">
+                @for (ex of log.sets; track ex.exercise_id) {
+                <div class="log-exercise-item">
+                  <div class="log-ex-title-row">
+                    <span class="log-ex-title">{{ ex.exercise_name }}</span>
+                    @if (ex.primary_muscles && ex.primary_muscles.length > 0) {
+                    <span class="log-ex-muscle">{{ formatMuscle(ex.primary_muscles[0]) }}</span>
+                    }
+                  </div>
+
+                  <div class="log-sets-table">
+                    @for (set of ex.sets; track set.set_number) {
+                    <div class="log-set-row" [class.incomplete]="!set.completed">
+                      <span class="set-idx">Set {{ set.set_number }}</span>
+                      <span class="set-type-tag">{{ set.set_type }}</span>
+                      <span class="set-numbers">{{ set.weight }} {{ log.unit }} × {{ set.reps }} reps</span>
+                      <span class="set-e1rm-pill">1RM ~{{ set.e1rm }} {{ log.unit }}</span>
+                    </div>
+                    }
+                  </div>
+                </div>
+                }
+
+                <div class="log-footer-actions">
+                  <button type="button" class="log-delete-btn" (click)="confirmDeleteWorkout(log, $event)">
+                    <ion-icon name="trash-outline"></ion-icon>
+                    <span>Delete Entry</span>
+                  </button>
+                </div>
+              </div>
+              }
+            </div>
             }
           </div>
+          }
+        </div>
         }
-      </div>
-    }
 
-    <!-- TAB 3: PR TROPHY SHELF -->
-    @if (activeTab() === 'prs') {
-      <div class="tab-pane prs-pane">
-        @if (historyService.prs().length === 0) {
+        <!-- TAB 3: PR TROPHY SHELF -->
+        @if (activeTab() === 'prs') {
+        <div class="tab-pane prs-pane">
+          @if (historyService.prs().length === 0) {
           <div class="empty-history-card">
             <ion-icon name="trophy-outline" class="empty-icon"></ion-icon>
             <h3>No PRs Claimed Yet</h3>
-            <p>Log sets in your workouts to automatically calculate and record your all-time heaviest weights and best estimated 1RMs!</p>
+            <p>Log sets in your workouts to automatically calculate and record your all-time heaviest weights and best
+              estimated 1RMs!</p>
           </div>
-        } @else {
+          } @else {
           <div class="prs-grid">
             @for (pr of historyService.prs(); track pr.exercise_id) {
-              <div class="pr-card">
-                <div class="pr-card-badge">
-                  <ion-icon name="ribbon"></ion-icon>
-                  <span>PERSONAL RECORD</span>
+            <div class="pr-card">
+              <div class="pr-card-badge">
+                <ion-icon name="ribbon"></ion-icon>
+                <span>PERSONAL RECORD</span>
+              </div>
+              <h3 class="pr-name">{{ pr.exercise_name }}</h3>
+
+              <div class="pr-scores">
+                <div class="pr-score-block">
+                  <span class="score-lbl">HEAVIEST SET</span>
+                  <span class="score-val">{{ pr.best_weight }} <small>{{ pr.unit }}</small></span>
+                  <span class="score-sub">{{ pr.best_weight_reps }} reps</span>
                 </div>
-                <h3 class="pr-name">{{ pr.exercise_name }}</h3>
-
-                <div class="pr-scores">
-                  <div class="pr-score-block">
-                    <span class="score-lbl">HEAVIEST SET</span>
-                    <span class="score-val">{{ pr.best_weight }} <small>{{ pr.unit }}</small></span>
-                    <span class="score-sub">{{ pr.best_weight_reps }} reps</span>
-                  </div>
-                  <div class="pr-score-divider"></div>
-                  <div class="pr-score-block">
-                    <span class="score-lbl">ESTIMATED 1RM</span>
-                    <span class="score-val highlight">{{ pr.best_e1rm }} <small>{{ pr.unit }}</small></span>
-                    <span class="score-sub">Max potential</span>
-                  </div>
-                </div>
-
-                @if (getRelativeStrength(pr); as rel) {
-                  <div class="pr-relative-strip">
-                    <div class="rel-meta">
-                      <ion-icon name="speedometer-outline"></ion-icon>
-                      <span class="rel-title">RELATIVE STRENGTH</span>
-                    </div>
-                    <div class="rel-content">
-                      <span class="rel-multiplier"><strong>{{ rel.ratio }}x</strong> BW</span>
-                      <span class="rel-badge" [class]="rel.classTag">{{ rel.label }}</span>
-                    </div>
-                  </div>
-                }
-
-                <div class="pr-date">
-                  <ion-icon name="calendar-outline"></ion-icon>
-                  <span>Achieved {{ formatDate(pr.best_weight_date) }}</span>
+                <div class="pr-score-divider"></div>
+                <div class="pr-score-block">
+                  <span class="score-lbl">ESTIMATED 1RM</span>
+                  <span class="score-val highlight">{{ pr.best_e1rm }} <small>{{ pr.unit }}</small></span>
+                  <span class="score-sub">Max potential</span>
                 </div>
               </div>
+
+              @if (getRelativeStrength(pr); as rel) {
+              <div class="pr-relative-strip">
+                <div class="rel-meta">
+                  <ion-icon name="speedometer-outline"></ion-icon>
+                  <span class="rel-title">RELATIVE STRENGTH</span>
+                </div>
+                <div class="rel-content">
+                  <span class="rel-multiplier"><strong>{{ rel.ratio }}x</strong> BW</span>
+                  <span class="rel-badge" [class]="'rel-badge ' + rel.classTag">{{ rel.label }}</span>
+                </div>
+              </div>
+              }
+
+              <div class="pr-date">
+                <ion-icon name="calendar-outline"></ion-icon>
+                <span>Achieved {{ formatDate(pr.best_weight_date) }}</span>
+              </div>
+            </div>
             }
           </div>
+          }
+        </div>
         }
-      </div>
-    }
 
-    <!-- TAB 4: BODYWEIGHT TRACKER -->
-    @if (activeTab() === 'bodyweight') {
-      <div class="tab-pane bodyweight-pane">
-        <div class="bw-stats-grid">
-          <div class="bw-stat-card">
-            <span class="bw-stat-label">CURRENT WEIGHT</span>
-            <span class="bw-stat-val highlight">
-              {{ bodyweightService.latestWeight() !== null ? (bodyweightService.latestWeight() + ' ' + bodyweightService.athleteUnit()) : '—' }}
-            </span>
+        <!-- TAB 4: BODYWEIGHT TRACKER -->
+        @if (activeTab() === 'bodyweight') {
+        <div class="tab-pane bodyweight-pane">
+          <div class="bw-stats-grid">
+            <div class="bw-stat-card">
+              <span class="bw-stat-label">CURRENT WEIGHT</span>
+              <span class="bw-stat-val highlight">
+                {{ bodyweightService.latestWeight() !== null ? (bodyweightService.latestWeight() + ' ' +
+                bodyweightService.athleteUnit()) : '-' }}
+              </span>
+            </div>
+            <div class="bw-stat-card">
+              <span class="bw-stat-label">STARTING WEIGHT</span>
+              <span class="bw-stat-val">
+                {{ bodyweightService.startingWeight() !== null ? (bodyweightService.startingWeight() + ' ' +
+                bodyweightService.athleteUnit()) : '-' }}
+              </span>
+            </div>
+            <div class="bw-stat-card">
+              <span class="bw-stat-label">30-DAY CHANGE</span>
+              <span class="bw-stat-val" [class.pos]="bodyweightService.thirtyDayChange() > 0"
+                [class.neg]="bodyweightService.thirtyDayChange() < 0">
+                {{ bodyweightService.thirtyDayChange() > 0 ? '+' : '' }}{{ bodyweightService.thirtyDayChange() }} {{
+                bodyweightService.athleteUnit() }}
+              </span>
+            </div>
+            <div class="bw-stat-card">
+              <span class="bw-stat-label">NET CHANGE</span>
+              <span class="bw-stat-val" [class.pos]="bodyweightService.netChange() > 0"
+                [class.neg]="bodyweightService.netChange() < 0">
+                {{ bodyweightService.netChange() > 0 ? '+' : '' }}{{ bodyweightService.netChange() }} {{
+                bodyweightService.athleteUnit() }}
+              </span>
+            </div>
           </div>
-          <div class="bw-stat-card">
-            <span class="bw-stat-label">STARTING WEIGHT</span>
-            <span class="bw-stat-val">
-              {{ bodyweightService.startingWeight() !== null ? (bodyweightService.startingWeight() + ' ' + bodyweightService.athleteUnit()) : '—' }}
-            </span>
-          </div>
-          <div class="bw-stat-card">
-            <span class="bw-stat-label">30-DAY CHANGE</span>
-            <span class="bw-stat-val" [class.pos]="bodyweightService.thirtyDayChange() > 0" [class.neg]="bodyweightService.thirtyDayChange() < 0">
-              {{ bodyweightService.thirtyDayChange() > 0 ? '+' : '' }}{{ bodyweightService.thirtyDayChange() }} {{ bodyweightService.athleteUnit() }}
-            </span>
-          </div>
-          <div class="bw-stat-card">
-            <span class="bw-stat-label">NET CHANGE</span>
-            <span class="bw-stat-val" [class.pos]="bodyweightService.netChange() > 0" [class.neg]="bodyweightService.netChange() < 0">
-              {{ bodyweightService.netChange() > 0 ? '+' : '' }}{{ bodyweightService.netChange() }} {{ bodyweightService.athleteUnit() }}
-            </span>
-          </div>
-        </div>
 
-        <div class="bw-log-form-card">
-          <h3>Log Today's Bodyweight</h3>
-          <div class="bw-form-row">
-            <input
-              type="number"
-              step="0.1"
-              min="20"
-              max="400"
-              class="bw-input"
-              [placeholder]="'Weight (' + bodyweightService.athleteUnit() + ')'"
-              [value]="bwWeightInput()"
-              (input)="bwWeightInput.set($any($event.target).value)"
-            />
-            <input
-              type="text"
-              class="bw-input bw-notes"
-              placeholder="Notes (optional, e.g. morning fasted)"
-              [value]="bwNotesInput()"
-              (input)="bwNotesInput.set($any($event.target).value)"
-            />
-            <button type="button" class="gold-cta-btn" (click)="submitBodyweight()" [disabled]="!bwWeightInput()">
-              <ion-icon name="add-outline"></ion-icon>
-              <span>Log Weight</span>
-            </button>
+          <div class="bw-log-form-card">
+            <h3>Log Today's Bodyweight</h3>
+            <div class="bw-form-row">
+              <input type="number" step="0.1" min="20" max="400" class="bw-input"
+                [placeholder]="'Weight (' + bodyweightService.athleteUnit() + ')'" [value]="bwWeightInput()"
+                (input)="bwWeightInput.set($any($event.target).value)" />
+              <input type="text" class="bw-input bw-notes" placeholder="Notes (optional, e.g. morning fasted)"
+                [value]="bwNotesInput()" (input)="bwNotesInput.set($any($event.target).value)" />
+              <button type="button" class="gold-cta-btn" (click)="submitBodyweight()" [disabled]="!bwWeightInput() || submittingBodyweight()">
+                <ion-icon name="add-outline"></ion-icon>
+                <span>Log Weight</span>
+              </button>
+            </div>
           </div>
-        </div>
 
-        @if (bodyweightService.logs().length === 0) {
+          @if (bodyweightService.logs().length === 0) {
           <div class="empty-history-card">
             <ion-icon name="scale-outline" class="empty-icon"></ion-icon>
             <h3>No Bodyweight Entries Yet</h3>
             <p>Log your weigh-ins above to track 30-day and overall bodyweight trends.</p>
           </div>
-        } @else {
+          } @else {
           <div class="bw-logs-list">
             @for (entry of bodyweightService.logs(); track entry.id) {
-              <div class="bw-log-row">
-                <div class="bw-log-main">
-                  <span class="bw-log-weight">{{ entry.weight }} {{ entry.unit }}</span>
-                  <span class="bw-log-date">{{ formatDate(entry.logged_at) }}</span>
-                  @if (entry.notes) {
-                    <span class="bw-log-notes">{{ entry.notes }}</span>
-                  }
-                </div>
-                <button type="button" class="bw-del-btn" (click)="bodyweightService.deleteLog(entry.id)" title="Delete entry">
-                  <ion-icon name="trash-outline"></ion-icon>
-                </button>
+            <div class="bw-log-row">
+              <div class="bw-log-main">
+                <span class="bw-log-weight">{{ entry.weight }} {{ entry.unit }}</span>
+                <span class="bw-log-date">{{ formatDate(entry.logged_at) }}</span>
+                @if (entry.notes) {
+                <span class="bw-log-notes">{{ entry.notes }}</span>
+                }
               </div>
+              <button type="button" class="bw-del-btn" (click)="deleteBodyweightLog(entry.id)"
+                [disabled]="deletingBwIds().has(entry.id)" title="Delete entry">
+                <ion-icon name="trash-outline"></ion-icon>
+              </button>
+            </div>
             }
           </div>
+          }
+        </div>
         }
-      </div>
-    }
 
-    <!-- TAB 5: DATA, EXPORT & BACKUP -->
-    @if (activeTab() === 'backup') {
-      <div class="tab-pane backup-pane">
-        <div class="backup-grid">
-          <!-- EXPORT SECTION -->
-          <div class="backup-card">
-            <div class="card-icon-header">
-              <ion-icon name="download-outline"></ion-icon>
-              <h3>Export Your Data</h3>
+        <!-- TAB 5: DATA, EXPORT & BACKUP -->
+        @if (activeTab() === 'backup') {
+        <div class="tab-pane backup-pane">
+          <div class="backup-grid">
+            <!-- EXPORT SECTION -->
+            <div class="backup-card">
+              <div class="card-icon-header">
+                <ion-icon name="download-outline"></ion-icon>
+                <h3>Export Your Data</h3>
+              </div>
+              <p class="backup-desc">
+                Your workout data belongs to you. Export your complete training logs, sets, and personal records anytime
+                with zero restrictions.
+              </p>
+              <div class="backup-buttons">
+                <button type="button" class="export-btn export-pdf" (click)="exportPdf()">
+                  <ion-icon name="document-text-outline"></ion-icon>
+                  <div class="btn-text-wrap">
+                    <span class="btn-main">Export as PDF Report</span>
+                    <span class="btn-sub">Printable athletic dossier with PRs & tables</span>
+                  </div>
+                </button>
+                <button type="button" class="export-btn export-csv" (click)="exportCsv()">
+                  <ion-icon name="document-text-outline"></ion-icon>
+                  <div class="btn-text-wrap">
+                    <span class="btn-main">Export as CSV</span>
+                    <span class="btn-sub">Excel, Google Sheets, Apple Numbers</span>
+                  </div>
+                </button>
+                <button type="button" class="export-btn export-json" (click)="exportJson()">
+                  <ion-icon name="code-slash-outline"></ion-icon>
+                  <div class="btn-text-wrap">
+                    <span class="btn-main">Export as JSON Backup</span>
+                    <span class="btn-sub">Complete raw database backup</span>
+                  </div>
+                </button>
+              </div>
             </div>
-            <p class="backup-desc">
-              Your workout data belongs to you. Export your complete training logs, sets, and personal records anytime with zero restrictions.
-            </p>
-            <div class="backup-buttons">
-              <button type="button" class="export-btn export-pdf" (click)="exportPdf()">
-                <ion-icon name="document-text-outline"></ion-icon>
-                <div class="btn-text-wrap">
-                  <span class="btn-main">Export as PDF Report</span>
-                  <span class="btn-sub">Printable athletic dossier with PRs & tables</span>
-                </div>
-              </button>
-              <button type="button" class="export-btn export-csv" (click)="exportCsv()">
-                <ion-icon name="document-text-outline"></ion-icon>
-                <div class="btn-text-wrap">
-                  <span class="btn-main">Export as CSV</span>
-                  <span class="btn-sub">Excel, Google Sheets, Apple Numbers</span>
-                </div>
-              </button>
-              <button type="button" class="export-btn export-json" (click)="exportJson()">
-                <ion-icon name="code-slash-outline"></ion-icon>
-                <div class="btn-text-wrap">
-                  <span class="btn-main">Export as JSON Backup</span>
-                  <span class="btn-sub">Complete raw database backup</span>
-                </div>
-              </button>
-            </div>
-          </div>
 
-          <!-- RESTORE / IMPORT SECTION -->
-          <div class="backup-card">
-            <div class="card-icon-header">
-              <ion-icon name="cloud-upload-outline"></ion-icon>
-              <h3>Restore from Backup</h3>
-            </div>
-            <p class="backup-desc">
-              Switching phones or restoring a previous archive? Upload your LiftTrove JSON backup file to seamlessly restore all workouts and PRs.
-            </p>
-            <div class="backup-buttons">
-              <button type="button" class="import-file-btn" (click)="fileInput.click()" [disabled]="importing()">
-                @if (importing()) {
+            <!-- RESTORE / IMPORT SECTION -->
+            <div class="backup-card">
+              <div class="card-icon-header">
+                <ion-icon name="cloud-upload-outline"></ion-icon>
+                <h3>Restore from Backup</h3>
+              </div>
+              <p class="backup-desc">
+                Switching phones or restoring a previous archive? Upload your LiftTrove JSON backup file to seamlessly
+                restore all workouts and PRs.
+              </p>
+              <div class="backup-buttons">
+                <button type="button" class="import-file-btn" (click)="fileInput.click()" [disabled]="importing()">
+                  @if (importing()) {
                   <ion-spinner name="crescent"></ion-spinner>
                   <span>Importing...</span>
-                } @else {
+                  } @else {
                   <ion-icon name="folder-open-outline"></ion-icon>
                   <span>Select JSON Backup File</span>
-                }
-              </button>
-              <input #fileInput type="file" accept=".json,application/json" class="hidden-file-input" (change)="onFileSelected($event)" />
+                  }
+                </button>
+                <input #fileInput type="file" accept=".json,application/json" class="hidden-file-input"
+                  (change)="onFileSelected($event)" />
+              </div>
             </div>
-          </div>
 
-          <!-- FREE TIER PRIVACY & ARCHITECTURE NOTE -->
-          <div class="backup-card info-card">
-            <div class="card-icon-header">
-              <ion-icon name="shield-checkmark-outline"></ion-icon>
-              <h3>Zero-Cost Hybrid Storage</h3>
+            <!-- FREE TIER PRIVACY & ARCHITECTURE NOTE -->
+            <div class="backup-card info-card">
+              <div class="card-icon-header">
+                <ion-icon name="shield-checkmark-outline"></ion-icon>
+                <h3>Zero-Cost Hybrid Storage</h3>
+              </div>
+              <p class="backup-desc">
+                LiftTrove stores your granular exercise sets in high-speed local device storage and automatically backs
+                up your workout sessions and personal records to Supabase. This guarantees instant offline speeds in gym
+                basements while remaining 100% within the free tier.
+              </p>
             </div>
-            <p class="backup-desc">
-              LiftTrove stores your granular exercise sets in high-speed local device storage and automatically backs up your workout sessions and personal records to Supabase. This guarantees instant offline speeds in gym basements while remaining 100% within the free tier.
-            </p>
           </div>
         </div>
-      </div>
-    }
+        }
       </div>
     </div>
 

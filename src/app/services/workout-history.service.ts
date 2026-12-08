@@ -1,4 +1,4 @@
-import { Injectable, signal, computed } from '@angular/core';
+import { Injectable, signal, computed, effect, untracked } from '@angular/core';
 import { SupabaseService } from './supabase.service';
 import { AuthService } from './auth.service';
 import { ToastService } from './toast.service';
@@ -46,15 +46,18 @@ export class WorkoutHistoryService {
       .sort((a, b) => a.name.localeCompare(b.name));
   });
 
-  /** Total lifetime stats computed across all workouts */
+  /** Total lifetime stats computed across all workouts normalized to the athlete's preferred unit */
   readonly lifetimeStats = computed(() => {
     const logs = this.workoutLogs();
+    const preferredUnit: 'kg' | 'lbs' =
+      this.authService.user?.user_metadata?.['units'] === 'lbs' ? 'lbs' : 'kg';
     let totalVolume = 0;
     let totalSets = 0;
     let totalDuration = 0;
 
     for (const log of logs) {
-      totalVolume += Number(log.total_volume || 0);
+      const logUnit: 'kg' | 'lbs' = log.unit === 'lbs' ? 'lbs' : 'kg';
+      totalVolume += this.convertWeight(Number(log.total_volume || 0), logUnit, preferredUnit);
       totalSets += Number(log.completed_sets || 0);
       totalDuration += Number(log.duration_seconds || 0);
     }
@@ -68,14 +71,32 @@ export class WorkoutHistoryService {
     };
   });
 
+  private convertWeight(val: number, fromUnit: 'kg' | 'lbs', toUnit: 'kg' | 'lbs'): number {
+    if (!Number.isFinite(val) || fromUnit === toUnit) return val;
+    return fromUnit === 'lbs' ? val * 0.45359237 : val / 0.45359237;
+  }
+
+  private round1(val: number): number {
+    return Math.round(val * 10) / 10;
+  }
+
   constructor(
     private supabaseService: SupabaseService,
     private authService: AuthService,
     private toastService: ToastService,
     private pdfExportService: PdfExportService
   ) {
-    this.initFromLocalStorage();
-    void this.loadHistory();
+    effect(() => {
+      const uid = this.authService.currentUserId();
+      untracked(() => {
+        this.workoutLogs.set([]);
+        this.prs.set([]);
+        this.initFromLocalStorage();
+        if (uid) {
+          void this.loadHistory();
+        }
+      });
+    });
   }
 
   /** Calculate Estimated 1-Rep Max using the Epley formula */
@@ -282,28 +303,42 @@ export class WorkoutHistoryService {
           currentPrMap.set(ex.exercise_id, existingPr);
           newPrsDetected.push(existingPr);
         } else {
-          // Check if set is heavier than best weight
-          if (set.weight > existingPr.best_weight) {
-            existingPr.best_weight = set.weight;
-            existingPr.best_weight_reps = set.reps;
-            existingPr.best_weight_date = nowIso;
-            brokePr = true;
-          }
-          // Check if e1RM is higher
-          if (set.e1rm > existingPr.best_e1rm) {
-            existingPr.best_e1rm = set.e1rm;
-            existingPr.best_e1rm_weight = set.weight;
-            existingPr.best_e1rm_reps = set.reps;
-            existingPr.best_e1rm_date = nowIso;
-            brokePr = true;
-          }
-          // Check best volume in a single set
-          if (set.weight * set.reps > existingPr.best_volume_set) {
-            existingPr.best_volume_set = set.weight * set.reps;
-            brokePr = true;
-          }
+          const prUnit: 'kg' | 'lbs' = existingPr.unit === 'lbs' ? 'lbs' : 'kg';
+          const setWeightCmp = this.convertWeight(set.weight, summary.unit, prUnit);
+          const setE1rmCmp = this.convertWeight(set.e1rm, summary.unit, prUnit);
+          const setVolCmp = this.convertWeight(set.weight * set.reps, summary.unit, prUnit);
 
-          if (brokePr) {
+          const isWeightPr = setWeightCmp > existingPr.best_weight;
+          const isE1rmPr = setE1rmCmp > existingPr.best_e1rm;
+          const isVolPr = setVolCmp > existingPr.best_volume_set;
+
+          if (isWeightPr || isE1rmPr || isVolPr) {
+            // Keep all three metrics on a single consistent unit per PR row
+            if (prUnit !== summary.unit) {
+              existingPr.best_weight = this.round1(this.convertWeight(existingPr.best_weight, prUnit, summary.unit));
+              existingPr.best_e1rm = this.round1(this.convertWeight(existingPr.best_e1rm, prUnit, summary.unit));
+              existingPr.best_e1rm_weight = this.round1(
+                this.convertWeight(existingPr.best_e1rm_weight, prUnit, summary.unit)
+              );
+              existingPr.best_volume_set = this.round1(
+                this.convertWeight(existingPr.best_volume_set, prUnit, summary.unit)
+              );
+              existingPr.unit = summary.unit;
+            }
+            if (isWeightPr) {
+              existingPr.best_weight = set.weight;
+              existingPr.best_weight_reps = set.reps;
+              existingPr.best_weight_date = nowIso;
+            }
+            if (isE1rmPr) {
+              existingPr.best_e1rm = set.e1rm;
+              existingPr.best_e1rm_weight = set.weight;
+              existingPr.best_e1rm_reps = set.reps;
+              existingPr.best_e1rm_date = nowIso;
+            }
+            if (isVolPr) {
+              existingPr.best_volume_set = set.weight * set.reps;
+            }
             existingPr.updated_at = nowIso;
             newPrsDetected.push({ ...existingPr });
           }
@@ -330,27 +365,33 @@ export class WorkoutHistoryService {
 
   private async syncWorkoutToCloud(log: DbWorkoutLog, newPrs: DbUserExercisePr[]): Promise<void> {
     try {
-      await this.supabaseService.supabase.from('workout_logs').insert({
-        id: log.id,
-        user_id: log.user_id,
-        program_id: log.program_id,
-        program_title: log.program_title,
-        day_name: log.day_name,
-        duration_seconds: log.duration_seconds,
-        total_volume: log.total_volume,
-        completed_sets: log.completed_sets,
-        total_sets: log.total_sets,
-        unit: log.unit,
-        notes: log.notes,
-        rating: log.rating,
-        sets: log.sets,
-        started_at: log.started_at,
-        completed_at: log.completed_at,
-      });
+      const { error: logErr } = await this.supabaseService.supabase.from('workout_logs').upsert(
+        {
+          id: log.id,
+          user_id: log.user_id,
+          program_id: log.program_id,
+          program_title: log.program_title,
+          day_name: log.day_name,
+          duration_seconds: log.duration_seconds,
+          total_volume: log.total_volume,
+          completed_sets: log.completed_sets,
+          total_sets: log.total_sets,
+          unit: log.unit,
+          notes: log.notes,
+          rating: log.rating,
+          sets: log.sets,
+          started_at: log.started_at,
+          completed_at: log.completed_at,
+        },
+        { onConflict: 'id' }
+      );
+      if (logErr) {
+        console.warn('Workout log cloud sync error:', logErr.message);
+      }
 
       if (newPrs.length > 0) {
         for (const pr of newPrs) {
-          await this.supabaseService.supabase
+          const { error: prErr } = await this.supabaseService.supabase
             .from('user_exercise_prs')
             .upsert(
               {
@@ -370,6 +411,9 @@ export class WorkoutHistoryService {
               },
               { onConflict: 'user_id,exercise_id' }
             );
+          if (prErr) {
+            console.warn('PR cloud sync error:', prErr.message);
+          }
         }
       }
     } catch (err) {
@@ -385,10 +429,13 @@ export class WorkoutHistoryService {
 
     if (this.authService.user) {
       try {
-        await this.supabaseService.supabase
+        const { error } = await this.supabaseService.supabase
           .from('workout_logs')
           .delete()
           .eq('id', logId);
+        if (error) {
+          console.warn('Failed to delete log in cloud:', error.message);
+        }
       } catch (err) {
         console.warn('Failed to delete log in cloud:', err);
       }
@@ -409,6 +456,10 @@ export class WorkoutHistoryService {
       const ex = log.sets.find((e) => e.exercise_id === exerciseId);
       if (!ex || !ex.sets || ex.sets.length === 0) continue;
 
+      const preferredUnit: 'kg' | 'lbs' =
+        this.authService.user?.user_metadata?.['units'] === 'lbs' ? 'lbs' : 'kg';
+      const logUnit: 'kg' | 'lbs' = log.unit === 'lbs' ? 'lbs' : 'kg';
+
       let maxWeight = 0;
       let repsAtMax = 0;
       let bestE1rm = 0;
@@ -418,15 +469,17 @@ export class WorkoutHistoryService {
       for (const set of ex.sets) {
         if (!set.completed) continue;
         completedSets++;
-        const vol = set.weight * set.reps;
+        const w = this.convertWeight(set.weight, logUnit, preferredUnit);
+        const vol = w * set.reps;
         totalVolume += vol;
 
-        if (set.weight > maxWeight) {
-          maxWeight = set.weight;
+        if (w > maxWeight) {
+          maxWeight = w;
           repsAtMax = set.reps;
         }
 
-        const e1rm = set.e1rm || this.calculateE1rm(set.weight, set.reps);
+        const rawE1rm = set.e1rm || this.calculateE1rm(set.weight, set.reps);
+        const e1rm = this.convertWeight(rawE1rm, logUnit, preferredUnit);
         if (e1rm > bestE1rm) {
           bestE1rm = e1rm;
         }
@@ -444,10 +497,10 @@ export class WorkoutHistoryService {
           formattedDate,
           workoutLogId: log.id,
           programTitle: log.program_title,
-          maxWeight,
+          maxWeight: this.round1(maxWeight),
           repsAtMax,
-          bestE1rm,
-          totalVolume,
+          bestE1rm: this.round1(bestE1rm),
+          totalVolume: Math.round(totalVolume),
           completedSets,
         });
       }
@@ -568,11 +621,13 @@ export class WorkoutHistoryService {
       void this.toastService.info('No workout data to export yet.');
       return;
     }
+    const unit = this.authService.user?.user_metadata?.['units'] === 'lbs' ? 'lbs' : 'kg';
     this.pdfExportService.exportWorkoutHistoryReport(
       athleteName,
       this.lifetimeStats(),
       this.prs(),
-      this.workoutLogs()
+      this.workoutLogs(),
+      unit
     );
     void this.toastService.success('PDF Progress Report downloaded!');
   }
@@ -600,16 +655,28 @@ export class WorkoutHistoryService {
         (a, b) => new Date(b.completed_at).getTime() - new Date(a.completed_at).getTime()
       );
 
-      // Merge PRs
+      // Merge PRs (converting across kg/lbs so heavier PRs win regardless of unit)
+      const activeUser = this.authService.user;
       const prMap = new Map<string, DbUserExercisePr>();
       for (const p of this.prs()) {
         prMap.set(p.exercise_id, p);
       }
+      const importedPrsToSync: DbUserExercisePr[] = [];
       if (Array.isArray(parsed.prs)) {
         for (const p of parsed.prs) {
           const current = prMap.get(p.exercise_id);
-          if (!current || p.best_weight > current.best_weight) {
-            prMap.set(p.exercise_id, p);
+          const pUnit: 'kg' | 'lbs' = p.unit === 'lbs' ? 'lbs' : 'kg';
+          const cUnit: 'kg' | 'lbs' = current?.unit === 'lbs' ? 'lbs' : 'kg';
+          const normalizedImportedWeight = current
+            ? this.convertWeight(p.best_weight, pUnit, cUnit)
+            : p.best_weight;
+          if (!current || normalizedImportedWeight > current.best_weight) {
+            const normalizedPr: DbUserExercisePr = {
+              ...p,
+              user_id: activeUser?.id || p.user_id,
+            };
+            prMap.set(p.exercise_id, normalizedPr);
+            importedPrsToSync.push(normalizedPr);
           }
         }
       }
@@ -620,10 +687,39 @@ export class WorkoutHistoryService {
 
       this.persistCache(mergedLogs, mergedPrs);
 
-      // Sync imported logs to Supabase if logged in
-      if (this.authService.user) {
-        for (const log of parsed.workouts) {
-          void this.syncWorkoutToCloud(log, []);
+      // Sync imported logs & winning PRs to Supabase if logged in
+      if (activeUser) {
+        const syncList = parsed.workouts;
+        if (syncList.length > 0) {
+          for (let i = 0; i < syncList.length; i++) {
+            await this.syncWorkoutToCloud(
+              { ...syncList[i], user_id: activeUser.id },
+              i === syncList.length - 1 ? importedPrsToSync : []
+            );
+          }
+        } else if (importedPrsToSync.length > 0) {
+          for (const pr of importedPrsToSync) {
+            await this.supabaseService.supabase
+              .from('user_exercise_prs')
+              .upsert(
+                {
+                  user_id: activeUser.id,
+                  exercise_id: pr.exercise_id,
+                  exercise_name: pr.exercise_name,
+                  best_weight: pr.best_weight,
+                  best_weight_reps: pr.best_weight_reps,
+                  best_weight_date: pr.best_weight_date,
+                  best_e1rm: pr.best_e1rm,
+                  best_e1rm_weight: pr.best_e1rm_weight,
+                  best_e1rm_reps: pr.best_e1rm_reps,
+                  best_e1rm_date: pr.best_e1rm_date,
+                  best_volume_set: pr.best_volume_set,
+                  unit: pr.unit,
+                  updated_at: pr.updated_at,
+                },
+                { onConflict: 'user_id,exercise_id' }
+              );
+          }
         }
       }
 

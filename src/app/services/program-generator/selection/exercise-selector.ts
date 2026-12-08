@@ -12,6 +12,10 @@ import {
   normalizeToMuscleGroup,
   prescriptionFor,
   resolveProgrammingGoal,
+  isVerticalPullExercise,
+  isHorizontalRowExercise,
+  isAxialHingeExercise,
+  isSeatedCalfExercise,
 } from '../models/generator.types';
 import { DbExercise } from '../../../models/database.types';
 import { FallbackChainService } from './fallback-chain.service';
@@ -37,6 +41,7 @@ export class ExerciseSelector {
     const result: GeneratedProgramDay[] = [];
     const daysPerWeek = template.length;
     const weekUsedIds = new Set<string>();
+    const weekSelectedExercises: DbExercise[] = [];
 
     for (let dayIndex = 0; dayIndex < template.length; dayIndex++) {
       const day = template[dayIndex];
@@ -55,12 +60,15 @@ export class ExerciseSelector {
           dayIndex,
           daysPerWeek,
           weekIndex,
-          day.day_name
+          day.day_name,
+          dayExercises.map((e) => e.exercise),
+          weekSelectedExercises
         );
 
         for (const exercise of picked) {
           dayUsedIds.add(exercise.exercise.id);
           weekUsedIds.add(exercise.exercise.id);
+          weekSelectedExercises.push(exercise.exercise);
           dayExercises.push(exercise);
         }
       }
@@ -204,7 +212,9 @@ export class ExerciseSelector {
     dayIndex: number,
     daysPerWeek: number,
     weekIndex: number,
-    dayName: string
+    dayName: string,
+    daySelectedExercises: DbExercise[] = [],
+    weekSelectedExercises: DbExercise[] = []
   ): Promise<GeneratedProgramExercise[]> {
     const categoryPool = pool.get(slot.category) ?? [];
     const expectedForce = this.getExpectedForceForCategory(slot.category);
@@ -225,7 +235,16 @@ export class ExerciseSelector {
         exerciseFitsEquipment(entry.exercise.equipment, entry.exercise.is_bodyweight, settings.equipment)
     );
 
-    let picked = this.pickBest(available, slot.count, settings, undefined, weekUsedIds);
+    let picked = this.pickBest(
+      available,
+      slot.count,
+      settings,
+      undefined,
+      weekUsedIds,
+      slot.category,
+      daySelectedExercises,
+      weekSelectedExercises
+    );
 
     if (picked.length < slot.count) {
       const remainingPool = filteredPool.filter(
@@ -239,7 +258,10 @@ export class ExerciseSelector {
         slot.count - picked.length,
         settings,
         undefined,
-        weekUsedIds
+        weekUsedIds,
+        slot.category,
+        [...daySelectedExercises, ...picked.map((p) => p.exercise)],
+        [...weekSelectedExercises, ...picked.map((p) => p.exercise)]
       );
       picked = [...picked, ...extra];
     }
@@ -298,18 +320,18 @@ export class ExerciseSelector {
     if (needed <= 0) return [];
 
     const siblingMap: Record<string, MovementCategory[]> = {
-      push_chest: ['push_shoulder', 'push_triceps', 'full_body'],
-      push_shoulder: ['push_chest', 'push_triceps', 'full_body'],
-      push_triceps: ['push_chest', 'push_shoulder', 'full_body'],
-      pull_back: ['pull_biceps', 'full_body'],
-      pull_biceps: ['pull_back', 'full_body'],
-      legs_quad: ['legs_hamstring', 'legs_glutes', 'legs_calves', 'core'],
-      legs_hamstring: ['legs_glutes', 'legs_quad', 'legs_calves', 'core'],
-      legs_glutes: ['legs_hamstring', 'legs_quad', 'legs_calves', 'core'],
-      legs_calves: ['legs_quad', 'legs_glutes', 'core'],
-      core: ['full_body', 'legs_quad'],
-      full_body: ['core', 'push_chest', 'pull_back'],
-      cardio: ['core', 'full_body'],
+      push_chest: ['push_shoulder', 'push_triceps'],
+      push_shoulder: ['push_chest', 'push_triceps'],
+      push_triceps: ['push_chest', 'push_shoulder'],
+      pull_back: ['pull_biceps'],
+      pull_biceps: ['pull_back'],
+      legs_quad: ['legs_glutes', 'legs_hamstring', 'legs_calves'],
+      legs_hamstring: ['legs_glutes', 'legs_quad', 'legs_calves'],
+      legs_glutes: ['legs_hamstring', 'legs_quad', 'legs_calves'],
+      legs_calves: ['legs_quad', 'legs_glutes'],
+      core: ['full_body'],
+      full_body: ['push_chest', 'pull_back', 'legs_quad'],
+      cardio: ['full_body', 'core'],
     };
 
     const siblings = siblingMap[category] ?? [];
@@ -364,7 +386,10 @@ export class ExerciseSelector {
     count: number,
     settings?: GeneratorSettings,
     primaryEquipment?: string[],
-    weekUsedIds?: Set<string>
+    weekUsedIds?: Set<string>,
+    slotCategory?: MovementCategory,
+    daySelectedExercises: DbExercise[] = [],
+    weekSelectedExercises: DbExercise[] = []
   ): ExercisePoolEntry[] {
     if (count <= 0 || candidates.length === 0) {
       return [];
@@ -376,22 +401,49 @@ export class ExerciseSelector {
     const primaryGoal = settings?.goal_category?.[0] ?? 'hypertrophy';
     const isFatLossGoal = primaryGoal === 'fat-loss';
     const pushPull = settings?.push_pull_balance ?? 'balanced';
-    const primaryEquipSet = new Set(primaryEquipment ?? settings?.equipment ?? ['bodyweight']);
+    const primaryEquipSet = new Set(
+      (primaryEquipment ?? settings?.equipment ?? ['bodyweight']).map((e) =>
+        e.trim().toLowerCase().replace(/[\s-]+/g, '_')
+      )
+    );
 
-    const scored = [...candidates].map((entry) => ({
-      entry,
-      score: this.scoreCandidate(entry, {
-        isFatLossGoal,
-        pushPull,
-        primaryEquipSet,
-        weekUsedIds,
-        focusMuscles: settings?.focus_muscles ?? [],
-      }),
-    }));
+    // Pick iteratively so multi-count slots (e.g. 2x quads or 2x chest) diversify within the same day
+    const picked: ExercisePoolEntry[] = [];
+    const remaining = [...candidates];
+    const runningDay = [...daySelectedExercises];
+    const runningWeek = [...weekSelectedExercises];
 
-    scored.sort((a, b) => b.score - a.score);
+    for (let i = 0; i < count && remaining.length > 0; i++) {
+      let bestIdx = 0;
+      let bestScore = -Infinity;
+      for (let idx = 0; idx < remaining.length; idx++) {
+        const s = this.scoreCandidate(remaining[idx], {
+          isFatLossGoal,
+          pushPull,
+          primaryEquipSet,
+          weekUsedIds,
+          focusMuscles: settings?.focus_muscles ?? [],
+          slotCategory,
+          candidateCount: candidates.length,
+          daySelectedExercises: runningDay,
+          weekSelectedExercises: runningWeek,
+        });
+        if (s > bestScore) {
+          bestScore = s;
+          bestIdx = idx;
+        }
+      }
+      const [chosen] = remaining.splice(bestIdx, 1);
+      picked.push(chosen);
+      runningDay.push(chosen.exercise);
+      runningWeek.push(chosen.exercise);
+    }
 
-    return scored.slice(0, count).map((s) => s.entry);
+    return picked;
+  }
+
+  private isAxialHinge(ex: DbExercise): boolean {
+    return isAxialHingeExercise(ex);
   }
 
   private scoreCandidate(
@@ -402,11 +454,121 @@ export class ExerciseSelector {
       primaryEquipSet: Set<string>;
       weekUsedIds?: Set<string>;
       focusMuscles: string[];
+      slotCategory?: MovementCategory;
+      candidateCount?: number;
+      daySelectedExercises?: DbExercise[];
+      weekSelectedExercises?: DbExercise[];
     }
   ): number {
     let score = (entry.popularity ?? 0) + (entry.injury_score_delta ?? 0);
+    const nameLower = (entry.exercise.name_en ?? '').toLowerCase();
+    const dayEx = ctx.daySelectedExercises ?? [];
+    const weekEx = ctx.weekSelectedExercises ?? [];
 
-    if (entry.is_compound) score += 15;
+    const isAccessorySlot =
+      ctx.slotCategory === 'pull_biceps' ||
+      ctx.slotCategory === 'push_triceps' ||
+      ctx.slotCategory === 'legs_calves' ||
+      ctx.slotCategory === 'core';
+
+    if (isAccessorySlot) {
+      score += entry.is_compound ? -10 : 25;
+    } else if (entry.is_compound) {
+      score += 15;
+    }
+
+    // Biomechanical coverage rules
+    if (ctx.slotCategory === 'push_chest') {
+      const weekHasDecline = weekEx.some((e) => (e.name_en ?? '').toLowerCase().includes('decline'));
+      const weekHasIncline = weekEx.some((e) => (e.name_en ?? '').toLowerCase().includes('incline'));
+      if (nameLower.includes('decline')) {
+        score += weekHasDecline ? -45 : -10;
+      }
+      if (!weekHasIncline && nameLower.includes('incline')) {
+        score += 18;
+      }
+      const dayHasChestCompound = dayEx.some((e) => e.mechanic === 'compound' && (e.primary_muscles ?? []).includes('pectoralis_major'));
+      if (dayHasChestCompound && !entry.is_compound) {
+        score += 20; // Encourage chest fly/isolation alongside a chest press
+      }
+    }
+
+    if (ctx.slotCategory === 'push_shoulder') {
+      const weekHasShoulderPress = weekEx.some((e) => {
+        const n = (e.name_en ?? '').toLowerCase();
+        return (e.primary_muscles ?? []).includes('anterior_deltoid') && n.includes('press');
+      });
+      const isLateralRaise =
+        !entry.is_compound && (entry.exercise.primary_muscles ?? []).includes('lateral_deltoid');
+      if (weekHasShoulderPress) {
+        if (isLateralRaise) score += 40;
+        else if (nameLower.includes('press')) score -= 25;
+      }
+    }
+
+    if (ctx.slotCategory === 'pull_back') {
+      const weekHasHorizontal = weekEx.some((e) => isHorizontalRowExercise(e));
+      const weekHasVertical = weekEx.some((e) => isVerticalPullExercise(e));
+      const candVertical = isVerticalPullExercise(entry.exercise);
+      const candHorizontal = isHorizontalRowExercise(entry.exercise);
+      if (weekHasHorizontal && !weekHasVertical) {
+        if (candVertical) score += 35;
+        else if (candHorizontal) score -= 20;
+      } else if (weekHasVertical && !weekHasHorizontal) {
+        if (candHorizontal) score += 35;
+        else if (candVertical) score -= 20;
+      }
+    }
+
+    if (ctx.slotCategory === 'legs_quad') {
+      const dayHasQuadCompound = dayEx.some(
+        (e) => e.mechanic === 'compound' && (e.primary_muscles ?? []).includes('quadriceps')
+      );
+      if (dayHasQuadCompound && !entry.is_compound) {
+        score += 40; // Pair squat/leg press with Leg Extension instead of stacking multiple squats
+      }
+    }
+
+    if (ctx.slotCategory === 'legs_hamstring' || ctx.slotCategory === 'legs_glutes') {
+      const dayHasHinge = dayEx.some((e) => this.isAxialHinge(e));
+      if (dayHasHinge && this.isAxialHinge(entry.exercise)) {
+        score -= 65; // Max 1 heavy axial hinge per leg session
+      }
+      if (nameLower.includes('jefferson curl')) {
+        score -= 45; // Mobility/flexibility drill rather than primary hypertrophy lift
+      }
+      if (ctx.slotCategory === 'legs_hamstring') {
+        const weekHasHinge = weekEx.some((e) => this.isAxialHinge(e));
+        if (!entry.is_compound) {
+          score += dayHasHinge || weekHasHinge ? 45 : 20; // Ensure knee-flexion leg curl coverage
+        }
+      }
+    }
+
+    if (ctx.slotCategory === 'legs_calves') {
+      const weekCalves = weekEx.filter((e) =>
+        (e.primary_muscles ?? []).some((m) => normalizeToMuscleGroup(m) === 'calves')
+      );
+      if (weekCalves.length > 0) {
+        const weekHasSeated = weekCalves.some((e) => isSeatedCalfExercise(e));
+        const weekHasStanding = weekCalves.some((e) => !isSeatedCalfExercise(e));
+        const candSeated = isSeatedCalfExercise(entry.exercise);
+        if (weekHasStanding && !weekHasSeated) {
+          score += candSeated ? 35 : -15;
+        } else if (weekHasSeated && !weekHasStanding) {
+          score += !candSeated ? 35 : -15;
+        }
+      }
+    }
+
+    // Avoid picking two exercises from the exact same movement variation group on the same day (e.g. Bench Pull + DB Bench Pull)
+    if (
+      entry.exercise.variation_group &&
+      dayEx.some((e) => e.variation_group === entry.exercise.variation_group)
+    ) {
+      score -= 80;
+    }
+
     if (entry.is_strength_category) {
       score += ctx.isFatLossGoal ? -10 : 10;
     } else if (ctx.isFatLossGoal) {
@@ -420,9 +582,13 @@ export class ExerciseSelector {
     const usesFallback = FALLBACK_ONLY_EQUIPMENT.some((fb) => fb.replace(/[-_\s]+/g, '_') === equip);
     if (usesFallback) score -= 10;
 
-    if (ctx.weekUsedIds?.has(entry.exercise.id)) score -= 50;
+    if (ctx.weekUsedIds?.has(entry.exercise.id)) {
+      const hasRichPool = (ctx.candidateCount ?? 0) >= 4;
+      score -= hasRichPool ? (entry.is_compound ? 45 : 50) : 12;
+    }
 
     const force = entry.exercise.force_type;
+    if (ctx.slotCategory !== 'core' && force === 'static') score -= 60;
     if (ctx.pushPull === 'push' && force === 'push') score += 10;
     if (ctx.pushPull === 'push' && force === 'pull') score -= 5;
     if (ctx.pushPull === 'pull' && force === 'pull') score += 10;
@@ -453,16 +619,18 @@ export class ExerciseSelector {
     if (needed <= 0) return [];
 
     const chains = await this.fallbackChainService.getFallbackChains();
-    const triedEquipment = new Set(equipment);
+    const triedEquipment = new Set(equipment.map((e) => e.trim().toLowerCase().replace(/[\s-]+/g, '_')));
     const result: ExercisePoolEntry[] = [];
 
     for (const preferred of equipment) {
-      const chain = chains.get(preferred);
+      const normPreferred = preferred.trim().toLowerCase().replace(/[\s-]+/g, '_');
+      const chain = chains.get(normPreferred) ?? chains.get(normPreferred.replace(/_/g, '-'));
       if (!chain) continue;
 
       for (const link of chain) {
-        if (triedEquipment.has(link.to_tag)) continue;
-        triedEquipment.add(link.to_tag);
+        const normLink = link.to_tag.toLowerCase().replace(/[\s-]+/g, '_');
+        if (triedEquipment.has(normLink)) continue;
+        triedEquipment.add(normLink);
 
         const categoryPool = pool.get(category) ?? [];
         const candidates = categoryPool.filter(
@@ -545,7 +713,10 @@ export class ExerciseSelector {
       (settings.goal_category[0] as GoalType) ?? 'hypertrophy',
       dayName
     );
-    const modifiers = this.phasePlanner.getPhaseModifiers(settings, weekIndex);
+    const isMultiWeek = (settings.duration_weeks ?? 1) > 1;
+    const modifiers = isMultiWeek
+      ? { volume: 1.0, intensity: 1.0 }
+      : this.phasePlanner.getPhaseModifiers(settings, weekIndex);
     const rx = prescriptionFor(
       goal,
       entry.exercise.mechanic,

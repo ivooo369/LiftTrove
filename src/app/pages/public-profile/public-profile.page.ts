@@ -1,10 +1,14 @@
-import { Component, OnInit, signal, computed, inject } from '@angular/core';
+import { Component, DestroyRef, OnInit, signal, computed, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
-import { NavController, AlertController } from '@ionic/angular';
+import { NavController, AlertController, ModalController } from '@ionic/angular';
+import { generatePagination, promptGoToPage } from '../../shared/pagination.utils';
 import { ProfileService } from '../../services/profile.service';
 import { ProgramService } from '../../services/program.service';
 import { AuthService } from '../../services/auth.service';
 import { ToastService } from '../../services/toast.service';
+import { AchievementsService } from '../../services/achievements.service';
+import { BadgeTier, EvaluatedBadge } from '../../models/achievement.models';
 import { DbProfile, DbProfileWithStats, DbWorkoutProgramWithStats } from '../../models/database.types';
 
 @Component({
@@ -18,21 +22,58 @@ export class PublicProfilePage implements OnInit {
   private router = inject(Router);
   private navCtrl = inject(NavController);
   private alertCtrl = inject(AlertController);
+  private modalCtrl = inject(ModalController);
   private profileService = inject(ProfileService);
   private programService = inject(ProgramService);
   private authService = inject(AuthService);
   private toastService = inject(ToastService);
+  private achievementsService = inject(AchievementsService);
+  private destroyRef = inject(DestroyRef);
+  private profileRequestId = 0;
+  private socialRequestId = 0;
+  private readonly busyProgramIds = new Set<string>();
 
+  readonly pageSize = 12;
   userId: string | null = null;
   loading = signal(true);
   error = signal<string | null>(null);
 
   profile = signal<DbProfileWithStats | null>(null);
   activeTab = signal<'published' | 'saved' | 'bookmarked'>('published');
+  page = signal(1);
 
   publishedPrograms = signal<DbWorkoutProgramWithStats[]>([]);
   savedPrograms = signal<DbWorkoutProgramWithStats[]>([]);
   bookmarkedPrograms = signal<DbWorkoutProgramWithStats[]>([]);
+  bookmarkedIds = signal<Set<string>>(new Set());
+
+  readonly activeTabPrograms = computed(() => {
+    const tab = this.activeTab();
+    if (tab === 'saved') return this.savedPrograms();
+    if (tab === 'bookmarked') return this.bookmarkedPrograms();
+    return this.publishedPrograms();
+  });
+
+  readonly totalPages = computed(() =>
+    Math.max(1, Math.ceil(this.activeTabPrograms().length / this.pageSize))
+  );
+
+  readonly pagedPrograms = computed(() => {
+    const start = (this.page() - 1) * this.pageSize;
+    return this.activeTabPrograms().slice(start, start + this.pageSize);
+  });
+
+  readonly paginationItems = computed(() =>
+    generatePagination(this.page(), this.totalPages())
+  );
+
+  readonly rangeStart = computed(() =>
+    this.activeTabPrograms().length === 0 ? 0 : (this.page() - 1) * this.pageSize + 1
+  );
+
+  readonly rangeEnd = computed(() =>
+    Math.min(this.page() * this.pageSize, this.activeTabPrograms().length)
+  );
 
   // Social Modal (Followers / Following)
   socialModalOpen = signal(false);
@@ -40,6 +81,8 @@ export class PublicProfilePage implements OnInit {
   socialListLoading = signal(false);
   socialList = signal<DbProfile[]>([]);
   followBusy = signal(false);
+  showcaseBadges = signal<EvaluatedBadge[]>([]);
+  unlockedBadgesCount = signal(0);
 
   readonly isOwner = computed(() => {
     const current = this.authService.user?.id;
@@ -49,56 +92,90 @@ export class PublicProfilePage implements OnInit {
   readonly isSignedIn = computed(() => !!this.authService.user);
 
   ngOnInit() {
-    this.route.paramMap.subscribe((params) => {
-      const id = params.get('id');
-      if (id) {
-        this.userId = id;
-        void this.loadProfileData(id);
-      } else {
-        // If no ID passed, try viewing self
-        const selfId = this.authService.user?.id;
-        if (selfId) {
-          this.userId = selfId;
-          void this.loadProfileData(selfId);
+    this.route.paramMap
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((params) => {
+        const id = params.get('id');
+        if (id) {
+          this.userId = id;
+          void this.loadProfileData(id);
         } else {
-          this.error.set('Athlete profile not found.');
-          this.loading.set(false);
+          // If no ID passed, try viewing self
+          const selfId = this.authService.user?.id;
+          if (selfId) {
+            this.userId = selfId;
+            void this.loadProfileData(selfId);
+          } else {
+            this.error.set('Athlete profile not found.');
+            this.loading.set(false);
+          }
         }
-      }
-    });
+      });
   }
 
   async loadProfileData(targetId: string) {
+    const requestId = ++this.profileRequestId;
     this.loading.set(true);
     this.error.set(null);
+    this.page.set(1);
 
     try {
-      const prof = await this.profileService.getProfileWithStats(targetId);
+      const isSelf = this.authService.user?.id === targetId;
+
+      const [prof, programs, saved] = await Promise.all([
+        this.profileService.getProfileWithStats(targetId),
+        this.programService.getUserPrograms(targetId),
+        isSelf ? this.programService.getSavedPrograms().catch(() => []) : Promise.resolve([]),
+      ]);
+
+      if (requestId !== this.profileRequestId) return;
+
       if (!prof) {
         this.error.set('Athlete not found or profile unavailable.');
         return;
       }
+
+      const publishedList = programs.filter((p) => p.is_public);
       this.profile.set(prof);
+      this.publishedPrograms.set(publishedList);
 
-      // Load Published Programs
-      const isSelf = this.authService.user?.id === targetId;
-      const programs = await this.programService.getUserPrograms(targetId);
-      const filtered = isSelf ? programs : programs.filter((p) => p.is_public);
-      this.publishedPrograms.set(filtered);
-
-      // If viewing self, also load Saved & Bookmarked programs
       if (isSelf) {
-        const [saved, bookmarked] = await Promise.all([
-          this.programService.getSavedPrograms().catch(() => []),
-          this.programService.getBookmarkedPrograms().catch(() => []),
-        ]);
-        this.savedPrograms.set(saved);
-        this.bookmarkedPrograms.set(bookmarked);
+        this.savedPrograms.set(programs.filter((p) => !p.is_public));
+        this.bookmarkedPrograms.set(saved);
+      } else {
+        if (this.activeTab() !== 'published') {
+          this.activeTab.set('published');
+        }
+        this.savedPrograms.set([]);
+        this.bookmarkedPrograms.set([]);
+      }
+
+      if (this.authService.user) {
+        const bmIds = await this.programService.getUserBookmarkIds().catch(() => new Set<string>());
+        if (requestId === this.profileRequestId) {
+          this.bookmarkedIds.set(bmIds);
+        }
+      } else {
+        this.bookmarkedIds.set(new Set());
+      }
+
+      try {
+        const ach = await this.achievementsService.getPublicShowcaseBadges(targetId, prof, publishedList);
+        if (requestId !== this.profileRequestId) return;
+        this.showcaseBadges.set(ach.showcase);
+        this.unlockedBadgesCount.set(ach.totalUnlocked);
+      } catch {
+        if (requestId === this.profileRequestId) {
+          this.showcaseBadges.set([]);
+        }
       }
     } catch (err: any) {
+      if (requestId !== this.profileRequestId) return;
       this.error.set(err?.message || 'Failed to load athlete profile.');
     } finally {
-      this.loading.set(false);
+      if (requestId === this.profileRequestId) {
+        this.loading.set(false);
+      }
     }
   }
 
@@ -179,6 +256,7 @@ export class PublicProfilePage implements OnInit {
     const prof = this.profile();
     if (!prof) return;
 
+    const requestId = ++this.socialRequestId;
     this.socialModalType.set(type);
     this.socialModalOpen.set(true);
     this.socialListLoading.set(true);
@@ -188,15 +266,21 @@ export class PublicProfilePage implements OnInit {
         type === 'followers'
           ? await this.profileService.getFollowers(prof.id)
           : await this.profileService.getFollowing(prof.id);
+      if (requestId !== this.socialRequestId) return;
       this.socialList.set(list);
     } catch (err) {
-      this.socialList.set([]);
+      if (requestId === this.socialRequestId) {
+        this.socialList.set([]);
+      }
     } finally {
-      this.socialListLoading.set(false);
+      if (requestId === this.socialRequestId) {
+        this.socialListLoading.set(false);
+      }
     }
   }
 
   closeSocialModal() {
+    this.socialRequestId++;
     this.socialModalOpen.set(false);
     this.socialList.set([]);
   }
@@ -208,6 +292,35 @@ export class PublicProfilePage implements OnInit {
 
   editSettings() {
     void this.router.navigate(['/tabs/profile']);
+  }
+
+  openAchievements() {
+    void this.router.navigate(['/tabs/achievements']);
+  }
+
+  setTab(tab: 'published' | 'saved' | 'bookmarked') {
+    if (this.activeTab() === tab) return;
+    this.activeTab.set(tab);
+    this.page.set(1);
+  }
+
+  setPage(p: number) {
+    if (p < 1 || p > this.totalPages()) return;
+    this.page.set(p);
+  }
+
+  openJumpPrompt(suggested?: number) {
+    promptGoToPage(
+      this.modalCtrl,
+      this.totalPages(),
+      this.page(),
+      suggested,
+      (p) => this.setPage(p)
+    );
+  }
+
+  tierLabel(tier: BadgeTier): string {
+    return tier.charAt(0).toUpperCase() + tier.slice(1);
   }
 
   back() {
@@ -223,11 +336,81 @@ export class PublicProfilePage implements OnInit {
       void this.router.navigate(['/auth/sign-in']);
       return;
     }
+    const key = `dup:${program.id}`;
+    if (this.busyProgramIds.has(key)) return;
+    this.busyProgramIds.add(key);
     try {
       await this.programService.cloneProgram(program.id);
       void this.toastService.success('Program duplicated to your library!');
     } catch (err: any) {
       void this.toastService.error(err?.message || 'Failed to duplicate program.');
+    } finally {
+      this.busyProgramIds.delete(key);
+    }
+  }
+
+  isBookmarked(programId: string): boolean {
+    return this.bookmarkedIds().has(programId);
+  }
+
+  async deleteProgram(program: DbWorkoutProgramWithStats) {
+    const key = `del:${program.id}`;
+    if (this.busyProgramIds.has(key)) return;
+    const alert = await this.alertCtrl.create({
+      header: 'Delete Program',
+      message: `Are you sure you want to delete "${program.title}"? This action cannot be undone.`,
+      cssClass: 'alert-gold',
+      buttons: [
+        { text: 'Cancel', role: 'cancel' },
+        {
+          text: 'Delete',
+          role: 'destructive',
+          handler: async () => {
+            this.busyProgramIds.add(key);
+            try {
+              await this.programService.deleteProgram(program.id);
+              this.publishedPrograms.update((list) => list.filter((p) => p.id !== program.id));
+              this.savedPrograms.update((list) => list.filter((p) => p.id !== program.id));
+              this.bookmarkedPrograms.update((list) => list.filter((p) => p.id !== program.id));
+              if (this.page() > this.totalPages()) {
+                this.page.set(this.totalPages());
+              }
+              void this.toastService.success('Program deleted.');
+            } catch (err: any) {
+              void this.toastService.error(err?.message || 'Failed to delete program.');
+            } finally {
+              this.busyProgramIds.delete(key);
+            }
+          },
+        },
+      ],
+    });
+    await alert.present();
+  }
+
+  async toggleProgramVisibility(program: DbWorkoutProgramWithStats) {
+    const key = `vis:${program.id}`;
+    if (this.busyProgramIds.has(key)) return;
+    this.busyProgramIds.add(key);
+    try {
+      const nextPublic = !program.is_public;
+      await this.programService.updateProgram(program.id, { is_public: nextPublic });
+      const updated = { ...program, is_public: nextPublic };
+      if (nextPublic) {
+        this.savedPrograms.update((list) => list.filter((p) => p.id !== program.id));
+        this.publishedPrograms.update((list) => [updated, ...list.filter((p) => p.id !== program.id)]);
+      } else {
+        this.publishedPrograms.update((list) => list.filter((p) => p.id !== program.id));
+        this.savedPrograms.update((list) => [updated, ...list.filter((p) => p.id !== program.id)]);
+      }
+      if (this.page() > this.totalPages()) {
+        this.page.set(this.totalPages());
+      }
+      void this.toastService.success(nextPublic ? 'Program published to Discovery!' : 'Program moved to Saved.');
+    } catch (err: any) {
+      void this.toastService.error(err?.message || 'Failed to update visibility.');
+    } finally {
+      this.busyProgramIds.delete(key);
     }
   }
 
@@ -236,21 +419,45 @@ export class PublicProfilePage implements OnInit {
       void this.router.navigate(['/auth/sign-in']);
       return;
     }
+    const key = `bm:${program.id}`;
+    if (this.busyProgramIds.has(key)) return;
+    this.busyProgramIds.add(key);
     try {
       await this.programService.bookmarkProgram(program.id);
+      this.bookmarkedIds.update((set) => new Set([...set, program.id]));
+      if (this.isOwner()) {
+        this.bookmarkedPrograms.update((list) =>
+          list.some((p) => p.id === program.id) ? list : [program, ...list]
+        );
+      }
       void this.toastService.success('Program saved to bookmarks!');
     } catch (err: any) {
       void this.toastService.error(err?.message || 'Failed to bookmark.');
+    } finally {
+      this.busyProgramIds.delete(key);
     }
   }
 
   async unbookmarkProgram(program: DbWorkoutProgramWithStats) {
+    const key = `bm:${program.id}`;
+    if (this.busyProgramIds.has(key)) return;
+    this.busyProgramIds.add(key);
     try {
       await this.programService.unbookmarkProgram(program.id);
+      this.bookmarkedIds.update((set) => {
+        const next = new Set(set);
+        next.delete(program.id);
+        return next;
+      });
       this.bookmarkedPrograms.update((list) => list.filter((p) => p.id !== program.id));
+      if (this.page() > this.totalPages()) {
+        this.page.set(this.totalPages());
+      }
       void this.toastService.success('Removed from bookmarks.');
     } catch (err: any) {
       void this.toastService.error(err?.message || 'Failed to remove.');
+    } finally {
+      this.busyProgramIds.delete(key);
     }
   }
 }

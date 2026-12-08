@@ -1,0 +1,228 @@
+<ion-content class="achievements-content">
+  <div class="page-footer-shell">
+    <div class="page-footer-shell__body">
+      <div class="achievements-container">
+
+        <!-- HERO HEADER -->
+        <header class="achievements-hero">
+          <div class="hero-top-row">
+            <div class="hero-badge">
+              <ion-icon name="ribbon-outline"></ion-icon>
+              <span>ATHLETE MEDALLIONS</span>
+            </div>
+            <div class="hero-actions">
+              <button type="button" class="hero-action-btn" (click)="openPublicProfile()">
+                <ion-icon name="open-outline"></ion-icon>
+                <span>Public Profile</span>
+              </button>
+              <button type="button" class="hero-action-btn" (click)="refreshStats()" [disabled]="achievementsService.loading()">
+                <ion-icon name="sync-outline"></ion-icon>
+                <span>Sync</span>
+              </button>
+            </div>
+          </div>
+
+          <h1 class="hero-title">ACHIEVEMENTS &amp; STREAKS</h1>
+          <p class="hero-subtitle">
+            Unlock custom metallic medallions across training consistency, personal records, community splits, and smart tools. Pin up to 3 badges to feature on your profile.
+          </p>
+
+          @if (achievementsService.streakSummary(); as streak) {
+            <div class="ach-streak-strip">
+              <div class="ach-streak-card">
+                <div class="ach-streak-icon ach-streak-icon--flame">
+                  <ion-icon name="flame"></ion-icon>
+                </div>
+                <div class="ach-streak-meta">
+                  <span class="ach-streak-val">{{ streak.currentWeeklyStreak }}w</span>
+                  <span class="ach-streak-lbl">Current Weekly Streak</span>
+                </div>
+              </div>
+              <div class="ach-streak-card">
+                <div class="ach-streak-icon ach-streak-icon--gold">
+                  <ion-icon name="trophy"></ion-icon>
+                </div>
+                <div class="ach-streak-meta">
+                  <span class="ach-streak-val">{{ streak.longestWeeklyStreak }}w</span>
+                  <span class="ach-streak-lbl">Best Weekly Streak</span>
+                </div>
+              </div>
+              <div class="ach-streak-card">
+                <div class="ach-streak-icon ach-streak-icon--cyan">
+                  <ion-icon name="calendar-outline"></ion-icon>
+                </div>
+                <div class="ach-streak-meta">
+                  <span class="ach-streak-val">{{ streak.workoutsThisWeek }} / {{ streak.weeklyTarget }}</span>
+                  <span class="ach-streak-lbl">This Week's Goal</span>
+                </div>
+              </div>
+              <div class="ach-streak-card">
+                <div class="ach-streak-icon ach-streak-icon--purple">
+                  <ion-icon name="ribbon"></ion-icon>
+                </div>
+                <div class="ach-streak-meta">
+                  <span class="ach-streak-val">{{ achievementsService.unlockedCount() }} / {{ achievementsService.badges().length }}</span>
+                  <span class="ach-streak-lbl">Badges Unlocked</span>
+                </div>
+              </div>
+            </div>
+          }
+        </header>
+
+        <!-- PINNED SHOWCASE -->
+        <section class="ach-showcase-box">
+          <div class="ach-showcase-head">
+            <div>
+              <h2>Pinned on Public Profile</h2>
+              <p>Click any unlocked badge below (up to 3 max) to pin it, or click a featured badge here to unpin it.</p>
+            </div>
+            <span class="ach-showcase-count">{{ achievementsService.pinnedBadges().length }} / 3 Featured</span>
+          </div>
+
+          @if (achievementsService.pinnedBadges().length === 0) {
+            <p class="ach-showcase-empty">
+              Complete your first workout, save gym equipment, or publish a program to start unlocking medallions!
+            </p>
+          } @else {
+            <div class="ach-pinned-grid">
+              @for (badge of achievementsService.pinnedBadges(); track badge.definition.id) {
+                <div
+                  class="ach-pinned-chip"
+                  [class]="'ach-pinned-chip tier-border-' + badge.tier"
+                  role="button"
+                  tabindex="0"
+                  (click)="togglePinBadge(badge.definition.id)"
+                  (keydown.enter)="onPinKeydown($event, badge.definition.id)"
+                  (keydown.space)="onPinKeydown($event, badge.definition.id)"
+                  [title]="'Click to unpin ' + badge.definition.name"
+                >
+                  <app-achievement-medal
+                    [frame]="badge.definition.frame"
+                    [palette]="badge.definition.palette"
+                    [emblem]="badge.definition.emblem"
+                    [tier]="badge.tier"
+                    [size]="46"
+                  ></app-achievement-medal>
+                  <div class="ach-pinned-info">
+                    <span class="ach-pinned-name">{{ badge.definition.name }}</span>
+                    <span [class]="'ach-pinned-tier tier-text-' + badge.tier">{{ tierLabel(badge.tier) }}</span>
+                  </div>
+                </div>
+              }
+            </div>
+          }
+        </section>
+
+        <!-- FILTER BAR: UNLOCK STATUS + CATEGORIES -->
+        <div class="ach-filters-bar">
+          <div class="ach-cat-pills">
+            @for (cat of badgeCategories; track cat.id) {
+              <button
+                type="button"
+                class="ach-cat-pill"
+                [class.active]="selectedCategory() === cat.id"
+                (click)="setCategory(cat.id)"
+              >
+                {{ cat.label }}
+              </button>
+            }
+          </div>
+
+          <div class="ach-status-toggle" role="group" aria-label="Filter by unlock status">
+            <button
+              type="button"
+              class="ach-status-btn"
+              [class.active]="unlockFilter() === 'all'"
+              (click)="setUnlockFilter('all')"
+            >
+              All ({{ achievementsService.badges().length }})
+            </button>
+            <button
+              type="button"
+              class="ach-status-btn"
+              [class.active]="unlockFilter() === 'unlocked'"
+              (click)="setUnlockFilter('unlocked')"
+            >
+              Unlocked ({{ achievementsService.unlockedCount() }})
+            </button>
+            <button
+              type="button"
+              class="ach-status-btn"
+              [class.active]="unlockFilter() === 'locked'"
+              (click)="setUnlockFilter('locked')"
+            >
+              Locked ({{ lockedCount() }})
+            </button>
+          </div>
+        </div>
+
+        <!-- BADGE TROPHY GRID -->
+        @if (filteredBadges().length === 0) {
+          <div class="ach-empty-filter">
+            <ion-icon name="ribbon-outline"></ion-icon>
+            <h3>No badges match this filter</h3>
+            <p>Switch between All, Unlocked, Locked, or choose another category.</p>
+          </div>
+        } @else {
+          <div class="ach-badges-grid">
+            @for (badge of filteredBadges(); track badge.definition.id) {
+              <div
+                class="ach-badge-card"
+                [class.is-locked]="!badge.unlocked"
+                [class.is-pinned]="badge.isPinned"
+                [attr.role]="badge.unlocked ? 'button' : null"
+                [attr.tabindex]="badge.unlocked ? 0 : null"
+                [title]="badge.unlocked ? (badge.isPinned ? 'Click to unpin from Public Profile' : 'Click to pin to Public Profile') : ''"
+                (click)="badge.unlocked && togglePinBadge(badge.definition.id)"
+                (keydown.enter)="onPinKeydown($event, badge.definition.id, badge.unlocked)"
+                (keydown.space)="onPinKeydown($event, badge.definition.id, badge.unlocked)"
+              >
+                <div class="ach-card-top">
+                  <app-achievement-medal
+                    [frame]="badge.definition.frame"
+                    [palette]="badge.definition.palette"
+                    [emblem]="badge.definition.emblem"
+                    [tier]="badge.tier"
+                    [size]="68"
+                  ></app-achievement-medal>
+                  <div class="ach-card-badges">
+                    <span [class]="'ach-tier-pill tier-pill-' + badge.tier">
+                      {{ tierLabel(badge.tier) }}
+                    </span>
+                    @if (badge.unlocked && badge.isPinned) {
+                      <span class="ach-pinned-indicator">
+                        <ion-icon name="bookmark"></ion-icon>
+                        <span>Pinned</span>
+                      </span>
+                    }
+                  </div>
+                </div>
+
+                <div class="ach-card-body">
+                  <h4>{{ badge.definition.name }}</h4>
+                  <p>{{ badge.definition.description }}</p>
+                </div>
+
+                <div class="ach-card-footer">
+                  <div class="ach-progress-meta">
+                    <span class="ach-tiers-hint">{{ badge.definition.tierSummary }}</span>
+                    <span class="ach-progress-val">{{ badge.progressLabel }}</span>
+                  </div>
+                  <div class="ach-progress-track">
+                    <div
+                      [class]="'ach-progress-fill tier-fill-' + badge.tier"
+                      [style.width.%]="badge.progressPct"
+                    ></div>
+                  </div>
+                </div>
+              </div>
+            }
+          </div>
+        }
+
+      </div>
+    </div>
+
+    <app-footer></app-footer>
+  </div>
+</ion-content>

@@ -1,6 +1,7 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, NgZone, OnInit, signal, ViewChild } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, NgZone, OnDestroy, OnInit, inject, signal, ViewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
-import { ActionSheetController, AlertController, IonContent, ModalController, NavController } from '@ionic/angular';
+import { AlertController, IonContent, ModalController, NavController } from '@ionic/angular';
 import {
   DbExercise,
   DbDayWithExercises,
@@ -14,13 +15,26 @@ import { AuthService } from '../../services/auth.service';
 import { ToastService } from '../../services/toast.service';
 import { PdfExportService } from '../../services/pdf-export.service';
 import { WorkoutSessionService } from '../../services/workout-session.service';
+import { WorkoutHistoryService } from '../../services/workout-history.service';
 import { ActiveWorkoutModalComponent } from '../../components/active-workout-modal/active-workout-modal.component';
 import { PlateCalculatorModalComponent } from '../../components/plate-calculator-modal/plate-calculator-modal.component';
 import { ExerciseSwapModalComponent } from '../../components/exercise-swap-modal/exercise-swap-modal.component';
 import { AiService, AiProgramCritique } from '../../services/ai.service';
 import { formatMuscleList } from '../../shared/muscle-map';
-import type { WeekDaySlot, DetailedScheduleItem } from '../../models/interfaces';
-import type { ProgramWithDays, DbWorkoutExerciseWithExercise } from '../../models/types';
+import {
+  ExerciseWeekDeltaBadge,
+  ExerciseWeekPoint,
+  GeneratorSettings,
+  describeExerciseWeekDelta,
+  getProgramDurationWeeks,
+  scaleRepsForProgressionWeek,
+  scaleRestForProgressionWeek,
+  scaleSetsForProgressionWeek,
+} from '../../services/program-generator/models/generator.types';
+import { ProgressionFactory } from '../../services/program-generator/progression/progression-factory';
+import type { MultiWeekDayInput } from '../../components/multi-week-calendar/multi-week-calendar.component';
+import type { WeekDaySlot, DetailedScheduleItem, ProgressionWeek } from '../../models/interfaces';
+import type { ProgramWithDays, DbWorkoutExerciseWithExercise, PhaseType } from '../../models/types';
 export type { WeekDaySlot, DetailedScheduleItem } from '../../models/interfaces';
 
 @Component({
@@ -30,7 +44,7 @@ export type { WeekDaySlot, DetailedScheduleItem } from '../../models/interfaces'
   changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: false,
 })
-export class ProgramDetailPage implements OnInit {
+export class ProgramDetailPage implements OnInit, OnDestroy {
   readonly getExerciseThumb = getExerciseThumb;
   readonly getExerciseImages = getExerciseImages;
   @ViewChild(IonContent) content?: IonContent;
@@ -46,7 +60,13 @@ export class ProgramDetailPage implements OnInit {
   readonly aiLoading = signal(false);
   readonly aiProgress = signal(0);
   readonly aiProgressPhase = signal('Initializing analysis...');
+  readonly selectedWeek = signal(1);
+  readonly busyBookmark = signal(false);
+  readonly busyClone = signal(false);
   private aiProgressInterval?: any;
+  private dayJumpTimer?: ReturnType<typeof setTimeout>;
+  private readonly destroyRef = inject(DestroyRef);
+  private loadRequestId = 0;
 
   programId: string | null = null;
 
@@ -56,13 +76,14 @@ export class ProgramDetailPage implements OnInit {
     private programService: ProgramService,
     private authService: AuthService,
     private toastService: ToastService,
-    private actionSheetCtrl: ActionSheetController,
     private alertCtrl: AlertController,
     private navCtrl: NavController,
     private pdfExportService: PdfExportService,
     private modalCtrl: ModalController,
     readonly workoutSessionService: WorkoutSessionService,
+    private workoutHistoryService: WorkoutHistoryService,
     readonly aiService: AiService,
+    private progressionFactory: ProgressionFactory,
     private cdr: ChangeDetectorRef,
     private ngZone: NgZone,
   ) {}
@@ -72,46 +93,76 @@ export class ProgramDetailPage implements OnInit {
   }
 
   ngOnInit() {
-    const id = this.route.snapshot.paramMap.get('id');
-    if (!id) {
-      this.error.set('No program id in the URL.');
-      this.loading.set(false);
-      return;
-    }
-    this.programId = id;
-    void this.loadProgram(id);
+    this.route.paramMap
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((params) => {
+        const id = params.get('id');
+        if (!id) {
+          this.error.set('No program id in the URL.');
+          this.loading.set(false);
+          return;
+        }
+        this.programId = id;
+        void this.loadProgram(id);
+      });
   }
 
   async loadProgram(id: string) {
+    const requestId = ++this.loadRequestId;
     this.loading.set(true);
     this.error.set(null);
+    this.aiCritique.set(null);
+    this.selectedWeek.set(1);
     try {
-      const program = await this.programService.getProgramById(id);
+      const [program, bookmarked] = await Promise.all([
+        this.programService.getProgramById(id),
+        this.authService.user ? this.programService.isBookmarked(id) : Promise.resolve(false),
+      ]);
+      if (requestId !== this.loadRequestId) return;
+      const gs = program.generator_settings;
+      const declaredWeeks = getProgramDurationWeeks(gs);
+      if (gs && declaredWeeks > 1 && (!gs.progression_plan || gs.progression_plan.length <= 1)) {
+        const normalizedForPlan: GeneratorSettings = {
+          ...(gs as GeneratorSettings),
+          split_type: gs.split_type ?? 'ppl',
+        };
+        gs.progression_plan = this.progressionFactory.buildMultiWeekPlan(normalizedForPlan, declaredWeeks);
+      }
       this.program.set(program);
+      this.initSelectedWeekFromHistory(program);
       if (program.ai_critique) {
         this.aiCritique.set(program.ai_critique);
       }
       this.isOwner.set(this.authService.user?.id === program.author_id);
-      if (this.authService.user) {
-        this.isBookmarked.set(await this.programService.isBookmarked(id));
-      }
+      this.isBookmarked.set(bookmarked);
     } catch (err) {
+      if (requestId !== this.loadRequestId) return;
       this.error.set(err instanceof Error ? err.message : 'Failed to load program.');
     } finally {
-      this.loading.set(false);
+      if (requestId === this.loadRequestId) {
+        this.loading.set(false);
+      }
     }
   }
 
   
   
-  private startAiProgress() {
-    const phases = [
-      'Parsing workout structure & exercise taxonomy...',
-      'Evaluating weekly volume distribution & push/pull ratio...',
-      'Analyzing muscle recovery spacing & systemic fatigue...',
-      'Synthesizing Coach Score & recommendations...',
-      'Polishing evidence-based coach feedback...',
-    ];
+  private startAiProgress(isMultiWeek = false) {
+    const phases = isMultiWeek
+      ? [
+          'Parsing workout structure & mesocycle blocks...',
+          'Evaluating weekly volume progression & push/pull balance...',
+          'Checking deload cadence & peak-week fatigue recovery...',
+          'Analyzing block rotations & Coach Score metrics...',
+          'Polishing periodized evidence-based coach feedback...',
+        ]
+      : [
+          'Parsing workout structure & exercise taxonomy...',
+          'Evaluating weekly volume distribution & push/pull ratio...',
+          'Analyzing muscle recovery spacing & systemic fatigue...',
+          'Synthesizing Coach Score & recommendations...',
+          'Polishing evidence-based coach feedback...',
+        ];
     let idx = 0;
     this.aiProgressPhase.set(phases[0]);
     if (this.aiProgressInterval) clearInterval(this.aiProgressInterval);
@@ -143,28 +194,104 @@ export class ProgramDetailPage implements OnInit {
       return;
     }
 
-    const totalExercises = (prog.days || []).reduce((acc, d) => acc + (d.exercises || []).length, 0);
-    if (totalExercises === 0) {
-      await this.toastService.info('Add at least one exercise to your program before requesting an AI review.');
+    const workingExercisesCount = (prog.days || []).reduce(
+      (acc, d) => acc + (d.exercises || []).filter((e) => !e.is_warmup).length,
+      0
+    );
+    if (workingExercisesCount === 0) {
+      await this.toastService.info('Add at least one working exercise to your program before requesting an AI review.');
       return;
     }
 
+    const gs = prog.generator_settings;
+    const plan = this.getProgressionPlan();
+    const durationWeeks = plan.length > 1 ? plan.length : getProgramDurationWeeks(gs);
+
     this.aiLoading.set(true);
-    this.startAiProgress();
+    this.startAiProgress(durationWeeks > 1);
     try {
+      const blocks = gs?.mesocycle_blocks;
+      const blockSummary =
+        durationWeeks > 1 && blocks?.length
+          ? blocks.map((b) => {
+              const swappedExercises: Array<{ day: string; from: string; to: string }> = [];
+              if (b.block > 1) {
+                (prog.days || []).forEach((baseDay, dIdx) => {
+                  const bDay = b.days?.[dIdx];
+                  if (!bDay) return;
+                  baseDay.exercises.forEach((baseEx, exIdx) => {
+                    const bEx = bDay.exercises?.[exIdx];
+                    if (
+                      bEx &&
+                      baseEx.exercise?.id &&
+                      bEx.exercise?.id &&
+                      bEx.exercise.id !== baseEx.exercise.id
+                    ) {
+                      swappedExercises.push({
+                        day: baseDay.day_name,
+                        from: baseEx.exercise.name_en,
+                        to: bEx.exercise.name_en,
+                      });
+                    }
+                  });
+                });
+              }
+              return {
+                block: b.block,
+                label: b.label,
+                phase: b.phase,
+                weekStart: b.week_start,
+                weekEnd: b.week_end,
+                ...(swappedExercises.length > 0 ? { swappedExercises } : {}),
+              };
+            })
+          : undefined;
+
+      const multiWeek =
+        durationWeeks > 1
+          ? {
+              durationWeeks,
+              periodizationModel: gs?.periodization_model ?? 'linear',
+              progressionModel: gs?.progression_model ?? 'double_progression',
+              deloadCadence: gs?.deload_cadence ?? 'every_4',
+              volumeRamp: gs?.volume_ramp ?? 'standard',
+              rotateAccessoriesPerBlock: !!gs?.rotate_accessories_per_block,
+              mesocycleBlocksCount: blocks?.length ?? Math.ceil(durationWeeks / 4),
+              progressionSummary: plan.map((w) => ({
+                week: w.week,
+                block: w.block,
+                phase: w.phase,
+                volumePct: Math.round((w.volume_multiplier ?? 1) * 100),
+                targetRpe: w.target_rpe,
+                loadChangePct: w.load_change_pct ?? 0,
+              })),
+              ...(blockSummary?.length ? { blockSummary } : {}),
+            }
+          : undefined;
+
+      const assignedWeekdays = this.getAssignedWeekdays();
       const payload = {
         title: prog.title,
         difficulty: prog.difficulty,
         goalCategory: prog.goal_category || [],
-        days: (prog.days || []).map(d => ({
+        days: (prog.days || []).map((d, idx) => ({
           name: d.day_name,
-          exercises: (d.exercises || []).map(e => ({
+          dayOfWeek: assignedWeekdays[idx] ?? undefined,
+          exercises: (d.exercises || []).map((e) => ({
+            id: e.exercise?.id || undefined,
             name: e.exercise?.name_en || 'Exercise',
             sets: e.sets || 3,
             reps: e.reps || '8-12',
-            targetMuscles: e.exercise?.primary_muscles || []
-          }))
-        }))
+            restSeconds: e.rest_seconds || undefined,
+            isWarmup: !!e.is_warmup,
+            targetMuscles: e.exercise?.primary_muscles || [],
+            secondaryMuscles: e.exercise?.secondary_muscles || [],
+            mechanic: e.exercise?.mechanic || undefined,
+            forceType: e.exercise?.force_type || undefined,
+            equipment: e.exercise?.equipment || undefined,
+          })),
+        })),
+        ...(multiWeek ? { multiWeek } : {}),
       };
 
       const critique = await this.aiService.critiqueProgram(payload, prog.id, forceRefresh);
@@ -342,14 +469,241 @@ export class ProgramDetailPage implements OnInit {
       .trim();
   }
 
+  private initSelectedWeekFromHistory(program: ProgramWithDays): void {
+    const plan = program.generator_settings?.progression_plan ?? [];
+    if (plan.length <= 1) {
+      this.selectedWeek.set(1);
+      return;
+    }
+    const daysPerWeek = Math.max(1, program.days?.length || 1);
+    const completedForProgram = this.workoutHistoryService
+      .workoutLogs()
+      .filter((log) => log.program_id === program.id).length;
+    const activeWeek = Math.min(plan.length, Math.floor(completedForProgram / daysPerWeek) + 1);
+    this.selectedWeek.set(activeWeek);
+  }
+
+  getProgressionPlan(): ProgressionWeek[] {
+    return this.program()?.generator_settings?.progression_plan ?? [];
+  }
+
+  isMultiWeekProgram(): boolean {
+    return this.getProgressionPlan().length > 1;
+  }
+
+  getSelectedWeekInfo(): ProgressionWeek | undefined {
+    const plan = this.getProgressionPlan();
+    if (plan.length <= 1) return undefined;
+    return plan.find((w) => w.week === this.selectedWeek()) ?? plan[0];
+  }
+
+  selectWeek(week: number): void {
+    this.selectedWeek.set(week);
+  }
+
+  onCalendarDayJump(ev: { week: number; dayIndex: number }): void {
+    this.selectedWeek.set(ev.week);
+    if (this.dayJumpTimer) clearTimeout(this.dayJumpTimer);
+    this.dayJumpTimer = setTimeout(() => this.scrollToDay(ev.dayIndex), 40);
+  }
+
+  getCompletedWorkoutsCount(): number {
+    const id = this.program()?.id;
+    if (!id) return 0;
+    return this.workoutHistoryService.workoutLogs().filter((log) => log.program_id === id).length;
+  }
+
+  getTotalPlannedSessions(): number {
+    return (this.program()?.days?.length || 0) * Math.max(1, this.getProgressionPlan().length);
+  }
+
+  getCompletionPercentage(): number {
+    const total = this.getTotalPlannedSessions();
+    if (total <= 0) return 0;
+    return Math.min(100, Math.round((this.getCompletedWorkoutsCount() / total) * 100));
+  }
+
+  getPeriodizationLabel(): string {
+    const model = this.program()?.generator_settings?.periodization_model ?? 'linear';
+    const labels: Record<string, string> = {
+      linear: 'Linear Periodization',
+      block: 'Block Periodization',
+      undulating: 'Undulating (DUP)',
+    };
+    return labels[model] ?? 'Linear Periodization';
+  }
+
+  getProgressionModelLabel(): string {
+    const model = this.program()?.generator_settings?.progression_model ?? 'double_progression';
+    const labels: Record<string, string> = {
+      double_progression: 'Double Progression',
+      linear_load: 'Linear Load',
+      rpe_ramp: 'RPE Ramp',
+    };
+    return labels[model] ?? 'Double Progression';
+  }
+
+  getPhaseAccentColor(phase?: PhaseType): string {
+    const colors: Record<PhaseType, string> = {
+      prep: '#74b9ff',
+      build: '#00cec9',
+      peak: '#fd79a8',
+      deload: '#a29bfe',
+    };
+    return (phase && colors[phase]) || '#00cec9';
+  }
+
+  getBaseDaysForCalendar(): MultiWeekDayInput[] {
+    return (this.program()?.days ?? []).map((day) => ({
+      day_name: day.day_name,
+      exercises: day.exercises.map((ex) => ({
+        id: ex.exercise_id || ex.exercise?.id,
+        name: ex.exercise?.name_en || 'Exercise',
+        sets: ex.sets,
+        reps: ex.reps,
+        is_warmup: ex.is_warmup,
+      })),
+    }));
+  }
+
+  getExerciseDeltas(dayIndex: number, exIndex: number, exLink: DbWorkoutExerciseWithExercise): ExerciseWeekDeltaBadge[] {
+    if (!this.isMultiWeekProgram()) return [];
+    const plan = this.getProgressionPlan();
+    const wk = this.getSelectedWeekInfo();
+    const w1 = plan[0];
+    if (!wk || !w1) return [];
+
+    const gs = this.program()?.generator_settings;
+    const baseEx = this.program()?.days?.[dayIndex]?.exercises?.[exIndex];
+    const w1Sets = baseEx ? scaleSetsForProgressionWeek(baseEx.sets, w1, baseEx.is_warmup) : exLink.sets;
+    const w1Reps = baseEx
+      ? scaleRepsForProgressionWeek(baseEx.reps, w1, baseEx.is_warmup, gs?.periodization_model, gs?.progression_model)
+      : (exLink.reps || '8-12');
+    const w1Rest = baseEx ? scaleRestForProgressionWeek(baseEx.rest_seconds, w1, baseEx.is_warmup) : exLink.rest_seconds;
+    const isBlockSwap = Boolean(
+      baseEx && wk.week > 1 && baseEx.exercise_id && exLink.exercise_id && baseEx.exercise_id !== exLink.exercise_id
+    );
+    return describeExerciseWeekDelta({
+      baseSets: w1Sets,
+      scaledSets: exLink.sets,
+      baseReps: w1Reps,
+      scaledReps: exLink.reps || '8-12',
+      baseRest: w1Rest,
+      scaledRest: exLink.rest_seconds,
+      week: wk,
+      isWarmup: exLink.is_warmup,
+      isBlockSwap,
+    });
+  }
+
+  getExerciseWeekTrajectory(
+    dayIndex: number,
+    exIndex: number,
+    exLink: DbWorkoutExerciseWithExercise
+  ): ExerciseWeekPoint[] {
+    if (!this.isMultiWeekProgram() || exLink.is_warmup) return [];
+    const plan = this.getProgressionPlan();
+    const gs = this.program()?.generator_settings;
+    const blocks = gs?.mesocycle_blocks;
+    const baseEx = this.program()?.days?.[dayIndex]?.exercises?.[exIndex];
+    const baseSets = baseEx?.sets ?? exLink.sets;
+    const baseReps = baseEx?.reps ?? exLink.reps;
+    const baseRest = baseEx?.rest_seconds ?? exLink.rest_seconds;
+    const baseId = baseEx?.exercise_id ?? exLink.exercise_id;
+
+    return plan.map((wk) => {
+      const bDay = blocks?.find((b) => wk.week >= b.week_start && wk.week <= b.week_end)?.days?.[dayIndex];
+      const bEx = bDay?.exercises?.[exIndex];
+      const targetSets = bEx?.sets ?? baseSets;
+      const targetReps = bEx?.reps ?? baseReps;
+      const targetRest = bEx?.rest_seconds ?? baseRest;
+      const isWarmup = bEx?.is_warmup ?? exLink.is_warmup;
+      const swapped = Boolean(wk.week > 1 && bEx && baseId && bEx.exercise.id !== baseId);
+
+      return {
+        week: wk.week,
+        phase: wk.phase,
+        sets: scaleSetsForProgressionWeek(targetSets, wk, isWarmup),
+        reps: scaleRepsForProgressionWeek(targetReps, wk, isWarmup, gs?.periodization_model, gs?.progression_model),
+        restSeconds: scaleRestForProgressionWeek(targetRest, wk, isWarmup),
+        rpe: wk.target_rpe,
+        swapped,
+      };
+    });
+  }
+
+  getPhaseBadgeLabel(phase: PhaseType): string {
+    const labels: Record<PhaseType, string> = {
+      prep: 'Prep',
+      build: 'Build',
+      peak: 'Peak',
+      deload: 'Deload',
+    };
+    return labels[phase] ?? phase;
+  }
+
+  getDisplayDays(): DbDayWithExercises[] {
+    const prog = this.program();
+    if (!prog?.days) return [];
+
+    const weekInfo = this.getSelectedWeekInfo();
+    if (!weekInfo) return prog.days;
+
+    const gs = prog.generator_settings;
+    const blocks = gs?.mesocycle_blocks;
+    const activeBlock = blocks?.find((b) => weekInfo.week >= b.week_start && weekInfo.week <= b.week_end);
+
+    return prog.days.map((baseDay, idx) => {
+      const blockDay = activeBlock?.days?.[idx];
+      const sourceExercises: DbWorkoutExerciseWithExercise[] = blockDay
+        ? blockDay.exercises.map((bEx, exIdx) => ({
+            id: baseDay.exercises[exIdx]?.id ?? `${baseDay.id}_b${activeBlock.block}_${exIdx}`,
+            day_id: baseDay.id,
+            exercise_id: bEx.exercise.id,
+            sets: scaleSetsForProgressionWeek(bEx.sets, weekInfo, bEx.is_warmup),
+            reps: scaleRepsForProgressionWeek(
+              bEx.reps,
+              weekInfo,
+              bEx.is_warmup,
+              gs?.periodization_model,
+              gs?.progression_model
+            ),
+            rest_seconds: scaleRestForProgressionWeek(bEx.rest_seconds, weekInfo, bEx.is_warmup),
+            notes: bEx.notes || null,
+            sort_order: exIdx,
+            is_warmup: bEx.is_warmup,
+            created_at: baseDay.created_at,
+            exercise: bEx.exercise,
+          }))
+        : baseDay.exercises.map((ex) => ({
+            ...ex,
+            sets: scaleSetsForProgressionWeek(ex.sets, weekInfo, ex.is_warmup),
+            reps: scaleRepsForProgressionWeek(
+              ex.reps,
+              weekInfo,
+              ex.is_warmup,
+              gs?.periodization_model,
+              gs?.progression_model
+            ),
+            rest_seconds: scaleRestForProgressionWeek(ex.rest_seconds, weekInfo, ex.is_warmup),
+          }));
+
+      return {
+        ...baseDay,
+        exercises: sourceExercises,
+      };
+    });
+  }
+
   getWeekSlots(): WeekDaySlot[] {
     const prog = this.program();
-    if (!prog || !prog.days) return [];
+    const days = this.getDisplayDays();
+    if (!prog || days.length === 0) return [];
 
     const assigned = this.getAssignedWeekdays();
     const assignmentMap = new Map<string, { index: number; day: DbDayWithExercises }>();
 
-    prog.days.forEach((day, index) => {
+    days.forEach((day, index) => {
       const weekday = assigned[index];
       if (weekday && !assignmentMap.has(weekday)) {
         assignmentMap.set(weekday, { index, day });
@@ -382,8 +736,8 @@ export class ProgramDetailPage implements OnInit {
   }
 
   getDetailedSchedule(): DetailedScheduleItem[] {
-    const prog = this.program();
-    if (!prog || !prog.days) return [];
+    const days = this.getDisplayDays();
+    if (days.length === 0) return [];
 
     const weekSlots = this.getWeekSlots();
     const result: DetailedScheduleItem[] = [];
@@ -391,7 +745,7 @@ export class ProgramDetailPage implements OnInit {
 
     for (const slot of weekSlots) {
       if (slot.isWorkout && slot.workoutDayIndex !== undefined) {
-        const day = prog.days[slot.workoutDayIndex];
+        const day = days[slot.workoutDayIndex];
         if (day) {
           result.push({
             type: 'workout',
@@ -412,7 +766,7 @@ export class ProgramDetailPage implements OnInit {
     }
 
     // Append any extra days that weren't assigned to Monday-Sunday slots (if day count > 7)
-    prog.days.forEach((day, index) => {
+    days.forEach((day, index) => {
       if (!includedDayIndices.has(index)) {
         result.push({
           type: 'workout',
@@ -499,15 +853,13 @@ export class ProgramDetailPage implements OnInit {
   }
 
   totalExercises(): number {
-    const prog = this.program();
-    if (!prog) return 0;
-    return prog.days.reduce((sum, day) => sum + day.exercises.length, 0);
+    const days = this.getDisplayDays();
+    return days.reduce((sum, day) => sum + day.exercises.length, 0);
   }
 
   totalDuration(): number {
-    const prog = this.program();
-    if (!prog) return 0;
-    return prog.days.reduce((sum, day) => sum + this.dayDuration(day.exercises), 0);
+    const days = this.getDisplayDays();
+    return days.reduce((sum, day) => sum + this.dayDuration(day.exercises), 0);
   }
 
   dayDuration(exercises: DbWorkoutExerciseWithExercise[]): number {
@@ -515,11 +867,13 @@ export class ProgramDetailPage implements OnInit {
   }
 
   async toggleBookmark() {
+    if (this.busyBookmark()) return;
     const id = this.programId;
     if (!id || !this.authService.user) {
       void this.router.navigate(['/auth/sign-in']);
       return;
     }
+    this.busyBookmark.set(true);
     try {
       if (this.isBookmarked()) {
         await this.programService.unbookmarkProgram(id);
@@ -532,18 +886,24 @@ export class ProgramDetailPage implements OnInit {
       }
     } catch (err) {
       void this.toastService.error(err instanceof Error ? err.message : 'Failed to update bookmark.');
+    } finally {
+      this.busyBookmark.set(false);
     }
   }
 
   async cloneProgram() {
+    if (this.busyClone()) return;
     const id = this.programId;
     if (!id) return;
+    this.busyClone.set(true);
     try {
       const cloned = await this.programService.cloneProgram(id);
       void this.toastService.success('Program cloned!');
       void this.router.navigate(['/programs', cloned.id]);
     } catch (err) {
       void this.toastService.error(err instanceof Error ? err.message : 'Failed to clone program.');
+    } finally {
+      this.busyClone.set(false);
     }
   }
 
@@ -605,55 +965,15 @@ export class ProgramDetailPage implements OnInit {
     }
   }
 
-  async moreActions() {
-    const isOwner = this.isOwner();
-    const id = this.programId;
-    const buttons = [];
-
-    if (isOwner) {
-      buttons.push({
-        text: 'Edit Program',
-        icon: 'create-outline',
-        handler: () => {
-          void this.editProgram();
-        },
-      });
+  ngOnDestroy(): void {
+    if (this.aiProgressInterval) {
+      clearInterval(this.aiProgressInterval);
+      this.aiProgressInterval = undefined;
     }
-
-    buttons.push(
-      {
-        text: 'Clone Program',
-        icon: 'copy-outline',
-        handler: () => {
-          void this.cloneProgram();
-        },
-      },
-      {
-        text: 'Export as PDF',
-        icon: 'document-text-outline',
-        handler: () => {
-          this.exportPdf();
-        },
-      },
-      {
-        text: isOwner ? 'Delete Program' : 'Report Program',
-        icon: isOwner ? 'trash-outline' : 'flag-outline',
-        handler: () => {
-          if (isOwner) {
-            void this.deleteProgram();
-          } else {
-            void this.reportProgram();
-          }
-        },
-      },
-      { text: 'Cancel', icon: 'close-outline', role: 'cancel' },
-    );
-
-    const sheet = await this.actionSheetCtrl.create({
-      header: 'Program Options',
-      buttons,
-    });
-    await sheet.present();
+    if (this.dayJumpTimer) {
+      clearTimeout(this.dayJumpTimer);
+      this.dayJumpTimer = undefined;
+    }
   }
 
   openExerciseModal(exercise: DbExercise | null | undefined, event?: Event) {
@@ -703,13 +1023,21 @@ export class ProgramDetailPage implements OnInit {
   async startDayWorkout(day?: DbDayWithExercises): Promise<void> {
     const prog = this.program();
     if (!prog) return;
-    const targetDay = day || (prog.days && prog.days.length > 0 ? prog.days[0] : null);
+    const displayDays = this.getDisplayDays();
+    const targetDay = day || (displayDays.length > 0 ? displayDays[0] : null);
     if (!targetDay) {
       void this.toastService.error('No workout days found in this program.');
       return;
     }
+    const weekInfo = this.getSelectedWeekInfo();
+    const sessionDay: DbDayWithExercises = weekInfo
+      ? {
+          ...targetDay,
+          day_name: `${targetDay.day_name} (W${weekInfo.week} ${this.getPhaseBadgeLabel(weekInfo.phase)})`,
+        }
+      : targetDay;
     const userUnit = (this.authService.user?.user_metadata?.['units'] as 'kg' | 'lbs') || 'kg';
-    this.workoutSessionService.startWorkout(prog, targetDay, userUnit);
+    this.workoutSessionService.startWorkout(prog, sessionDay, userUnit);
 
     const modal = await this.modalCtrl.create({
       component: ActiveWorkoutModalComponent,
@@ -764,10 +1092,59 @@ export class ProgramDetailPage implements OnInit {
         day.exercises = updatedExercises;
 
         const prog = this.program();
+        const activeWeekInfo = this.getSelectedWeekInfo();
+        const blocks = prog?.generator_settings?.mesocycle_blocks;
+        const activeBlock = activeWeekInfo && blocks
+          ? blocks.find((b) => activeWeekInfo.week >= b.week_start && activeWeekInfo.week <= b.week_end)
+          : undefined;
+        let updatedGeneratorSettings = prog?.generator_settings;
+
         if (prog) {
+          const dayIdx = prog.days.findIndex((d) => d.id === day.id);
+          const updatedBlocks =
+            activeBlock && blocks && dayIdx >= 0
+              ? blocks.map((b) =>
+                  b.block === activeBlock.block
+                    ? {
+                        ...b,
+                        days: b.days.map((bd, idx) =>
+                          idx === dayIdx
+                            ? {
+                                ...bd,
+                                exercises: bd.exercises.map((bEx, bIdx) =>
+                                  bIdx === exIndex ? { ...bEx, exercise: swapped } : bEx
+                                ),
+                              }
+                            : bd
+                        ),
+                      }
+                    : b
+                )
+              : blocks;
+
+          // Update only exercise + exercise_id on base program.days so base Week-1 sets/reps/rest stay intact
+          const updatedBaseDays =
+            !activeBlock || activeBlock.block === 1
+              ? prog.days.map((d) =>
+                  d.id === day.id
+                    ? {
+                        ...d,
+                        exercises: d.exercises.map((link, idx) =>
+                          idx === exIndex ? { ...link, exercise: swapped, exercise_id: swapped.id } : link
+                        ),
+                      }
+                    : d
+                )
+              : prog.days;
+
+          updatedGeneratorSettings = prog.generator_settings
+            ? { ...prog.generator_settings, ...(updatedBlocks ? { mesocycle_blocks: updatedBlocks } : {}) }
+            : prog.generator_settings;
+
           this.program.set({
             ...prog,
-            days: prog.days.map((d) => (d.id === day.id ? { ...d, exercises: updatedExercises } : d)),
+            days: updatedBaseDays,
+            generator_settings: updatedGeneratorSettings,
           });
         }
         this.cdr.markForCheck();
@@ -776,9 +1153,15 @@ export class ProgramDetailPage implements OnInit {
       const swappedName = data.swappedExercise.name_en || 'Exercise';
       if (this.isOwner() && targetExLink.id) {
         try {
-          await this.programService.updateExercise(targetExLink.id, {
-            exercise_id: data.swappedExercise.id,
-          });
+          if (activeBlock && activeBlock.block > 1 && prog?.id && updatedGeneratorSettings) {
+            await this.programService.updateProgram(prog.id, {
+              generator_settings: updatedGeneratorSettings,
+            });
+          } else {
+            await this.programService.updateExercise(targetExLink.id, {
+              exercise_id: data.swappedExercise.id,
+            });
+          }
           void this.toastService.success(`Swapped to ${swappedName} and saved!`);
         } catch (err: any) {
           targetExLink.exercise = prevExercise;

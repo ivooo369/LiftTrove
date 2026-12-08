@@ -19,6 +19,7 @@ import { ActiveWorkoutModalComponent } from '../../components/active-workout-mod
 import { ActiveWorkoutBarComponent } from '../../components/active-workout-bar/active-workout-bar.component';
 import { InjuryIconComponent } from '../../components/injury-icon/injury-icon.component';
 import { EquipmentCategoryGridComponent } from '../../components/equipment-category-grid/equipment-category-grid.component';
+import { MultiWeekCalendarComponent } from '../../components/multi-week-calendar/multi-week-calendar.component';
 
 @NgModule({
   imports: [
@@ -39,6 +40,7 @@ import { EquipmentCategoryGridComponent } from '../../components/equipment-categ
     ActiveWorkoutBarComponent,
     InjuryIconComponent,
     EquipmentCategoryGridComponent,
+    MultiWeekCalendarComponent,
     ProgramBuilderPageRoutingModule,
   ],
   declarations: [ProgramBuilderPage, ManualBuilderPage, ProgramDetailPage],

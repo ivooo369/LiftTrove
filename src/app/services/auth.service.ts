@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, signal } from '@angular/core';
 import { BehaviorSubject, ReplaySubject } from 'rxjs';
 import { SupabaseService } from './supabase.service';
 import type { SignUpResult } from '../models/types';
@@ -27,12 +27,14 @@ export class AuthService {
   // never briefly shows an OAuth provider's picture when the user has their
   // own upload (Google overwrites avatar_url while resolving the OAuth link).
   private _avatarUrl$ = new BehaviorSubject<string>('');
+  readonly currentUserId = signal<string | null>(null);
 
   constructor(private supabaseService: SupabaseService) {
     this.supabaseService.supabase.auth.onAuthStateChange(
       (event: AuthChangeEvent, session: Session | null) => {
         this._session = session;
         this._user = session?.user ?? null;
+        this.currentUserId.set(this._user?.id ?? null);
         if (event === 'PASSWORD_RECOVERY') {
           this._recoveryPending = true;
           this._recovery$.next();
@@ -106,15 +108,22 @@ export class AuthService {
       if (!refreshError && refreshed.session) {
         this._session = refreshed.session;
         this._user = refreshed.session.user;
+        this.currentUserId.set(this._user?.id ?? null);
         return refreshed.session;
       }
     } catch (err) {
       console.warn('refreshSession attempt failed:', err);
     }
 
-    const { data, error } = await supabase.auth.getSession();
-    if (error) {
-      console.warn('getSession error', error.message);
+    let data: { session: Session | null } = { session: null };
+    try {
+      const res = await supabase.auth.getSession();
+      if (res.error) {
+        console.warn('getSession error', res.error.message);
+      }
+      data = res.data;
+    } catch (err) {
+      console.warn('getSession attempt failed:', err);
     }
     if (data.session) {
       this._session = data.session;
@@ -133,6 +142,7 @@ export class AuthService {
       this._session = null;
       this._user = null;
     }
+    this.currentUserId.set(this._user?.id ?? null);
     return this._session;
   }
 
@@ -323,25 +333,25 @@ export class AuthService {
     return this.doUploadAvatar(file);
   }
 
-  setAvatarUrl(url: string) {
-    const result = this.supabaseService.supabase.auth.updateUser({
+  async setAvatarUrl(url: string) {
+    const result = await this.supabaseService.supabase.auth.updateUser({
       data: { avatar_url: url },
     });
-    if (this._user?.id) {
+    if (!result.error && this._user?.id) {
       const uid = this._user.id;
-      void result.then(async ({ error }) => {
-        if (!error) {
-          this.cacheAvatar(uid, url);
-          try {
-            await this.supabaseService.supabase
-              .from('profiles')
-              .update({ avatar_url: url || null })
-              .eq('id', uid);
-          } catch {
-            // Best-effort profile sync
-          }
-        }
-      });
+      if (url) {
+        this.cacheAvatar(uid, url);
+      } else {
+        this.clearCachedAvatar(uid);
+      }
+      try {
+        await this.supabaseService.supabase
+          .from('profiles')
+          .update({ avatar_url: url || null })
+          .eq('id', uid);
+      } catch {
+        // Best-effort profile sync
+      }
     }
     return result;
   }

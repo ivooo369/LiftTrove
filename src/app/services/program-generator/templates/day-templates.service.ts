@@ -69,11 +69,11 @@ export class DayTemplatesService {
 
     const sortedTemplates = this.sortTemplatesBySplit(split, templates);
     const grouped = this.groupByDay(sortedTemplates);
-    this.normalizeTemplateSlots(grouped);
+    this.normalizeTemplateSlots(grouped, volumeLevel);
     return this.sliceDaysForVariant(grouped, targetDays, config.templatePattern);
   }
 
-  private normalizeTemplateSlots(days: DayTemplateGroup[]): void {
+  private normalizeTemplateSlots(days: DayTemplateGroup[], volumeLevel: VolumeLevel = 'medium'): void {
     // 1. Ensure core/abs is present in at least 1-2 workout days (e.g. lower body or leg days)
     const hasCore = days.some((d) => d.slots.some((s) => s.category === 'core'));
     if (!hasCore && days.length > 0) {
@@ -95,12 +95,33 @@ export class DayTemplatesService {
       }
     }
 
-    // 2. Prevent triceps overload: cap push_triceps count to 1 per push day
-    // (compound chest + shoulder pressing already provides heavy secondary triceps stimulus)
+    // 2. Balance slot counts per day so Pull/Leg days match Push days in realism
     for (const day of days) {
+      const lowerName = day.day_name.toLowerCase();
       for (const slot of day.slots) {
         if (slot.category === 'push_triceps' && slot.count > 1) {
           slot.count = 1;
+        }
+        // Pull days need at least 2 back movements (vertical + horizontal/rear delt)
+        if (lowerName.includes('pull') && slot.category === 'pull_back' && slot.count < 2) {
+          slot.count = 2;
+        }
+      }
+
+      // On medium/high volume pull days, add a 2nd biceps or rear-delt/back slot if total exercises < 4
+      const totalSlots = day.slots.reduce((sum, s) => sum + s.count, 0);
+      if (lowerName.includes('pull') && volumeLevel !== 'low' && totalSlots < 4) {
+        const backSlot = day.slots.find((s) => s.category === 'pull_back');
+        if (backSlot && backSlot.count < 3) {
+          backSlot.count += 1;
+        }
+      }
+
+      // On medium/high volume leg days, ensure at least 2 quad movements so Quads reach optimal volume without glute overload
+      if ((lowerName.includes('leg') || lowerName.includes('lower')) && volumeLevel !== 'low') {
+        const quadSlot = day.slots.find((s) => s.category === 'legs_quad');
+        if (quadSlot && quadSlot.count < 2) {
+          quadSlot.count = 2;
         }
       }
     }
@@ -111,8 +132,24 @@ export class DayTemplatesService {
     targetDays: number,
     pattern: TemplatePattern
   ): DayTemplateGroup[] {
-    if (days.length <= targetDays) {
+    if (days.length === targetDays || days.length === 0) {
       return days;
+    }
+
+    if (days.length < targetDays) {
+      const extended = days.map((d) => ({
+        day_name: d.day_name,
+        slots: d.slots.map((s) => ({ ...s })),
+      }));
+      for (let i = days.length; i < targetDays; i++) {
+        const src = days[i % days.length];
+        const repeatNum = Math.floor(i / days.length) + 1;
+        extended.push({
+          day_name: `${src.day_name} (${repeatNum})`,
+          slots: src.slots.map((s) => ({ ...s })),
+        });
+      }
+      return extended;
     }
 
     switch (pattern) {

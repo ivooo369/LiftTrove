@@ -174,7 +174,7 @@ export class PdfExportService {
     doc.setTextColor(24, 24, 32);
 
     // Wrap program title if long
-    const titleLines = doc.splitTextToSize(program.title, contentWidth);
+    const titleLines = doc.splitTextToSize(program.title || 'Workout Program', contentWidth);
     doc.text(titleLines, margin, y);
     y += titleLines.length * 7 + 2;
 
@@ -430,6 +430,10 @@ export class PdfExportService {
           doc.setFontSize(8);
           doc.setTextColor(100, 100, 115);
           const dayNoteLines = doc.splitTextToSize(`Notes: ${day.day_notes.trim()}`, contentWidth - 4);
+          if (y + dayNoteLines.length * 4 + 12 > pageHeight - margin) {
+            doc.addPage();
+            y = margin;
+          }
           doc.text(dayNoteLines, margin + 2, y + 3);
           y += dayNoteLines.length * 4 + 2;
         }
@@ -470,7 +474,7 @@ export class PdfExportService {
             String(ex.sets),
             String(ex.reps ?? '-'),
             `${ex.rest_seconds}s`,
-            detailsParts.length > 0 ? detailsParts.join(' • ') : '—',
+            detailsParts.length > 0 ? detailsParts.join(' • ') : '-',
           ];
         });
 
@@ -578,7 +582,7 @@ export class PdfExportService {
       doc.setFontSize(7.5);
       doc.setTextColor(140, 140, 155);
       doc.text(
-        'LiftTrove — Create, Discover & Share Workout Programs',
+        'LiftTrove - Create, Discover & Share Workout Programs',
         margin,
         pageHeight - 6
       );
@@ -762,7 +766,8 @@ export class PdfExportService {
       totalPrs: number;
     },
     prs: DbUserExercisePr[],
-    workouts: DbWorkoutLog[]
+    workouts: DbWorkoutLog[],
+    unit: 'kg' | 'lbs' = 'kg'
   ): void {
     const doc = new jsPDF({
       orientation: 'portrait',
@@ -807,7 +812,7 @@ export class PdfExportService {
     const boxH = 16;
     const statsArr = [
       { label: 'WORKOUTS', val: `${summary.totalWorkouts}` },
-      { label: 'VOLUME LIFTED', val: `${summary.totalVolume.toLocaleString()} kg` },
+      { label: 'VOLUME LIFTED', val: `${summary.totalVolume.toLocaleString()} ${unit}` },
       { label: 'SETS LOGGED', val: `${summary.totalSets}` },
       { label: 'ALL-TIME PRs', val: `${summary.totalPrs}` },
     ];
@@ -837,12 +842,19 @@ export class PdfExportService {
       doc.text('Personal Records (All-Time PRs)', margin, y);
       y += 3;
 
-      const prRows = prs.map((pr) => [
-        pr.exercise_name,
-        `${pr.best_weight} ${pr.unit} (${pr.best_weight_reps} reps)`,
-        `${pr.best_e1rm} ${pr.unit}`,
-        new Date(pr.best_weight_date).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }),
-      ]);
+      const prRows = prs.map((pr) => {
+        const dt = pr.best_weight_date ? new Date(pr.best_weight_date) : null;
+        const dateLabel =
+          dt && !Number.isNaN(dt.getTime())
+            ? dt.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+            : '—';
+        return [
+          pr.exercise_name,
+          `${pr.best_weight} ${pr.unit} (${pr.best_weight_reps} reps)`,
+          `${pr.best_e1rm} ${pr.unit}`,
+          dateLabel,
+        ];
+      });
 
       autoTable(doc, {
         startY: y,

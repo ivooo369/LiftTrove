@@ -2,6 +2,7 @@ import {
   Component,
   Input,
   OnInit,
+  OnDestroy,
   AfterViewInit,
   ViewChild,
   ElementRef,
@@ -20,7 +21,7 @@ import { IonicModule, ModalController } from '@ionic/angular';
   imports: [CommonModule, FormsModule, IonicModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class GoToPageModalComponent implements OnInit, AfterViewInit {
+export class GoToPageModalComponent implements OnInit, AfterViewInit, OnDestroy {
   @Input() totalPages: number = 1;
   @Input() currentPage: number = 1;
   @Input() suggestedPage?: number;
@@ -30,6 +31,7 @@ export class GoToPageModalComponent implements OnInit, AfterViewInit {
   selectedPage: number = 1;
   midPage: number = 1;
   errorMessage = signal<string | null>(null);
+  private focusTimer?: ReturnType<typeof setTimeout>;
 
   constructor(private modalCtrl: ModalController) {}
 
@@ -43,12 +45,19 @@ export class GoToPageModalComponent implements OnInit, AfterViewInit {
   }
 
   ngAfterViewInit() {
-    setTimeout(() => {
+    this.focusTimer = setTimeout(() => {
       if (this.pageInputRef?.nativeElement) {
         this.pageInputRef.nativeElement.focus();
         this.pageInputRef.nativeElement.select();
       }
     }, 150);
+  }
+
+  ngOnDestroy() {
+    if (this.focusTimer) {
+      clearTimeout(this.focusTimer);
+      this.focusTimer = undefined;
+    }
   }
 
   stepUp() {

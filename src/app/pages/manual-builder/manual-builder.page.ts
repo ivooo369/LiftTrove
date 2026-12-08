@@ -15,7 +15,8 @@ import {
 } from '../../models/database.types';
 import { ExercisePickerModalComponent } from '../../components/exercise-picker-modal/exercise-picker-modal.component';
 import { ExerciseSwapModalComponent } from '../../components/exercise-swap-modal/exercise-swap-modal.component';
-import { GeneratedProgram, GeneratedProgramDay } from '../../services/program-generator/models/generator.types';
+import { GeneratedProgram, GeneratedProgramDay, GeneratorSettings } from '../../services/program-generator/models/generator.types';
+import { WarmupGeneratorService } from '../../services/program-generator/selection/warmup-generator.service';
 import { ImportRoutineResult } from '../../services/routine-importer.service';
 import { formatMuscleName } from '../../shared/muscle-map';
 import {
@@ -88,8 +89,10 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
   programId: string | null = null;
   aiPolishing = false;
   importModalOpen = false;
+  generatingWarmupDays = new Set<ManualDay>();
 
   private destroy$ = new Subject<void>();
+  private loadedGeneratorSettings: GeneratorSettings | null = null;
 
   constructor(
     private fb: FormBuilder,
@@ -102,7 +105,8 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
     private cdr: ChangeDetectorRef,
     private ngZone: NgZone,
     private aiService: AiService,
-    private authService: AuthService
+    private authService: AuthService,
+    private warmupGenerator: WarmupGeneratorService
   ) {}
 
   ngOnInit() {
@@ -124,6 +128,7 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
       const gen = navState.generatedProgram;
       const fv = navState.formValue;
       const gs = gen.generator_settings as Record<string, any> | undefined;
+      this.loadedGeneratorSettings = (gen.generator_settings as GeneratorSettings) ?? null;
 
       const normalizedGoals = this.normalizeGoalCategoryList(
         fv?.['goal_category'] ?? gs?.['goal_category'],
@@ -181,6 +186,7 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
     this.cdr.markForCheck();
     try {
       const program = await this.programService.getProgramById(id);
+      this.loadedGeneratorSettings = (program.generator_settings as GeneratorSettings) ?? null;
 
       this.form.patchValue({
         title: program.title,
@@ -225,6 +231,7 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
     const equipment: string[] = [];
     const is_superset: Record<string, boolean> = {};
     const superset_group: Record<string, number> = {};
+    const is_warmup: Record<string, boolean> = {};
 
     for (const ex of day.exercises || []) {
       const dbEx = ex.exercise;
@@ -232,8 +239,8 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
         exercises.push(dbEx);
         sets[dbEx.id] = ex.sets || 3;
         reps[dbEx.id] = ex.reps || '8-12';
-        rest_seconds[dbEx.id] = ex.rest_seconds || 90;
-        notes[dbEx.id] = ex.notes || '';
+        rest_seconds[dbEx.id] = ex.rest_seconds ?? 90;
+        is_warmup[dbEx.id] = !!ex.is_warmup;
         if (dbEx.equipment) equipment.push(dbEx.equipment);
 
         if (ex.notes) {
@@ -248,6 +255,20 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
             is_superset[dbEx.id] = true;
             superset_group[dbEx.id] = parseInt(supersetMatch[1], 10) || 1;
           }
+
+          notes[dbEx.id] = ex.notes
+            .split('|')
+            .map((part) => part.trim())
+            .filter(
+              (part) =>
+                part.length > 0 &&
+                !/^RPE\s*[0-9.]+$/i.test(part) &&
+                !/^Tempo\s*[0-9-]+$/i.test(part) &&
+                !/^Superset Group\s*[0-9]+$/i.test(part)
+            )
+            .join(' | ');
+        } else {
+          notes[dbEx.id] = '';
         }
       }
     }
@@ -266,6 +287,7 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
       equipment: [...new Set(equipment)],
       is_superset,
       superset_group,
+      is_warmup,
     };
   }
 
@@ -280,6 +302,7 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
     const equipment: string[] = [];
     const is_superset: Record<string, boolean> = {};
     const superset_group: Record<string, number> = {};
+    const is_warmup: Record<string, boolean> = {};
 
     for (const item of day.exercises || []) {
       const dbEx = item.exercise;
@@ -289,6 +312,7 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
         reps[dbEx.id] = item.reps || '8-12';
         rest_seconds[dbEx.id] = Math.max(15, Math.round(item.rest_seconds || 90));
         notes[dbEx.id] = item.notes || '';
+        is_warmup[dbEx.id] = !!item.is_warmup;
         if (dbEx.equipment) equipment.push(dbEx.equipment);
         rpe[dbEx.id] = item.rpe ? String(item.rpe) : '';
         tempo[dbEx.id] = item.tempo || '';
@@ -310,6 +334,7 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
       equipment: [...new Set(equipment)],
       is_superset,
       superset_group,
+      is_warmup,
     };
   }
 
@@ -330,6 +355,7 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
         equipment: [],
         is_superset: {},
         superset_group: {},
+        is_warmup: {},
       },
     ];
     this.cdr.markForCheck();
@@ -478,6 +504,11 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
 
   private swapExerciseInDay(dayIndex: number, exIndex: number, oldEx: DbExercise, newEx: DbExercise) {
     if (oldEx.id === newEx.id) return;
+    const targetDay = this.days[dayIndex];
+    if (targetDay?.exercises.some((e, idx) => idx !== exIndex && e.id === newEx.id)) {
+      void this.toastService.info(`${newEx.name_en} is already in this day.`);
+      return;
+    }
 
     this.days = this.days.map((day, i) => {
       if (i !== dayIndex) return day;
@@ -493,6 +524,7 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
       const notes = { ...day.notes, [newEx.id]: day.notes[oldEx.id] ?? '' };
       const is_superset = { ...day.is_superset, [newEx.id]: day.is_superset[oldEx.id] ?? false };
       const superset_group = { ...day.superset_group, [newEx.id]: day.superset_group[oldEx.id] ?? 0 };
+      const is_warmup = { ...day.is_warmup, [newEx.id]: day.is_warmup?.[oldEx.id] ?? false };
 
       const oldStillUsed = updatedExercises.some((e, idx) => idx !== exIndex && e.id === oldEx.id);
       if (!oldStillUsed) {
@@ -504,6 +536,7 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
         delete notes[oldEx.id];
         delete is_superset[oldEx.id];
         delete superset_group[oldEx.id];
+        delete is_warmup[oldEx.id];
       }
 
       const updatedEquipment = [
@@ -521,6 +554,7 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
         notes,
         is_superset,
         superset_group,
+        is_warmup,
         equipment: updatedEquipment,
       };
     });
@@ -603,7 +637,7 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
     let totalSeconds = 0;
     for (const ex of day.exercises) {
       const sets = day.sets[ex.id] || 3;
-      const rest = day.rest_seconds[ex.id] || 90;
+      const rest = day.rest_seconds[ex.id] ?? 90;
       const workSets = sets > 0 ? sets - 1 : 0;
       totalSeconds += sets * rest + workSets * 45;
     }
@@ -621,15 +655,25 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
       if (i !== dayIndex) return day;
       const updated = { ...day };
       switch (field) {
-        case 'sets':
-          updated.sets = { ...updated.sets, [exerciseId]: value as number };
+        case 'sets': {
+          const n = typeof value === 'number' ? value : Number(value);
+          updated.sets = {
+            ...updated.sets,
+            [exerciseId]: Number.isFinite(n) ? Math.max(1, Math.min(20, Math.round(n))) : 3,
+          };
           break;
+        }
         case 'reps':
           updated.reps = { ...updated.reps, [exerciseId]: value as string };
           break;
-        case 'rest_seconds':
-          updated.rest_seconds = { ...updated.rest_seconds, [exerciseId]: value as number };
+        case 'rest_seconds': {
+          const n = typeof value === 'number' ? value : Number(value);
+          updated.rest_seconds = {
+            ...updated.rest_seconds,
+            [exerciseId]: Number.isFinite(n) ? Math.max(0, Math.min(600, Math.round(n))) : 90,
+          };
           break;
+        }
         case 'notes':
           updated.notes = { ...updated.notes, [exerciseId]: value as string };
           break;
@@ -642,9 +686,14 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
         case 'is_superset':
           updated.is_superset = { ...updated.is_superset, [exerciseId]: value as boolean };
           break;
-        case 'superset_group':
-          updated.superset_group = { ...updated.superset_group, [exerciseId]: value as number };
+        case 'superset_group': {
+          const n = typeof value === 'number' ? value : Number(value);
+          updated.superset_group = {
+            ...updated.superset_group,
+            [exerciseId]: Number.isFinite(n) ? Math.max(1, Math.min(10, Math.round(n))) : 1,
+          };
           break;
+        }
       }
       return updated;
     });
@@ -672,7 +721,8 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
   }
 
   onSupersetGroupChange(event: Event, dayIndex: number, exerciseId: string) {
-    const value = (event.target as HTMLInputElement).valueAsNumber;
+    const raw = (event.target as HTMLInputElement).valueAsNumber;
+    const value = Number.isFinite(raw) ? Math.max(1, Math.min(10, Math.round(raw))) : 1;
     this.updateExerciseField(dayIndex, exerciseId, 'superset_group', value);
   }
 
@@ -701,6 +751,7 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
   }
 
   async polishWithAi() {
+    if (this.aiPolishing) return;
     if (!this.authService.user) {
       await this.toastService.info('Please sign in to polish your routine with AI.');
       return;
@@ -915,8 +966,9 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
   }
 
   onVolumeTargetChange(muscle: string, value: number) {
+    const safe = Number.isFinite(value) ? Math.max(0, Math.min(30, Math.round(value))) : 0;
     const current = (this.form.value.volume_targets as unknown as Record<string, number>) || {};
-    this.form.patchValue({ volume_targets: { ...current, [muscle]: value } });
+    this.form.patchValue({ volume_targets: { ...current, [muscle]: safe } });
     this.cdr.markForCheck();
   }
 
@@ -934,6 +986,7 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
   }
 
   async saveProgram() {
+    if (this.saving) return;
     const title = this.form.controls.title.value;
     if (!title || !title.trim()) {
       void this.toastService.error('Please enter a program title.');
@@ -958,6 +1011,7 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
         goal_category: (formValue.goal_category as string[]) ?? [],
         is_public: !!formValue.is_public,
         generator_settings: {
+          ...(this.loadedGeneratorSettings ?? {}),
           session_time_minutes: formValue.session_time_minutes ?? 60,
           default_rest_seconds: formValue.default_rest_seconds ?? 90,
           supersets: formValue.supersets_enabled ?? false,
@@ -1061,9 +1115,9 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
     const existingArr =
       (existing as { id: string; exercise_id: string; sort_order: number }[]) ?? [];
 
-    const newIdSet = new Set(exerciseIds);
+    const newIdSet = new Set(exerciseIds.filter((id) => id && !id.startsWith('imported_')));
     for (const ex of existingArr) {
-      if (!newIdSet.has(ex.exercise_id)) {
+      if (!ex.exercise_id || !newIdSet.has(ex.exercise_id)) {
         await this.programService.removeExercise(ex.id);
       }
     }
@@ -1071,41 +1125,43 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
     // Insert new exercises in a single batch
     const exercisesToInsert: {
       day_id: string;
-      exercise_id: string;
+      exercise_id: string | null;
       sets: number;
       reps: string;
       rest_seconds: number;
       notes: string | null;
       sort_order: number;
+      is_warmup: boolean;
     }[] = [];
 
     for (let i = 0; i < exerciseIds.length; i++) {
       const exId = exerciseIds[i];
-      const exists = existingArr.find((e) => e.exercise_id === exId);
+      const builderEx = builderDay.exercises[i];
+      const isSynthetic = !exId || exId.startsWith('imported_');
+      const exists = !isSynthetic ? existingArr.find((e) => e.exercise_id === exId) : undefined;
       if (!exists) {
         const notesParts = [];
+        if (isSynthetic && builderEx?.name_en) notesParts.push(builderEx.name_en);
         if (builderDay.notes[exId]) notesParts.push(builderDay.notes[exId]);
         if (builderDay.rpe[exId]) notesParts.push(`RPE ${builderDay.rpe[exId]}`);
         if (builderDay.tempo[exId]) notesParts.push(`Tempo ${builderDay.tempo[exId]}`);
-        if (builderDay.is_superset[exId]) notesParts.push(`Superset Group ${builderDay.superset_group[exId]}`);
+        if (builderDay.is_superset[exId]) notesParts.push(`Superset Group ${builderDay.superset_group[exId] || 1}`);
 
         exercisesToInsert.push({
           day_id: dayId,
-          exercise_id: exId,
+          exercise_id: isSynthetic ? null : exId,
           sets: builderDay.sets[exId] || 3,
           reps: builderDay.reps[exId] || '8-12',
-          rest_seconds: builderDay.rest_seconds[exId] || 90,
+          rest_seconds: builderDay.rest_seconds[exId] ?? 90,
           notes: notesParts.join(' | ') || null,
           sort_order: i,
+          is_warmup: !!builderDay.is_warmup?.[exId],
         });
       }
     }
 
     if (exercisesToInsert.length > 0) {
-      const { error: insertError } = await supabase
-        .from('workout_exercises')
-        .insert(exercisesToInsert);
-      if (insertError) throw insertError;
+      await this.programService.insertWorkoutExercisesBatch(exercisesToInsert);
     }
 
     // Update existing exercises
@@ -1117,17 +1173,123 @@ export class ManualBuilderPage implements OnInit, OnDestroy {
         if (builderDay.notes[exId]) notesParts.push(builderDay.notes[exId]);
         if (builderDay.rpe[exId]) notesParts.push(`RPE ${builderDay.rpe[exId]}`);
         if (builderDay.tempo[exId]) notesParts.push(`Tempo ${builderDay.tempo[exId]}`);
-        if (builderDay.is_superset[exId]) notesParts.push(`Superset Group ${builderDay.superset_group[exId]}`);
+        if (builderDay.is_superset[exId]) notesParts.push(`Superset Group ${builderDay.superset_group[exId] || 1}`);
 
         await this.programService.updateExercise(existingEx.id, {
           sort_order: i,
           sets: builderDay.sets[exId] || 3,
           reps: builderDay.reps[exId] || '8-12',
-          rest_seconds: builderDay.rest_seconds[exId] || 90,
+          rest_seconds: builderDay.rest_seconds[exId] ?? 90,
           notes: notesParts.join(' | ') || null,
+          is_warmup: !!builderDay.is_warmup?.[exId],
         });
       }
     }
+  }
+
+  hasWarmupForDay(day: ManualDay): boolean {
+    return day.exercises.some((ex) => !!day.is_warmup?.[ex.id]);
+  }
+
+  isGeneratingWarmup(day: ManualDay): boolean {
+    return this.generatingWarmupDays.has(day);
+  }
+
+  async generateWarmupForDay(dayIndex: number): Promise<void> {
+    const day = this.days[dayIndex];
+    if (!day || this.generatingWarmupDays.has(day)) return;
+
+    const workingExercises = day.exercises.filter((ex) => !day.is_warmup?.[ex.id]);
+    if (workingExercises.length === 0) {
+      await this.toastService.info('Add at least one working exercise first to generate a targeted warm-up.');
+      return;
+    }
+
+    this.generatingWarmupDays.add(day);
+    this.cdr.markForCheck();
+
+    try {
+      const equipSet = new Set<string>(['bodyweight']);
+      for (const ex of workingExercises) {
+        if (ex.equipment) equipSet.add(ex.equipment);
+      }
+
+      const warmups = await this.warmupGenerator.generateWarmupForDay(workingExercises, {
+        equipment: Array.from(equipSet),
+        excludedMovements: normalizeInjuryExclusions(this.form.controls.excluded_movements.value),
+      });
+
+      if (warmups.length === 0) {
+        await this.toastService.info('No suitable warm-up exercises matched your current equipment & injury filters.');
+        return;
+      }
+
+      // Resolve current day snapshot in case days were edited/reordered while awaiting
+      const liveDay = this.days.find((d) => d === day);
+      if (!liveDay) return;
+      const liveWorking = liveDay.exercises.filter((ex) => !liveDay.is_warmup?.[ex.id]);
+
+      const nextSets = { ...liveDay.sets };
+      const nextReps = { ...liveDay.reps };
+      const nextRest = { ...liveDay.rest_seconds };
+      const nextNotes = { ...liveDay.notes };
+      const nextWarmup = { ...(liveDay.is_warmup ?? {}) };
+
+      // Remove previous warm-up items cleanly before prepending the updated warm-up
+      for (const ex of liveDay.exercises) {
+        if (nextWarmup[ex.id]) {
+          delete nextWarmup[ex.id];
+        }
+      }
+
+      const warmupExercises: DbExercise[] = [];
+      for (const w of warmups) {
+        const id = w.exercise.id;
+        warmupExercises.push(w.exercise);
+        nextSets[id] = w.sets;
+        nextReps[id] = w.reps;
+        nextRest[id] = w.rest_seconds;
+        nextNotes[id] = w.notes;
+        nextWarmup[id] = true;
+      }
+
+      const updatedDay: ManualDay = {
+        ...liveDay,
+        exercises: [...warmupExercises, ...liveWorking],
+        sets: nextSets,
+        reps: nextReps,
+        rest_seconds: nextRest,
+        notes: nextNotes,
+        is_warmup: nextWarmup,
+      };
+      this.days = this.days.map((d) => (d === day ? updatedDay : d));
+
+      await this.toastService.success(`Added ${warmups.length} targeted warm-up exercises for ${liveDay.day_name}.`);
+    } catch (err) {
+      await this.toastService.error(err instanceof Error ? err.message : 'Failed to generate warm-up.');
+    } finally {
+      this.generatingWarmupDays.delete(day);
+      this.cdr.markForCheck();
+    }
+  }
+
+  removeWarmupForDay(dayIndex: number): void {
+    const day = this.days[dayIndex];
+    if (!day) return;
+
+    const nextWarmup = { ...(day.is_warmup ?? {}) };
+    const workingExercises = day.exercises.filter((ex) => {
+      if (nextWarmup[ex.id]) {
+        delete nextWarmup[ex.id];
+        return false;
+      }
+      return true;
+    });
+
+    this.days = this.days.map((d, idx) =>
+      idx === dayIndex ? { ...d, exercises: workingExercises, is_warmup: nextWarmup } : d
+    );
+    this.cdr.markForCheck();
   }
 
   navigateBack() {

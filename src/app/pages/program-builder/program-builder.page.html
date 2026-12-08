@@ -42,6 +42,12 @@
           </header>
 
           <!-- Builder step content and sidebar blueprint -->
+          @if (loading) {
+          <div class="builder-loading-state">
+            <ion-spinner name="crescent" color="tertiary"></ion-spinner>
+            <p>Loading program...</p>
+          </div>
+          } @else {
           <div class="builder-layout">
 
             <main class="builder-main">
@@ -61,35 +67,28 @@
                           <h3>Prompt-to-Program</h3>
                           <span class="ai-feature-pill">AI Coach</span>
                         </div>
-                        <p>Describe your ideal routine in natural language. Our coach will automatically configure your schedule, equipment, muscles, and generate the full program.</p>
+                        <p>Describe your ideal routine in natural language. Our coach will automatically configure your
+                          schedule, equipment, muscles, and generate the full program.</p>
                       </div>
                     </header>
 
                     <div class="ai-prompt-content">
                       <div class="ai-input-group">
-                        <textarea
-                          class="textarea ai-prompt-textarea"
-                          [(ngModel)]="aiPromptText"
+                        <textarea class="textarea ai-prompt-textarea" [(ngModel)]="aiPromptText"
                           [disabled]="isAiParsing || generating"
                           placeholder="e.g. 4-day dumbbell-only upper/lower split focusing on shoulders and arms, 45 min per workout"
-                          rows="2"
-                          (keydown.enter)="$event.preventDefault(); applyAiPrompt()"
-                        ></textarea>
-                        <button
-                          type="button"
-                          class="ai-build-btn"
-                          [disabled]="!aiPromptText.trim() || isAiParsing || generating"
-                          (click)="applyAiPrompt()"
-                        >
+                          rows="2" (keydown.enter)="$event.preventDefault(); applyAiPrompt()"></textarea>
+                        <button type="button" class="ai-build-btn"
+                          [disabled]="!aiPromptText.trim() || isAiParsing || generating" (click)="applyAiPrompt()">
                           @if (isAiParsing) {
-                            <ion-spinner name="crescent" class="ai-btn-spinner"></ion-spinner>
-                            <span>Analyzing...</span>
+                          <ion-spinner name="crescent" class="ai-btn-spinner"></ion-spinner>
+                          <span>Analyzing...</span>
                           } @else if (generating) {
-                            <ion-spinner name="crescent" class="ai-btn-spinner"></ion-spinner>
-                            <span>Generating...</span>
+                          <ion-spinner name="crescent" class="ai-btn-spinner"></ion-spinner>
+                          <span>Generating...</span>
                           } @else {
-                            <ion-icon name="sparkles-sharp"></ion-icon>
-                            <span>Generate with AI</span>
+                          <ion-icon name="sparkles-sharp"></ion-icon>
+                          <span>Generate with AI</span>
                           }
                         </button>
                       </div>
@@ -98,15 +97,11 @@
                         <span class="ai-suggestions-tag">Quick Prompts:</span>
                         <div class="ai-chips-wrap">
                           @for (suggestion of aiPromptSuggestions; track suggestion) {
-                            <button
-                              type="button"
-                              class="ai-suggestion-chip"
-                              [disabled]="isAiParsing || generating"
-                              (click)="selectPromptSuggestion(suggestion)"
-                            >
-                              <ion-icon name="flash-outline"></ion-icon>
-                              <span>{{ suggestion }}</span>
-                            </button>
+                          <button type="button" class="ai-suggestion-chip" [disabled]="isAiParsing || generating"
+                            (click)="selectPromptSuggestion(suggestion)">
+                            <ion-icon name="flash-outline"></ion-icon>
+                            <span>{{ suggestion }}</span>
+                          </button>
                           }
                         </div>
                       </div>
@@ -198,7 +193,7 @@
                         <div class="segmented" role="radiogroup" aria-label="Difficulty">
                           @for (diff of difficulties; track diff) {
                           <button type="button" class="segment" [class.active]="form.value.difficulty === diff"
-                            (click)="form.controls.difficulty.setValue(diff)" role="radio"
+                            (click)="onDifficultyChange(diff)" role="radio"
                             [attr.aria-checked]="form.value.difficulty === diff">
                             {{ difficultyLabel(diff) }}
                           </button>
@@ -220,6 +215,120 @@
                       </div>
                       <p class="hint">{{ selectedDaysCount() }} of {{ daysPerWeek }} selected</p>
                     </div>
+                  </section>
+
+                  <section class="card glass-card">
+                    <header class="card-header">
+                      <div class="card-icon gold-glow" aria-hidden="true">
+                        <ion-icon name="calendar-outline"></ion-icon>
+                      </div>
+                      <div class="card-meta">
+                        <h3>Program Horizon</h3>
+                        <p>Choose a repeating 1-week routine or unlock a periodized 4, 8, or 12-week program.</p>
+                      </div>
+                    </header>
+
+                    <div class="field">
+                      <label>Program Duration</label>
+                      <div class="segmented" role="radiogroup" aria-label="Program duration">
+                        <button type="button" class="segment" [class.active]="!isMultiWeekMode"
+                          (click)="setDurationOption(1)" role="radio" [attr.aria-checked]="!isMultiWeekMode">
+                          1 Week
+                        </button>
+                        <button type="button" class="segment" [class.active]="isMultiWeekMode && form.value.duration_weeks === 4"
+                          (click)="setDurationOption(4)" role="radio" [attr.aria-checked]="isMultiWeekMode && form.value.duration_weeks === 4">
+                          4 Weeks
+                        </button>
+                        <button type="button" class="segment" [class.active]="isMultiWeekMode && form.value.duration_weeks === 8"
+                          (click)="setDurationOption(8)" role="radio" [attr.aria-checked]="isMultiWeekMode && form.value.duration_weeks === 8">
+                          8 Weeks
+                        </button>
+                        <button type="button" class="segment" [class.active]="isMultiWeekMode && form.value.duration_weeks === 12"
+                          (click)="setDurationOption(12)" role="radio" [attr.aria-checked]="isMultiWeekMode && form.value.duration_weeks === 12">
+                          12 Weeks
+                        </button>
+                      </div>
+                    </div>
+
+                    @if (isMultiWeekMode) {
+                    <div class="multiweek-panel">
+
+                      <div class="multiweek-grid">
+                        <div class="field">
+                          <label>Periodization Model</label>
+                          <div class="segmented" role="radiogroup" aria-label="Periodization model">
+                            <button type="button" class="segment" [class.active]="form.value.periodization_model === 'linear'"
+                              (click)="form.controls.periodization_model.setValue('linear')">Linear</button>
+                            <button type="button" class="segment" [class.active]="form.value.periodization_model === 'block'"
+                              (click)="form.controls.periodization_model.setValue('block')">Block</button>
+                            <button type="button" class="segment" [class.active]="form.value.periodization_model === 'undulating'"
+                              (click)="form.controls.periodization_model.setValue('undulating')">Undulating</button>
+                          </div>
+                        </div>
+
+                        <div class="field">
+                          <label>Progression Engine</label>
+                          <div class="segmented" role="radiogroup" aria-label="Progression engine">
+                            <button type="button" class="segment" [class.active]="form.value.progression_model === 'double_progression'"
+                              (click)="form.controls.progression_model.setValue('double_progression')">Double Prog.</button>
+                            <button type="button" class="segment" [class.active]="form.value.progression_model === 'linear_load'"
+                              (click)="form.controls.progression_model.setValue('linear_load')">Linear Load</button>
+                            <button type="button" class="segment" [class.active]="form.value.progression_model === 'rpe_ramp'"
+                              (click)="form.controls.progression_model.setValue('rpe_ramp')">RPE Ramp</button>
+                          </div>
+                        </div>
+
+                        <div class="field">
+                          <label>Deload Cadence</label>
+                          <div class="segmented" role="radiogroup" aria-label="Deload cadence">
+                            <button type="button" class="segment" [class.active]="form.value.deload_cadence === 'every_4'"
+                              (click)="form.controls.deload_cadence.setValue('every_4')">Every 4th Wk</button>
+                            <button type="button" class="segment" [class.active]="form.value.deload_cadence === 'final_week'"
+                              (click)="form.controls.deload_cadence.setValue('final_week')">Final Week</button>
+                            <button type="button" class="segment" [class.active]="form.value.deload_cadence === 'off'"
+                              (click)="form.controls.deload_cadence.setValue('off')">Off</button>
+                          </div>
+                        </div>
+
+                        <div class="field">
+                          <label>Weekly Volume Ramp</label>
+                          <div class="segmented" role="radiogroup" aria-label="Weekly volume ramp">
+                            <button type="button" class="segment" [class.active]="form.value.volume_ramp === 'conservative'"
+                              (click)="form.controls.volume_ramp.setValue('conservative')">Conservative</button>
+                            <button type="button" class="segment" [class.active]="form.value.volume_ramp === 'standard'"
+                              (click)="form.controls.volume_ramp.setValue('standard')">Standard</button>
+                            <button type="button" class="segment" [class.active]="form.value.volume_ramp === 'aggressive'"
+                              (click)="form.controls.volume_ramp.setValue('aggressive')">Aggressive</button>
+                          </div>
+                        </div>
+                      </div>
+
+                      @if ((form.value.duration_weeks ?? 8) >= 8) {
+                      <div class="multiweek-toggle-row">
+                        <div>
+                          <strong>Rotate Accessories Every 4-Week Block</strong>
+                          <p>Keeps core compound lifts locked for PR tracking while refreshing isolation angles in Block 2+.</p>
+                        </div>
+                        <ion-toggle color="tertiary" [checked]="!!form.value.rotate_accessories_per_block"
+                          (ionChange)="form.controls.rotate_accessories_per_block.setValue(!!$event.detail.checked)"
+                          aria-label="Rotate Accessories Every 4-Week Block">
+                        </ion-toggle>
+                      </div>
+                      }
+
+                      <div class="multiweek-strip-wrap">
+                        <span class="strip-label">Phase Map ({{ effectiveDurationWeeks }} Weeks &bull; {{ getPeriodizationTitle(form.value.periodization_model) }})</span>
+                        <div class="multiweek-strip">
+                          @for (wk of previewPhaseWeeks; track wk.week) {
+                          <div class="wk-pill" [class]="'wk-phase-' + wk.phase" [title]="'Week ' + wk.week + ': ' + getPhaseShortLabel(wk.phase)">
+                            <span class="wk-num">W{{ wk.week }}</span>
+                            <span class="wk-tag">{{ getPhaseShortLabel(wk.phase) }}</span>
+                          </div>
+                          }
+                        </div>
+                      </div>
+                    </div>
+                    }
                   </section>
 
                   <section class="card glass-card">
@@ -296,35 +405,31 @@
                       <div class="card-icon gold-glow" aria-hidden="true">
                         <ion-icon name="barbell-outline"></ion-icon>
                       </div>
-                      <div class="card-meta">
+                      <div class="card-meta" style="flex: 1;">
                         <h3>Your Equipment</h3>
                         <p>Select what you have access to. Primary categories are expanded by default.</p>
                       </div>
+                      <ion-button fill="outline" size="small" color="warning" (click)="toggleAllEquipment()">
+                        <ion-icon [name]="areAllEquipmentSelected() ? 'close-circle-outline' : 'checkmark-done-outline'"
+                          slot="start"></ion-icon>
+                        {{ areAllEquipmentSelected() ? 'Clear All' : 'Mark All' }}
+                      </ion-button>
                     </header>
 
                     @if (hasProfileEquipment()) {
-                      <app-equipment-category-grid
-                        label="My Equipment"
-                        [items]="getProfileEquipment()"
-                        [expanded]="isCategoryExpanded('My Equipment')"
-                        [highlighted]="true"
-                        [selectedItems]="form.get('equipment')?.value || []"
-                        (headerToggle)="toggleCategory('My Equipment')"
-                        (itemToggle)="onEquipmentToggle($event)"
-                      ></app-equipment-category-grid>
+                    <app-equipment-category-grid label="My Equipment" [items]="getProfileEquipment()"
+                      [expanded]="isCategoryExpanded('My Equipment')" [highlighted]="true"
+                      [selectedItems]="form.get('equipment')?.value || []"
+                      (headerToggle)="toggleCategory('My Equipment')"
+                      (itemToggle)="onEquipmentToggle($event)"></app-equipment-category-grid>
                     }
 
                     @for (cat of EQUIPMENT_CATEGORIES; track cat) {
-                      <app-equipment-category-grid
-                        [label]="cat.label"
-                        [items]="cat.items"
-                        [expanded]="isCategoryExpanded(cat.label)"
-                        [primary]="!!cat.primary"
-                        [alwaysAvailable]="!!cat.alwaysAvailable"
-                        [selectedItems]="form.get('equipment')?.value || []"
-                        (headerToggle)="toggleCategory(cat.label)"
-                        (itemToggle)="onEquipmentToggle($event)"
-                      ></app-equipment-category-grid>
+                    <app-equipment-category-grid [label]="cat.label" [items]="cat.items"
+                      [expanded]="isCategoryExpanded(cat.label)" [primary]="!!cat.primary"
+                      [alwaysAvailable]="!!cat.alwaysAvailable" [selectedItems]="form.get('equipment')?.value || []"
+                      (headerToggle)="toggleCategory(cat.label)"
+                      (itemToggle)="onEquipmentToggle($event)"></app-equipment-category-grid>
                     }
                   </section>
 
@@ -375,9 +480,8 @@
                             ionTooltip="Volume targets are guidelines. The generator may exceed targets by up to 20% to fill your session time, but will not exceed this limit."
                             tooltipPosition="top"></ion-icon>
                         </h3>
-                        <p>Weekly working sets per muscle group. Targets are calculated from your goal, split, and
-                          volume
-                          level.</p>
+                        <p>Weekly weighted sets per muscle group (primary counts as 1×, weighted secondary up to 0.5× -
+                          matching your Program Preview).</p>
                       </div>
                     </header>
 
@@ -453,7 +557,7 @@
                               <div class="slider-meter-fill"
                                 [class]="getVolumeStatus(getVolumeValue(muscle.key)).status"
                                 [style.width.%]="getVolumeStatus(getVolumeValue(muscle.key)).percent"></div>
-                              <input [id]="muscle.key" type="range" min="0" max="25" class="range"
+                              <input [id]="muscle.key" type="range" min="0" max="30" class="range"
                                 [formControl]="getVolumeCtrl(muscle.key)">
                             </div>
                           </div>
@@ -509,7 +613,8 @@
                       </div>
                       <div class="card-meta">
                         <h3>Injury & Joint Protection</h3>
-                        <p>Select injured or sensitive joints — our engine filters high-risk lifts and adapts safe alternatives.</p>
+                        <p>Select injured or sensitive joints - our engine filters high-risk lifts and adapts safe
+                          alternatives.</p>
                       </div>
                     </header>
                     <div class="tag-group">
@@ -553,91 +658,298 @@
                     </div>
                   </section>
 
+                  <section class="card glass-card">
+                    <header class="card-header">
+                      <div class="card-icon orange-glow" aria-hidden="true">
+                        <ion-icon name="flame-outline"></ion-icon>
+                      </div>
+                      <div class="card-meta" style="flex: 1;">
+                        <h3>Smart Day Warm-Up</h3>
+                        <p>Prepend a tailored pulse-raiser, dynamic mobility, and activation sequence for each day's
+                          exercises.</p>
+                      </div>
+                      <ion-toggle color="tertiary" [checked]="!!form.value.include_warmup"
+                        (ionChange)="form.controls.include_warmup.setValue(!!$event.detail.checked)"
+                        aria-label="Include Smart Day Warm-Up">
+                      </ion-toggle>
+                    </header>
+                  </section>
+
+                  <section class="card glass-card">
+                    <header class="card-header">
+                      <div class="card-icon cyan-glow" aria-hidden="true">
+                        <ion-icon name="options-outline"></ion-icon>
+                      </div>
+                      <div class="card-meta">
+                        <h3>Training Modifiers</h3>
+                        <p>Optional intensity and pacing prescriptions applied by the generator engine.</p>
+                      </div>
+                    </header>
+                    <div class="modifier-toggles" style="display: grid; gap: 0.65rem; margin-top: 0.75rem;">
+                      <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;">
+                        <div>
+                          <strong style="font-size: 0.85rem; color: #fff;">Antagonist Supersets</strong>
+                          <p style="margin: 0; font-size: 0.75rem; color: #a0a0b0;">Pair non-overlapping exercises to
+                            save time.</p>
+                        </div>
+                        <ion-toggle color="tertiary" [checked]="!!form.value.supersets"
+                          (ionChange)="form.controls.supersets.setValue(!!$event.detail.checked)"
+                          aria-label="Enable Antagonist Supersets">
+                        </ion-toggle>
+                      </div>
+                      <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;">
+                        <div>
+                          <strong style="font-size: 0.85rem; color: #fff;">RPE Targets</strong>
+                          <p style="margin: 0; font-size: 0.75rem; color: #a0a0b0;">Attach effort ratings (RPE) per
+                            exercise.</p>
+                        </div>
+                        <ion-toggle color="tertiary" [checked]="!!form.value.rpe_targets"
+                          (ionChange)="form.controls.rpe_targets.setValue(!!$event.detail.checked)"
+                          aria-label="Enable RPE Targets">
+                        </ion-toggle>
+                      </div>
+                      <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;">
+                        <div>
+                          <strong style="font-size: 0.85rem; color: #fff;">Tempo Prescriptions</strong>
+                          <p style="margin: 0; font-size: 0.75rem; color: #a0a0b0;">Include eccentric/pause lifting
+                            cadence (e.g. 3-0-1-0).</p>
+                        </div>
+                        <ion-toggle color="tertiary" [checked]="!!form.value.tempo"
+                          (ionChange)="form.controls.tempo.setValue(!!$event.detail.checked)"
+                          aria-label="Enable Tempo Prescriptions">
+                        </ion-toggle>
+                      </div>
+                      <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;">
+                        <div>
+                          <strong style="font-size: 0.85rem; color: #fff;">AMRAP Final Compound</strong>
+                          <p style="margin: 0; font-size: 0.75rem; color: #a0a0b0;">Mark the final compound lift for an
+                            AMRAP top set.</p>
+                        </div>
+                        <ion-toggle color="tertiary" [checked]="!!form.value.amrap_final"
+                          (ionChange)="form.controls.amrap_final.setValue(!!$event.detail.checked)"
+                          aria-label="Enable AMRAP Final Compound">
+                        </ion-toggle>
+                      </div>
+                    </div>
+                  </section>
+
                 </div>
                 }
                 <!-- Step 4: Program review and generation -->
                 @if (currentStep === 3) {
-                <div class="step-panel">
+                <div class="step-panel review-panel">
 
-                  <section class="card review-card glass-card">
-                    <header class="card-header">
-                      <div class="card-icon gold-glow" aria-hidden="true">
-                        <ion-icon name="sparkles-outline"></ion-icon>
+                  <section class="card glass-card review-hero-card">
+                    <div class="review-hero-top">
+                      <div class="review-hero-title-wrap">
+                        <span class="review-eyebrow">
+                          <ion-icon name="sparkles-outline"></ion-icon>
+                          BLUEPRINT READY
+                        </span>
+                        <h2 class="review-program-title">{{ form.value.title || 'Untitled Program' }}</h2>
+                        @if (form.value.description) {
+                        <p class="review-program-desc">{{ form.value.description }}</p>
+                        }
                       </div>
-                      <div class="card-meta">
-                        <h3>Blueprint Review</h3>
-                        <p>Verify your customized program parameters before generating.</p>
-                      </div>
-                    </header>
+                      <button type="button" class="review-edit-btn" (click)="goToStep(0)">
+                        <ion-icon name="create-outline"></ion-icon>
+                        <span>Edit Basics</span>
+                      </button>
+                    </div>
 
-                    <div class="review-stats-grid">
-                      <div class="review-stat-box">
-                        <span class="stat-label">Title</span>
-                        <span class="stat-value text-gold">{{ form.value.title || 'Untitled Program' }}</span>
-                      </div>
-                      <div class="review-stat-box">
-                        <span class="stat-label">Description</span>
-                        <span class="stat-value">{{ form.value.description || '—' }}</span>
-                      </div>
-                      <div class="review-stat-box">
-                        <span class="stat-label">Days / Week</span>
-                        <span class="stat-value">{{ daysPerWeek }} Days</span>
-                      </div>
-                      <div class="review-stat-box">
-                        <span class="stat-label">Split</span>
-                        <span class="stat-value">{{ splitLabel(form.value.split_type) }} ({{
-                          getVariantLabel(form.value.split_variant) }})</span>
-                      </div>
-                      <div class="review-stat-box">
-                        <span class="stat-label">Training Days</span>
-                        <span class="stat-value">{{ getTrainingDays().join(', ') || 'Auto' }}</span>
-                      </div>
-                      <div class="review-stat-box">
-                        <span class="stat-label">Goal Focus</span>
-                        <span class="stat-value">{{ goalTagsDisplay() }}</span>
-                      </div>
-                      <div class="review-stat-box">
-                        <span class="stat-label">Difficulty</span>
-                        <span class="stat-value">{{ difficultyLabel(form.value.difficulty) }}</span>
-                      </div>
-                      <div class="review-stat-box">
-                        <span class="stat-label">Volume Level</span>
-                        <span class="stat-value">{{ volumeLevelLabel }}</span>
-                      </div>
-                      <div class="review-stat-box">
-                        <span class="stat-label">Session Duration</span>
-                        <span class="stat-value">{{ form.value.session_time_minutes }} min</span>
-                      </div>
-                      <div class="review-stat-box">
-                        <span class="stat-label">Equipment</span>
-                        <span class="stat-value">{{ equipmentList.length > 0 ? equipmentList.join(', ') : 'Bodyweight
-                          only' }}</span>
-                      </div>
-                      <div class="review-stat-box">
-                        <span class="stat-label">Injury Exclusions</span>
-                        <span class="stat-value">{{ excludedMovementsList }}</span>
-                      </div>
-                      <div class="review-stat-box">
-                        <span class="stat-label">Focus Muscles</span>
-                        <span class="stat-value">{{ focusMusclesList }}</span>
-                      </div>
-                      <div class="review-stat-box">
-                        <span class="stat-label">1RM Provided</span>
-                        <span class="stat-value">{{ hasOneRM ? 'Yes' : 'No' }}</span>
-                      </div>
-                      <div class="review-stat-box">
-                        <span class="stat-label">Est. Weekly Volume</span>
-                        <span class="stat-value">{{ totalWeeklySets }} sets</span>
+                    <div class="review-badge-strip">
+                      <span class="review-pill pill-gold">
+                        <ion-icon name="layers-outline"></ion-icon>
+                        {{ splitLabel(form.value.split_type) }} &bull; {{ getVariantLabel(form.value.split_variant) }}
+                      </span>
+                      <span class="review-pill pill-cyan">
+                        <ion-icon name="speedometer-outline"></ion-icon>
+                        {{ difficultyLabel(form.value.difficulty) }}
+                      </span>
+                      <span class="review-pill pill-purple">
+                        <ion-icon name="bar-chart-outline"></ion-icon>
+                        {{ volumeLevelLabel }} Volume
+                      </span>
+                      @if (isMultiWeekMode) {
+                      <span class="review-pill pill-gold">
+                        <ion-icon name="calendar-outline"></ion-icon>
+                        {{ effectiveDurationWeeks }} Weeks &bull; {{ getPeriodizationTitle(form.value.periodization_model) }}
+                      </span>
+                      }
+                      @for (goal of goalTags; track goal) {
+                      <span class="review-pill pill-neutral">{{ goalLabel(goal) }}</span>
+                      }
+                    </div>
+                  </section>
+
+                  <div class="review-kpi-row">
+                    <div class="review-kpi-card">
+                      <div class="kpi-icon kpi-gold"><ion-icon name="calendar-outline"></ion-icon></div>
+                      <div class="kpi-copy">
+                        <span class="stat-label">Schedule</span>
+                        <strong class="stat-value">{{ daysPerWeek }} Days / Week</strong>
+                        <span class="kpi-sub">{{ getTrainingDays().join(', ') || 'Flexible days' }}</span>
                       </div>
                     </div>
 
-                    @if (!canGenerate()) {
-                    <div class="validation-banner">
-                      <ion-icon name="alert-circle-outline"></ion-icon>
-                      <span>Please enter a program title in Step 1 to generate.</span>
+                    <div class="review-kpi-card">
+                      <div class="kpi-icon kpi-cyan"><ion-icon name="time-outline"></ion-icon></div>
+                      <div class="kpi-copy">
+                        <span class="stat-label">Session Cap</span>
+                        <strong class="stat-value">{{ form.value.session_time_minutes }} min</strong>
+                        <span class="kpi-sub">{{ form.value.include_warmup ? 'Includes ~6 min warm-up' : 'Working sets
+                          only' }}</span>
+                      </div>
+                    </div>
+
+                    <div class="review-kpi-card">
+                      <div class="kpi-icon kpi-purple"><ion-icon name="flame-outline"></ion-icon></div>
+                      <div class="kpi-copy">
+                        <span class="stat-label">Target Volume</span>
+                        <strong class="stat-value">{{ totalWeeklySets }} sets / wk</strong>
+                        <span class="kpi-sub">70-125% balanced</span>
+                      </div>
+                    </div>
+
+                    <div class="review-kpi-card">
+                      <div class="kpi-icon kpi-green"><ion-icon name="barbell-outline"></ion-icon></div>
+                      <div class="kpi-copy">
+                        <span class="stat-label">Gym Tier</span>
+                        <strong class="stat-value">{{ equipmentTier }}</strong>
+                        <span class="kpi-sub">
+                          {{ equipmentList.length > 0 ? equipmentList.length + ' items + bodyweight' : 'Bodyweight only'
+                          }}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <section class="card glass-card review-section-card">
+                    <div class="review-section-head">
+                      <div class="review-section-title">
+                        <ion-icon name="barbell-outline"></ion-icon>
+                        <h3>Available Equipment</h3>
+                        <span class="count-pill">{{ equipmentList.length }}</span>
+                      </div>
+                      <div class="review-section-actions">
+                        @if (equipmentList.length > 12) {
+                        <button type="button" class="review-text-btn"
+                          (click)="showAllReviewEquipment = !showAllReviewEquipment">
+                          {{ showAllReviewEquipment ? 'Show Less' : 'Show All (' + equipmentList.length + ')' }}
+                        </button>
+                        }
+                        <button type="button" class="review-edit-btn" (click)="goToStep(1)">
+                          <ion-icon name="create-outline"></ion-icon>
+                          <span>Edit Gear</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    @if (equipmentList.length === 0) {
+                    <p class="review-empty-note">Bodyweight only - no external gym equipment required.</p>
+                    } @else {
+                    <div class="review-chip-grid">
+                      @for (eq of visibleReviewEquipment; track eq) {
+                      <span class="review-equip-chip">
+                        <ion-icon [name]="getEquipmentIconName(eq)"></ion-icon>
+                        <span>{{ getEquipmentDisplayName(eq) }}</span>
+                      </span>
+                      }
+                      @if (!showAllReviewEquipment && equipmentList.length > 12) {
+                      <button type="button" class="review-equip-chip more-chip" (click)="showAllReviewEquipment = true">
+                        +{{ equipmentList.length - 12 }} more
+                      </button>
+                      }
                     </div>
                     }
                   </section>
+
+                  <div class="review-two-col">
+                    <section class="card glass-card review-section-card">
+                      <div class="review-section-head">
+                        <div class="review-section-title">
+                          <ion-icon name="body-outline"></ion-icon>
+                          <h3>Priorities &amp; 1RM</h3>
+                        </div>
+                        <button type="button" class="review-edit-btn" (click)="goToStep(2)">
+                          <ion-icon name="create-outline"></ion-icon>
+                          <span>Edit</span>
+                        </button>
+                      </div>
+
+                      <div class="review-subblock">
+                        <span class="stat-label">Focus Muscles</span>
+                        @if (focusMusclesDisplayList.length > 0) {
+                        <div class="review-chip-grid compact">
+                          @for (m of focusMusclesDisplayList; track m) {
+                          <span class="review-tag tag-gold">{{ m }}</span>
+                          }
+                        </div>
+                        } @else {
+                        <p class="review-empty-note">Balanced across all muscle groups</p>
+                        }
+                      </div>
+
+                      <div class="review-subblock">
+                        <span class="stat-label">1-Rep Max Prescriptions</span>
+                        @if (oneRmEntries.length > 0) {
+                        <div class="review-chip-grid compact">
+                          @for (item of oneRmEntries; track item.label) {
+                          <span class="review-tag tag-cyan">{{ item.label }}: {{ item.value }}</span>
+                          }
+                        </div>
+                        } @else {
+                        <p class="review-empty-note">Auto-prescribed via RPE &amp; rep targets</p>
+                        }
+                      </div>
+                    </section>
+
+                    <section class="card glass-card review-section-card">
+                      <div class="review-section-head">
+                        <div class="review-section-title">
+                          <ion-icon name="shield-checkmark-outline"></ion-icon>
+                          <h3>Warm-Up, Modifiers &amp; Safety</h3>
+                        </div>
+                        <button type="button" class="review-edit-btn" (click)="goToStep(2)">
+                          <ion-icon name="create-outline"></ion-icon>
+                          <span>Edit</span>
+                        </button>
+                      </div>
+
+                      <div class="review-subblock">
+                        <span class="stat-label">Active Modifiers</span>
+                        @if (activeModifiersList.length > 0) {
+                        <div class="review-chip-grid compact">
+                          @for (mod of activeModifiersList; track mod) {
+                          <span class="review-tag tag-purple">{{ mod }}</span>
+                          }
+                        </div>
+                        } @else {
+                        <p class="review-empty-note">Standard straight-set structure</p>
+                        }
+                      </div>
+
+                      <div class="review-subblock">
+                        <span class="stat-label">Joint &amp; Injury Protection</span>
+                        @if (excludedInjuryLabels.length > 0) {
+                        <div class="review-chip-grid compact">
+                          @for (inj of excludedInjuryLabels; track inj) {
+                          <span class="review-tag tag-danger">{{ inj }}</span>
+                          }
+                        </div>
+                        } @else {
+                        <p class="review-empty-note">No joint restrictions active</p>
+                        }
+                      </div>
+                    </section>
+                  </div>
+
+                  @if (!canGenerate()) {
+                  <div class="validation-banner">
+                    <ion-icon name="alert-circle-outline"></ion-icon>
+                    <span>Please enter a program title in Step 1 to generate.</span>
+                  </div>
+                  }
 
                 </div>
                 }
@@ -703,6 +1015,12 @@
                       <ion-icon name="barbell-outline"></ion-icon>
                       <span>{{ equipmentTier }}</span>
                     </div>
+                    @if (isMultiWeekMode) {
+                    <div class="b-tag">
+                      <ion-icon name="calendar-outline"></ion-icon>
+                      <span>{{ effectiveDurationWeeks }}-Week Plan</span>
+                    </div>
+                    }
                     @if (sbdTotal > 0) {
                     <div class="b-tag">
                       <ion-icon name="flash-outline"></ion-icon>
@@ -771,6 +1089,7 @@
               </button>
             </div>
           </div>
+          }
         </div>
       </div>
     </div>
@@ -778,6 +1097,7 @@
   </div>
 </ion-content>
 <!-- Program preview modal -->
-<app-program-preview-modal [program]="generatedProgram!" (programChange)="onProgramUpdated($event)" [generating]="generating" [saving]="saving"
-  [isOpen]="previewModalOpen" (onDismiss)="closePreview()" (onConfirm)="saveGeneratedProgram()"
-  (onRegenerate)="regenerate()" (onEditInBuilder)="openInManualBuilder()"></app-program-preview-modal>
+<app-program-preview-modal [program]="generatedProgram!" (programChange)="onProgramUpdated($event)"
+  [generating]="generating" [saving]="saving" [isOpen]="previewModalOpen" (onDismiss)="closePreview()"
+  (onConfirm)="saveGeneratedProgram()" (onRegenerate)="regenerate()"
+  (onEditInBuilder)="openInManualBuilder()"></app-program-preview-modal>

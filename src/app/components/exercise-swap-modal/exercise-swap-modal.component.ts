@@ -129,29 +129,33 @@ export class ExerciseSwapModalComponent implements OnInit, AfterViewInit, OnDest
   readonly isDraggingThumb = signal<boolean>(false);
 
   private filterStripEl?: HTMLElement;
+  private filterStripWheelListener?: (e: WheelEvent) => void;
   private continuousScrollTimeout?: any;
   private continuousScrollRaf?: number;
   private isHoldingArrow = false;
+  private readonly scrollUpdateTimers = new Set<ReturnType<typeof setTimeout>>();
+  private activeThumbCleanup?: () => void;
+  private remoteSearchRequestId = 0;
   @ViewChild('scrollTrack', { static: false }) scrollTrackRef?: ElementRef<HTMLElement>;
 
   @ViewChild('filterStrip', { static: false })
   set filterStripRef(ref: ElementRef<HTMLElement> | undefined) {
-    if (ref?.nativeElement) {
-      this.filterStripEl = ref.nativeElement;
-      this.filterStripEl.addEventListener(
-        'wheel',
-        (e: WheelEvent) => {
-          if (this.filterStripEl && this.filterStripEl.scrollWidth > this.filterStripEl.clientWidth) {
-            if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
-              e.preventDefault();
-              this.filterStripEl.scrollLeft += e.deltaY;
-              this.updateScrollState();
-            }
+    if (this.filterStripEl && this.filterStripWheelListener) {
+      this.filterStripEl.removeEventListener('wheel', this.filterStripWheelListener);
+    }
+    this.filterStripEl = ref?.nativeElement;
+    if (this.filterStripEl) {
+      this.filterStripWheelListener = (e: WheelEvent) => {
+        if (this.filterStripEl && this.filterStripEl.scrollWidth > this.filterStripEl.clientWidth) {
+          if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+            e.preventDefault();
+            this.filterStripEl.scrollLeft += e.deltaY;
+            this.updateScrollState();
           }
-        },
-        { passive: false }
-      );
-      setTimeout(() => this.updateScrollState(), 80);
+        }
+      };
+      this.filterStripEl.addEventListener('wheel', this.filterStripWheelListener, { passive: false });
+      this.scheduleScrollUpdate(80);
     }
   }
 
@@ -206,8 +210,8 @@ export class ExerciseSwapModalComponent implements OnInit, AfterViewInit, OnDest
   }
 
   ngAfterViewInit(): void {
-    setTimeout(() => this.updateScrollState(), 100);
-    setTimeout(() => this.updateScrollState(), 350);
+    this.scheduleScrollUpdate(100);
+    this.scheduleScrollUpdate(350);
   }
 
   @HostListener('window:resize')
@@ -218,6 +222,22 @@ export class ExerciseSwapModalComponent implements OnInit, AfterViewInit, OnDest
   ngOnDestroy(): void {
     this.searchSub?.unsubscribe();
     this.stopContinuousScroll();
+    this.activeThumbCleanup?.();
+    if (this.filterStripEl && this.filterStripWheelListener) {
+      this.filterStripEl.removeEventListener('wheel', this.filterStripWheelListener);
+    }
+    for (const t of this.scrollUpdateTimers) {
+      clearTimeout(t);
+    }
+    this.scrollUpdateTimers.clear();
+  }
+
+  private scheduleScrollUpdate(delayMs: number): void {
+    const timer = setTimeout(() => {
+      this.scrollUpdateTimers.delete(timer);
+      this.updateScrollState();
+    }, delayMs);
+    this.scrollUpdateTimers.add(timer);
   }
 
   onSearchChange(value: string): void {
@@ -228,7 +248,7 @@ export class ExerciseSwapModalComponent implements OnInit, AfterViewInit, OnDest
 
   toggleHideInjuryExcluded(): void {
     this.hideInjuryExcluded.update((v) => !v);
-    setTimeout(() => this.updateScrollState(), 50);
+    this.scheduleScrollUpdate(50);
   }
 
   async loadSubstitutes(): Promise<void> {
@@ -316,8 +336,13 @@ export class ExerciseSwapModalComponent implements OnInit, AfterViewInit, OnDest
   }
 
   private async handleRemoteSearch(query: string): Promise<void> {
-    if (!query || query.length < 2) return;
+    if (!query || query.length < 2) {
+      this.remoteSearchRequestId++;
+      this.searching.set(false);
+      return;
+    }
 
+    const requestId = ++this.remoteSearchRequestId;
     this.searching.set(true);
     try {
       const paged = await this.exerciseService.getExercises({
@@ -335,6 +360,8 @@ export class ExerciseSwapModalComponent implements OnInit, AfterViewInit, OnDest
         sortAsc: false,
       });
 
+      if (requestId !== this.remoteSearchRequestId) return;
+
       if (paged.exercises && paged.exercises.length > 0) {
         const primaryMuscles = this.currentExercise.primary_muscles || [];
         const existing = this.allSubstitutes()
@@ -345,9 +372,13 @@ export class ExerciseSwapModalComponent implements OnInit, AfterViewInit, OnDest
         this.allSubstitutes.set(scored);
       }
     } catch (e) {
-      console.warn('[ExerciseSwap] Remote search error:', e);
+      if (requestId === this.remoteSearchRequestId) {
+        console.warn('[ExerciseSwap] Remote search error:', e);
+      }
     } finally {
-      this.searching.set(false);
+      if (requestId === this.remoteSearchRequestId) {
+        this.searching.set(false);
+      }
     }
   }
 
@@ -544,7 +575,7 @@ export class ExerciseSwapModalComponent implements OnInit, AfterViewInit, OnDest
   stepScroll(amount: number): void {
     if (!this.filterStripEl) return;
     this.filterStripEl.scrollBy({ left: amount, behavior: 'smooth' });
-    setTimeout(() => this.updateScrollState(), 200);
+    this.scheduleScrollUpdate(200);
   }
 
   onTrackClick(e: MouseEvent): void {
@@ -565,7 +596,7 @@ export class ExerciseSwapModalComponent implements OnInit, AfterViewInit, OnDest
       left: ratio * maxScroll,
       behavior: 'smooth',
     });
-    setTimeout(() => this.updateScrollState(), 200);
+    this.scheduleScrollUpdate(200);
   }
 
   startThumbDrag(e: PointerEvent): void {
@@ -573,6 +604,8 @@ export class ExerciseSwapModalComponent implements OnInit, AfterViewInit, OnDest
     e.preventDefault();
     e.stopPropagation();
     if (!this.filterStripEl || !this.scrollTrackRef) return;
+
+    this.activeThumbCleanup?.();
 
     const target = e.currentTarget as HTMLElement;
     try {
@@ -609,11 +642,16 @@ export class ExerciseSwapModalComponent implements OnInit, AfterViewInit, OnDest
       });
     };
 
-    const onPointerUp = (upEv: PointerEvent) => {
-      if (rafId) cancelAnimationFrame(rafId);
-      try {
-        target.releasePointerCapture(upEv.pointerId);
-      } catch {}
+    const cleanup = (pointerId?: number) => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (pointerId !== undefined) {
+        try {
+          target.releasePointerCapture(pointerId);
+        } catch {}
+      }
       this.isDraggingThumb.set(false);
       if (this.filterStripEl && !this.isHoldingArrow) {
         this.filterStripEl.style.scrollBehavior = '';
@@ -621,9 +659,19 @@ export class ExerciseSwapModalComponent implements OnInit, AfterViewInit, OnDest
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerUp);
+      if (this.activeThumbCleanup === detach) {
+        this.activeThumbCleanup = undefined;
+      }
+    };
+
+    const detach = () => cleanup();
+
+    const onPointerUp = (upEv: PointerEvent) => {
+      cleanup(upEv.pointerId);
       this.updateScrollState();
     };
 
+    this.activeThumbCleanup = detach;
     window.addEventListener('pointermove', onPointerMove, { passive: false });
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', onPointerUp);
@@ -631,7 +679,7 @@ export class ExerciseSwapModalComponent implements OnInit, AfterViewInit, OnDest
 
   setEquipmentFilter(filter: string): void {
     this.selectedEquipment.set(filter);
-    setTimeout(() => this.updateScrollState(), 50);
+    this.scheduleScrollUpdate(50);
   }
 
   async askAiRecommendation(): Promise<void> {

@@ -10,10 +10,13 @@ import {
   LEVEL_VALUES,
   DIFFICULTY_CAPS,
   normalizeToMuscleGroup,
+  calculateExerciseMuscleContributions,
+  calculateExerciseMuscleSubpartContributions,
   computeAdjustedVolumeTargets,
   getSplitVariant,
   getPrimaryVariant,
 } from '../models/generator.types';
+import type { MuscleSubpartVolume } from '../../../models/interfaces';
 
 @Injectable({ providedIn: 'root' })
 export class MetricsCalculator {
@@ -34,7 +37,10 @@ export class MetricsCalculator {
     const setsPerMuscle = this.calculateSetsPerMuscle(days, settings);
     const sessionTimes = this.calculateSessionTimes(days, settings);
     const difficultyScore = this.calculateDifficultyScore(days, settings);
-    const totalExercises = days.reduce((sum, d) => sum + d.exercises.length, 0);
+    const totalExercises = days.reduce(
+      (sum, d) => sum + d.exercises.filter((ex) => !ex.is_warmup).length,
+      0
+    );
     const compoundRatio = this.calculateCompoundRatio(days);
 
     return {
@@ -46,12 +52,75 @@ export class MetricsCalculator {
     };
   }
 
+  private static readonly CORE_SUBPARTS: Record<
+    string,
+    Array<{
+      key: string;
+      label: string;
+      baseTarget: number;
+      baseUpperLimit: number;
+      alwaysShowWhenParentActive?: boolean;
+    }>
+  > = {
+    chest: [
+      { key: 'upper_chest', label: 'Upper Chest', baseTarget: 6, baseUpperLimit: 12, alwaysShowWhenParentActive: true },
+      { key: 'mid_chest', label: 'Mid Chest', baseTarget: 8, baseUpperLimit: 14, alwaysShowWhenParentActive: true },
+      { key: 'lower_chest', label: 'Lower Chest', baseTarget: 4, baseUpperLimit: 10, alwaysShowWhenParentActive: true },
+    ],
+    shoulders: [
+      { key: 'front_delt', label: 'Front Delts', baseTarget: 8, baseUpperLimit: 14, alwaysShowWhenParentActive: true },
+      { key: 'side_delt', label: 'Side Delts', baseTarget: 10, baseUpperLimit: 20, alwaysShowWhenParentActive: true },
+      { key: 'rear_delt', label: 'Rear Delts', baseTarget: 8, baseUpperLimit: 18, alwaysShowWhenParentActive: true },
+    ],
+    back: [
+      { key: 'lats', label: 'Lats', baseTarget: 10, baseUpperLimit: 18, alwaysShowWhenParentActive: true },
+      { key: 'rhomboids', label: 'Mid-Back', baseTarget: 10, baseUpperLimit: 18, alwaysShowWhenParentActive: true },
+      { key: 'traps', label: 'Traps', baseTarget: 6, baseUpperLimit: 14 },
+      { key: 'lower_back', label: 'Lower Back', baseTarget: 3, baseUpperLimit: 8 },
+    ],
+    biceps: [
+      { key: 'biceps_brachii', label: 'Biceps', baseTarget: 10, baseUpperLimit: 18, alwaysShowWhenParentActive: true },
+      { key: 'brachialis', label: 'Lower / Outer Biceps', baseTarget: 4, baseUpperLimit: 10, alwaysShowWhenParentActive: true },
+      { key: 'forearms', label: 'Forearms', baseTarget: 4, baseUpperLimit: 12 },
+    ],
+    triceps: [
+      { key: 'long_head', label: 'Long Head', baseTarget: 6, baseUpperLimit: 14, alwaysShowWhenParentActive: true },
+      { key: 'lateral_head', label: 'Lateral Head', baseTarget: 8, baseUpperLimit: 16, alwaysShowWhenParentActive: true },
+      { key: 'medial_head', label: 'Medial Head', baseTarget: 6, baseUpperLimit: 14, alwaysShowWhenParentActive: true },
+    ],
+    quads: [
+      { key: 'vasti', label: 'Vasti (Outer, Inner & Deep)', baseTarget: 12, baseUpperLimit: 20, alwaysShowWhenParentActive: true },
+      { key: 'rectus_femoris', label: 'Central Front Thigh', baseTarget: 3, baseUpperLimit: 10, alwaysShowWhenParentActive: true },
+    ],
+    hamstrings: [
+      { key: 'upper_hamstrings', label: 'Upper Hamstrings', baseTarget: 8, baseUpperLimit: 14, alwaysShowWhenParentActive: true },
+      { key: 'lower_hamstrings', label: 'Lower Hamstrings', baseTarget: 6, baseUpperLimit: 12, alwaysShowWhenParentActive: true },
+    ],
+    glutes: [
+      { key: 'glute_max', label: 'Main Glutes', baseTarget: 10, baseUpperLimit: 18, alwaysShowWhenParentActive: true },
+      { key: 'glute_med', label: 'Side Glutes', baseTarget: 4, baseUpperLimit: 12, alwaysShowWhenParentActive: true },
+    ],
+    calves: [
+      { key: 'gastroc', label: 'Upper Calves', baseTarget: 6, baseUpperLimit: 16, alwaysShowWhenParentActive: true },
+      { key: 'soleus', label: 'Lower Calves', baseTarget: 4, baseUpperLimit: 12, alwaysShowWhenParentActive: true },
+    ],
+    abs: [
+      { key: 'rectus_abs', label: 'Front Abs', baseTarget: 6, baseUpperLimit: 16, alwaysShowWhenParentActive: true },
+      { key: 'deep_core', label: 'Deep Core', baseTarget: 4, baseUpperLimit: 12, alwaysShowWhenParentActive: true },
+      { key: 'obliques', label: 'Side Abs', baseTarget: 4, baseUpperLimit: 12, alwaysShowWhenParentActive: true },
+    ],
+  };
+
   private calculateSetsPerMuscle(
     days: GeneratedProgramDay[],
     settings: GeneratorSettings
-  ): Record<string, { target: number; actual: number; secondary_sets: number }> {
+  ): Record<string, { target: number; actual: number; secondary_sets: number; subparts?: MuscleSubpartVolume[] }> {
     const primarySets: Record<string, number> = {};
     const secondarySets: Record<string, number> = {};
+    const subpartAcc = new Map<
+      string,
+      { parent: string; key: string; label: string; actual: number; secondary: number }
+    >();
 
     const targets = computeAdjustedVolumeTargets(
       settings.goal_category[0] as GoalType ?? 'hypertrophy',
@@ -62,7 +131,6 @@ export class MetricsCalculator {
       settings.focus_muscles
     );
 
-    // Convert VolumeTargets to Record<string, number>
     const targetMap: Record<string, number> = {};
     for (const muscle of ['chest', 'back', 'shoulders', 'biceps', 'triceps', 'quads', 'hamstrings', 'glutes', 'calves', 'abs'] as const) {
       targetMap[muscle] = targets[muscle] ?? 0;
@@ -70,45 +138,129 @@ export class MetricsCalculator {
 
     for (const day of days) {
       for (const ex of day.exercises) {
-        const primary = ex.exercise.primary_muscles ?? [];
-        const secondary = ex.exercise.secondary_muscles ?? [];
-
-        // Deduplicate normalized primary muscles so synonyms don't double-count
-        const normalizedPrimary = new Set<string>();
-        for (const rawMuscle of primary) {
-          normalizedPrimary.add(this.normalizeMuscleName(rawMuscle));
-        }
-        for (const muscle of normalizedPrimary) {
-          primarySets[muscle] = (primarySets[muscle] ?? 0) + ex.sets;
-        }
-
-        // Secondary muscles count as 0.5 (exclude any muscle already counted as primary for this exercise)
-        const normalizedSecondary = new Set<string>();
-        for (const rawMuscle of secondary) {
-          const m = this.normalizeMuscleName(rawMuscle);
-          if (!normalizedPrimary.has(m)) {
-            normalizedSecondary.add(m);
+        const cat = ex.exercise?.category;
+        if (ex.is_warmup || cat === 'warmup' || cat === 'stretching' || cat === 'cardio') continue;
+        const contributions = calculateExerciseMuscleContributions(ex.exercise);
+        for (const [muscle, weights] of Object.entries(contributions)) {
+          if (weights.direct > 0) {
+            primarySets[muscle] = (primarySets[muscle] ?? 0) + ex.sets * weights.direct;
+          }
+          if (weights.indirect > 0) {
+            secondarySets[muscle] = (secondarySets[muscle] ?? 0) + ex.sets * weights.indirect;
           }
         }
-        for (const muscle of normalizedSecondary) {
-          secondarySets[muscle] = (secondarySets[muscle] ?? 0) + ex.sets * 0.5;
+
+        const subContribs = calculateExerciseMuscleSubpartContributions(ex.exercise);
+        for (const sc of subContribs) {
+          const mapKey = `${sc.parent}:${sc.key}`;
+          const entry = subpartAcc.get(mapKey) ?? {
+            parent: sc.parent,
+            key: sc.key,
+            label: sc.label,
+            actual: 0,
+            secondary: 0,
+          };
+          // Preserve specific label (e.g. 'Forearms' if dynamic vs 'Forearms (Grip)')
+          if (sc.label === 'Forearms') entry.label = 'Forearms';
+          entry.actual += ex.sets * sc.direct;
+          entry.secondary += ex.sets * sc.indirect;
+          subpartAcc.set(mapKey, entry);
         }
       }
     }
 
-    // Round secondary sets to nearest 0.5 to avoid .25/.75 fractions
+    const roundHalf = (n: number) => Math.round(n * 2) / 2;
+
+    for (const muscle of Object.keys(primarySets)) {
+      primarySets[muscle] = roundHalf(primarySets[muscle]);
+    }
     for (const muscle of Object.keys(secondarySets)) {
-      secondarySets[muscle] = Math.round(secondarySets[muscle] * 2) / 2;
+      secondarySets[muscle] = roundHalf(secondarySets[muscle]);
     }
 
-    const result: Record<string, { target: number; actual: number; secondary_sets: number }> = {};
+    // Calibrate combined Shoulders target across trained deltoid heads (Front/Side/Rear)
+    // so balanced 3-head routines aren't falsely flagged red against a single-muscle 12-set target.
+    const shoulderHeads = ['front_delt', 'side_delt', 'rear_delt'];
+    const directShoulderHeads = shoulderHeads.filter((k) => {
+      const e = subpartAcc.get(`shoulders:${k}`);
+      return e && e.actual >= 2;
+    }).length;
+    if (directShoulderHeads >= 3 && targetMap['shoulders'] > 0) {
+      targetMap['shoulders'] = Math.round(targetMap['shoulders'] * 1.65);
+    } else if (directShoulderHeads === 2 && targetMap['shoulders'] > 0) {
+      targetMap['shoulders'] = Math.round(targetMap['shoulders'] * 1.35);
+    }
+
+    const diff = settings.difficulty ?? 'intermediate';
+    const diffMult = diff === 'beginner' ? 0.7 : diff === 'advanced' ? 1.15 : 1.0;
+    const volLevel = settings.volume_level ?? 'medium';
+    const volMult = volLevel === 'low' ? 0.75 : volLevel === 'high' ? 1.25 : 1.0;
+    const primaryGoal = (settings.goal_category?.[0] ?? 'hypertrophy') as GoalType;
+    const goalScaleMap: Record<GoalType, number> = {
+      hypertrophy: 1.0,
+      strength: 0.85,
+      power: 0.75,
+      'fat-loss': 0.9,
+      endurance: 0.95,
+      'general-fitness': 1.0,
+    };
+    const goalScale = goalScaleMap[primaryGoal] ?? 1.0;
+    const focusSet = new Set((settings.focus_muscles ?? []).map((m) => normalizeToMuscleGroup(m)));
+
+    const result: Record<
+      string,
+      { target: number; actual: number; secondary_sets: number; subparts?: MuscleSubpartVolume[] }
+    > = {};
+
     for (const muscle of MUSCLE_GROUPS) {
       const primary = primarySets[muscle] ?? 0;
       const secondary = secondarySets[muscle] ?? 0;
+      const defs = MetricsCalculator.CORE_SUBPARTS[muscle] ?? [];
+      const subparts: MuscleSubpartVolume[] = [];
+
+      const focusMult = focusSet.has(muscle) ? 1.2 : 1.0;
+      const targetScale = Math.min(diffMult * focusMult, 1.35) * volMult * goalScale;
+      const mrvScale = diff === 'beginner' ? 0.75 : diff === 'advanced' ? 1.15 : 1.0;
+
+      if (primary + secondary > 0 || defs.some((d) => (subpartAcc.get(`${muscle}:${d.key}`)?.actual ?? 0) + (subpartAcc.get(`${muscle}:${d.key}`)?.secondary ?? 0) > 0)) {
+        for (const def of defs) {
+          const rec = subpartAcc.get(`${muscle}:${def.key}`);
+          const a = roundHalf(rec?.actual ?? 0);
+          const s = roundHalf(rec?.secondary ?? 0);
+          const total = roundHalf(a + s);
+          if (total > 0 || def.alwaysShowWhenParentActive) {
+            const subTarget = Math.max(1, Math.round(def.baseTarget * targetScale));
+            const upperLimit = Math.max(subTarget + 2, Math.round(def.baseUpperLimit * mrvScale));
+            const ratio = subTarget > 0 ? total / subTarget : 0;
+            const status =
+              ratio < 0.7
+                ? 'low'
+                : ratio < 0.9
+                ? 'approaching'
+                : total <= upperLimit
+                ? 'optimal'
+                : total <= Math.round(upperLimit * 1.2)
+                ? 'high'
+                : 'excessive';
+            subparts.push({
+              key: def.key,
+              label: rec?.label ?? def.label,
+              actual: a,
+              secondary_sets: s,
+              total,
+              target: subTarget,
+              upper_limit: upperLimit,
+              status,
+            });
+          }
+        }
+      }
+
       result[muscle] = {
         target: targetMap[muscle] ?? 0,
         actual: primary,
         secondary_sets: secondary,
+        ...(subparts.length > 0 ? { subparts } : {}),
       };
     }
 
@@ -138,16 +290,22 @@ export class MetricsCalculator {
       let totalSeconds = 0;
       for (let j = 0; j < day.exercises.length; j++) {
         const ex = day.exercises[j];
+        if (ex.is_warmup) {
+          const warmupWork = ex.sets === 1 ? 90 : ex.sets * 40;
+          const warmupRest = Math.max(0, ex.sets - 1) * Math.min(ex.rest_seconds || 30, 30);
+          totalSeconds += warmupWork + warmupRest;
+          if (j < day.exercises.length - 1) {
+            totalSeconds += 30;
+          }
+          continue;
+        }
+
         const workTime = ex.sets * this.WORK_TIME_PER_SET;
-        const restTime = (ex.sets - 1) * ex.rest_seconds;
+        const restTime = Math.max(0, ex.sets - 1) * ex.rest_seconds;
         totalSeconds += workTime + restTime;
 
         if (j < day.exercises.length - 1) {
           totalSeconds += this.getInterExerciseRest(ex, day.exercises[j + 1]);
-        }
-
-        if (ex.is_warmup) {
-          totalSeconds += 120;
         }
       }
       const actualMinutes = Math.round(totalSeconds / 60);
@@ -181,6 +339,8 @@ export class MetricsCalculator {
 
     for (const day of days) {
       for (const ex of day.exercises) {
+        const cat = ex.exercise?.category;
+        if (ex.is_warmup || cat === 'warmup' || cat === 'stretching' || cat === 'cardio') continue;
         const diff = ex.exercise.difficulty ?? 'intermediate';
         totalLevel += LEVEL_VALUES[diff as DifficultyType] ?? 2;
         totalExercises++;
@@ -206,6 +366,8 @@ export class MetricsCalculator {
 
     for (const day of days) {
       for (const ex of day.exercises) {
+        const cat = ex.exercise?.category;
+        if (ex.is_warmup || cat === 'warmup' || cat === 'stretching' || cat === 'cardio') continue;
         total++;
         if (ex.exercise.mechanic === 'compound') compound++;
       }

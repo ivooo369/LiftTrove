@@ -10,7 +10,7 @@
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  padding: 0.75rem 1rem;
+  padding: 0.75rem 1rem calc(0.75rem + var(--mobile-bottom-nav-h, 0px) + env(safe-area-inset-bottom, 0px));
   background: var(--ion-toolbar-background, #16161f);
   color: var(--ion-toolbar-color, #f0f0f5);
   border-top: 1px solid rgba(255, 255, 255, 0.08);
@@ -68,11 +68,11 @@
 }
 
 .footer-brand .brand-lift {
-  color: #fff;
+  color: #E5B13A;
 }
 
 .footer-brand .brand-trove {
-  color: #E5B13A;
+  color: #f0f0f5;
 }
 
 .footer-copy {

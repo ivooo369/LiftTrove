@@ -1,4 +1,4 @@
-import { Injectable, signal, computed } from '@angular/core';
+import { Injectable, signal, computed, effect, untracked } from '@angular/core';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import { DbExercise, DbDayWithExercises, DbWorkoutProgram } from '../models/database.types';
 import { AuthService } from './auth.service';
@@ -6,7 +6,7 @@ import type { ActiveWorkoutSet, ActiveWorkoutExercise, ActiveWorkoutSummary } fr
 export type { ActiveWorkoutSet, ActiveWorkoutExercise, ActiveWorkoutSummary } from '../models/interfaces';
 
 
-const STORAGE_KEY = 'lifttrove_active_workout_session';
+const STORAGE_KEY_PREFIX = 'lifttrove_active_workout_session_';
 
 @Injectable({
   providedIn: 'root',
@@ -33,6 +33,10 @@ export class WorkoutSessionService {
   // Interval references
   private elapsedIntervalId: any = null;
   private restIntervalId: any = null;
+  private restCompleteTimeoutId: any = null;
+  private restEndTimeMs = 0;
+  private lastRestCountdownBeepSecond: number | null = null;
+  private activeSessionUserId: string | null = null;
   private audioCtx?: AudioContext;
 
   // Computed metrics
@@ -66,9 +70,16 @@ export class WorkoutSessionService {
       return rawWeight;
     }
 
-    const bw = Number(this.authService.user?.user_metadata?.['weight']) || 0;
+    let bw = Number(this.authService.user?.user_metadata?.['weight']) || 0;
     if (bw <= 0) {
       return rawWeight;
+    }
+
+    const metaUnit: 'kg' | 'lbs' =
+      this.authService.user?.user_metadata?.['units'] === 'lbs' ? 'lbs' : 'kg';
+    const sessionUnit = this.unit();
+    if (metaUnit !== sessionUnit) {
+      bw = metaUnit === 'lbs' ? bw * 0.45359237 : bw / 0.45359237;
     }
 
     const name = (ex.exercise?.name_en || '').toLowerCase();
@@ -107,7 +118,27 @@ export class WorkoutSessionService {
   });
 
   constructor(private authService: AuthService) {
+    this.activeSessionUserId = this.authService.user?.id ?? null;
     this.restoreSession();
+    effect(() => {
+      const uid = this.authService.currentUserId();
+      untracked(() => {
+        if (uid === this.activeSessionUserId) return;
+        const prevUid = this.activeSessionUserId;
+        this.activeSessionUserId = uid;
+        if (prevUid !== null || uid === null) {
+          this.resetInMemoryState();
+        }
+        if (!this.isActive()) {
+          this.restoreSession();
+        }
+      });
+    });
+  }
+
+  private getStorageKey(): string {
+    const uid = this.authService.user?.id || 'guest_user';
+    return `${STORAGE_KEY_PREFIX}${uid}`;
   }
 
   // --- Session Lifecycle ---
@@ -278,6 +309,13 @@ export class WorkoutSessionService {
   }
 
   discardWorkout(): void {
+    this.resetInMemoryState();
+    try {
+      localStorage.removeItem(this.getStorageKey());
+    } catch {}
+  }
+
+  private resetInMemoryState(): void {
     this.clearTimers();
     this.isActive.set(false);
     this.programTitle.set('');
@@ -290,55 +328,62 @@ export class WorkoutSessionService {
     this.elapsedSeconds.set(0);
     this.restTimerSeconds.set(null);
     this.isRestTimerRunning.set(false);
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch {}
   }
 
   // --- Rest Timer Control ---
 
   startRestTimer(seconds: number): void {
-    if (this.restIntervalId) {
-      clearInterval(this.restIntervalId);
-      this.restIntervalId = null;
-    }
+    this.clearRestTimers();
 
     const duration = Math.max(5, seconds);
+    this.restEndTimeMs = Date.now() + duration * 1000;
+    this.lastRestCountdownBeepSecond = null;
     this.restTimerTotal.set(duration);
     this.restTimerSeconds.set(duration);
     this.isRestTimerRunning.set(true);
 
     this.restIntervalId = setInterval(() => {
-      const current = this.restTimerSeconds();
-      if (current === null || current <= 1) {
+      const remaining = Math.max(0, Math.ceil((this.restEndTimeMs - Date.now()) / 1000));
+      if (remaining <= 0) {
         this.completeRestTimer();
       } else {
-        const next = current - 1;
-        this.restTimerSeconds.set(next);
+        this.restTimerSeconds.set(remaining);
 
-        // Countdown audio cue on final 3 seconds
-        if (next <= 3 && next > 0) {
+        // Countdown audio cue on final 3 seconds (once per second)
+        if (remaining <= 3 && remaining !== this.lastRestCountdownBeepSecond) {
+          this.lastRestCountdownBeepSecond = remaining;
           this.playBeep(587.33, 70); // D5 pitch
           void this.triggerHaptic('light');
         }
       }
-    }, 1000);
+    }, 250);
   }
 
   addRestSeconds(delta: number): void {
     const current = this.restTimerSeconds();
     if (current === null) return;
+    if (this.restCompleteTimeoutId) {
+      clearTimeout(this.restCompleteTimeoutId);
+      this.restCompleteTimeoutId = null;
+    }
     const updated = Math.max(0, current + delta);
-    this.restTimerSeconds.set(updated);
+    if (updated <= 0) {
+      this.skipRestTimer();
+      return;
+    }
     this.restTimerTotal.set(Math.max(this.restTimerTotal(), updated));
+    if (this.isRestTimerRunning()) {
+      this.restEndTimeMs = Date.now() + updated * 1000;
+      this.restTimerSeconds.set(updated);
+      this.lastRestCountdownBeepSecond = null;
+    } else {
+      this.startRestTimer(updated);
+    }
     void this.triggerHaptic('light');
   }
 
   skipRestTimer(): void {
-    if (this.restIntervalId) {
-      clearInterval(this.restIntervalId);
-      this.restIntervalId = null;
-    }
+    this.clearRestTimers();
     this.restTimerSeconds.set(null);
     this.isRestTimerRunning.set(false);
     void this.triggerHaptic('light');
@@ -351,10 +396,7 @@ export class WorkoutSessionService {
   }
 
   private completeRestTimer(): void {
-    if (this.restIntervalId) {
-      clearInterval(this.restIntervalId);
-      this.restIntervalId = null;
-    }
+    this.clearRestTimers();
     this.restTimerSeconds.set(0);
     this.isRestTimerRunning.set(false);
 
@@ -362,7 +404,8 @@ export class WorkoutSessionService {
     this.playTimerFinishedAlert();
     void this.triggerHaptic('success');
 
-    setTimeout(() => {
+    this.restCompleteTimeoutId = setTimeout(() => {
+      this.restCompleteTimeoutId = null;
       if (!this.isRestTimerRunning()) {
         this.restTimerSeconds.set(null);
       }
@@ -454,15 +497,23 @@ export class WorkoutSessionService {
     }, 1000);
   }
 
+  private clearRestTimers(): void {
+    if (this.restIntervalId) {
+      clearInterval(this.restIntervalId);
+      this.restIntervalId = null;
+    }
+    if (this.restCompleteTimeoutId) {
+      clearTimeout(this.restCompleteTimeoutId);
+      this.restCompleteTimeoutId = null;
+    }
+  }
+
   private clearTimers(): void {
     if (this.elapsedIntervalId) {
       clearInterval(this.elapsedIntervalId);
       this.elapsedIntervalId = null;
     }
-    if (this.restIntervalId) {
-      clearInterval(this.restIntervalId);
-      this.restIntervalId = null;
-    }
+    this.clearRestTimers();
   }
 
   private persistSession(): void {
@@ -478,13 +529,14 @@ export class WorkoutSessionService {
         exercises: this.exercises(),
         excludedMovements: this.excludedMovements(),
       };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      localStorage.setItem(this.getStorageKey(), JSON.stringify(payload));
     } catch {}
   }
 
   private restoreSession(): void {
+    const key = this.getStorageKey();
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(key);
       if (!raw) return;
       const data = JSON.parse(raw);
       if (data && data.exercises && data.exercises.length > 0) {
@@ -503,7 +555,7 @@ export class WorkoutSessionService {
         this.startElapsedTimer();
       }
     } catch {
-      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(key);
     }
   }
 

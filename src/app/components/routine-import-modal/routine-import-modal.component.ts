@@ -4,6 +4,7 @@ import {
   Component,
   EventEmitter,
   Input,
+  OnDestroy,
   Output,
   ViewChild,
   ElementRef,
@@ -13,6 +14,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { IonicModule } from '@ionic/angular';
 import { RoutineImporterService, ImportRoutineResult, MatchedDayResult, MatchedExerciseResult } from '../../services/routine-importer.service';
+import { AiService } from '../../services/ai.service';
 import { ToastService } from '../../services/toast.service';
 import { AuthService } from '../../services/auth.service';
 import {
@@ -31,7 +33,7 @@ import {
   standalone: true,
   imports: [CommonModule, FormsModule, IonicModule],
 })
-export class RoutineImportModalComponent {
+export class RoutineImportModalComponent implements OnDestroy {
   @Input() isOpen = false;
 
   @Output() onDismiss = new EventEmitter<void>();
@@ -42,6 +44,7 @@ export class RoutineImportModalComponent {
   @ViewChild('fileInput') fileInputRef?: ElementRef<HTMLInputElement>;
 
   private routineImporter = inject(RoutineImporterService);
+  private aiService = inject(AiService);
   private toastService = inject(ToastService);
   private authService = inject(AuthService);
   private cdr = inject(ChangeDetectorRef);
@@ -58,6 +61,9 @@ export class RoutineImportModalComponent {
   processingStep = '';
 
   importResult: ImportRoutineResult | null = null;
+  private stepTimer1?: ReturnType<typeof setTimeout>;
+  private stepTimer2?: ReturnType<typeof setTimeout>;
+  private extractionRequestId = 0;
 
   selectTab(tab: 'text' | 'image') {
     this.activeTab = tab;
@@ -198,19 +204,23 @@ export class RoutineImportModalComponent {
       return;
     }
 
+    const requestId = ++this.extractionRequestId;
     this.isProcessing = true;
     this.processingStep = isImageTab
       ? 'Analyzing workout screenshot with AI Vision...'
       : 'Analyzing workout structure with AI...';
     this.cdr.markForCheck();
 
+    this.clearStepTimers();
     try {
-      const stepTimer1 = setTimeout(() => {
+      this.stepTimer1 = setTimeout(() => {
+        if (requestId !== this.extractionRequestId) return;
         this.processingStep = 'Matching exercises to LiftTrove exercise database...';
         this.cdr.markForCheck();
       }, 3500);
 
-      const stepTimer2 = setTimeout(() => {
+      this.stepTimer2 = setTimeout(() => {
+        if (requestId !== this.extractionRequestId) return;
         this.processingStep = 'Balancing sets, reps, and volume distribution...';
         this.cdr.markForCheck();
       }, 7000);
@@ -221,24 +231,46 @@ export class RoutineImportModalComponent {
         mimeType: isImageTab ? this.imageMimeType : undefined,
       });
 
-      clearTimeout(stepTimer1);
-      clearTimeout(stepTimer2);
+      if (requestId !== this.extractionRequestId) return;
 
       if (!result) {
-        throw new Error('Failed to parse workout routine.');
+        if (!this.aiService.lastInvokeError()) {
+          await this.toastService.error('Could not extract exercises from that routine.');
+        }
+        return;
       }
 
       this.importResult = result;
       this.onImportComplete.emit(result);
       await this.toastService.success(`Successfully imported "${result.generatedProgram.title}"!`);
     } catch (err: unknown) {
+      if (requestId !== this.extractionRequestId) return;
       const message = err instanceof Error ? err.message : 'Error extracting routine';
       await this.toastService.error(message);
     } finally {
-      this.isProcessing = false;
-      this.processingStep = '';
-      this.cdr.markForCheck();
+      this.clearStepTimers();
+      if (requestId === this.extractionRequestId) {
+        this.isProcessing = false;
+        this.processingStep = '';
+        this.cdr.markForCheck();
+      }
     }
+  }
+
+  private clearStepTimers(): void {
+    if (this.stepTimer1) {
+      clearTimeout(this.stepTimer1);
+      this.stepTimer1 = undefined;
+    }
+    if (this.stepTimer2) {
+      clearTimeout(this.stepTimer2);
+      this.stepTimer2 = undefined;
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.extractionRequestId++;
+    this.clearStepTimers();
   }
 
   openInManual() {
@@ -254,12 +286,26 @@ export class RoutineImportModalComponent {
   }
 
   resetImport() {
+    this.extractionRequestId++;
+    this.clearStepTimers();
+    this.isProcessing = false;
+    this.processingStep = '';
     this.importResult = null;
     this.cdr.markForCheck();
   }
 
   dismiss() {
-    this.isOpen = false;
+    this.extractionRequestId++;
+    this.clearStepTimers();
+    this.isProcessing = false;
+    this.processingStep = '';
+    this.importResult = null;
+    this.rawText = '';
+    this.imageBase64 = null;
+    this.imageFileName = null;
+    this.imageFileSize = null;
+    this.activeTab = 'text';
+    this.isDragging = false;
     this.onDismiss.emit();
     this.cdr.markForCheck();
   }

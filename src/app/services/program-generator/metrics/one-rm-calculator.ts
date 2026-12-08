@@ -6,7 +6,8 @@ export class OneRMCalculator {
   applyPercentages(
     days: GeneratedProgramDay[],
     oneRepMax: Record<string, string | number>,
-    goal: GoalType
+    goal: GoalType,
+    unit: 'kg' | 'lbs' = 'kg'
   ): GeneratedProgramDay[] {
     if (!oneRepMax || Object.keys(oneRepMax).length === 0) {
       return days;
@@ -23,14 +24,15 @@ export class OneRMCalculator {
         const oneRM = this.find1RMForExercise(ex.exercise, exercise1RMMap);
         if (!oneRM) return ex;
 
-        const weight = Math.round(oneRM * percentage);
+        const displayWeight = Math.round(oneRM * percentage);
+        const weightKg = unit === 'lbs' ? Math.round(displayWeight * 0.45359237) : displayWeight;
         const weightPercentage = Math.round(percentage * 100);
 
         return {
           ...ex,
-          ...(weight !== undefined ? { weight_kg: weight } : {}),
+          ...(weightKg > 0 ? { weight_kg: weightKg } : {}),
           weight_percentage: weightPercentage,
-          notes: `${ex.notes ? ex.notes + '; ' : ''}${weightPercentage}% 1RM (${weight}kg)`,
+          notes: `${ex.notes ? ex.notes + '; ' : ''}${weightPercentage}% 1RM (${displayWeight}${unit})`,
         };
       }),
     }));
@@ -39,6 +41,8 @@ export class OneRMCalculator {
   private build1RMMap(oneRepMax: Record<string, string | number>): Record<string, number> {
     const map: Record<string, number> = {};
     for (const [key, value] of Object.entries(oneRepMax)) {
+      // pull_up captures max reps, not external load in kg/lbs
+      if (key === 'pull_up') continue;
       const num = Number(value);
       if (!isNaN(num) && num > 0) {
         map[key] = num;

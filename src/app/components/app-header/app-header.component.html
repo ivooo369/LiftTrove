@@ -10,21 +10,17 @@
 
     <!-- Desktop nav (centered) -->
     <ion-buttons slot="secondary" class="desktop-nav">
+      <ion-button routerLink="/home" routerDirection="root"
+        [color]="activeTab === 'home' ? 'tertiary' : ''">
+        Home
+      </ion-button>
       <ion-button routerLink="/tabs/discovery" routerDirection="root"
         [color]="activeTab === 'discovery' ? 'tertiary' : ''">
-        Discovery
+        Discover
       </ion-button>
       <ion-button routerLink="/tabs/exercises" routerDirection="root"
         [color]="activeTab === 'exercises' ? 'tertiary' : ''">
         Exercises
-      </ion-button>
-      <ion-button routerLink="/tabs/my-programs" routerDirection="root"
-        [color]="activeTab === 'my-programs' ? 'tertiary' : ''">
-        My Programs
-      </ion-button>
-      <ion-button routerLink="/tabs/history" routerDirection="root"
-        [color]="activeTab === 'history' ? 'tertiary' : ''">
-        Logbook
       </ion-button>
       <ion-button routerLink="/pricing" routerDirection="root"
         [color]="activeTab === 'pricing' ? 'tertiary' : ''">
@@ -35,6 +31,11 @@
     <!-- Desktop auth (end) -->
     <ion-buttons slot="end" class="desktop-auth">
       <ng-container *ngIf="isLoggedIn; else loggedOut">
+        <ion-button class="create-program-btn" [color]="isOnProgramCreation ? 'tertiary' : ''" (click)="navigateToCreateProgram($event)">
+          <ion-icon name="add-outline" slot="start"></ion-icon>
+          Create Program
+        </ion-button>
+
         <!-- AI Sparks Chip -->
         <a routerLink="/tabs/profile" class="ai-header-chip"
           (mouseenter)="onSparksEnter($event)" (mouseleave)="onSparksLeave()" (click)="sparksOpen = false">
@@ -67,7 +68,7 @@
                 </div>
                 <div class="ai-spark-rule-row">
                   <span class="rule-bullet">•</span>
-                  <span><strong>1 Spark:</strong> Prompt Builder, Vision Import, & Critiques.</span>
+                  <span><strong>1 Spark:</strong> Auto Generator, Prompt Builder, Vision Import, & Critiques.</span>
                 </div>
                 <div class="ai-spark-rule-row">
                   <span class="rule-bullet">•</span>
@@ -83,15 +84,69 @@
             </div>
           </ng-template>
         </ion-popover>
-        <ion-button class="create-program-btn" [color]="isOnProgramCreation ? 'tertiary' : ''" (click)="navigateToCreateProgram($event)">
-          <ion-icon name="add-outline" slot="start"></ion-icon>
-          Create Program
-        </ion-button>
-        <a routerLink="/tabs/profile" routerDirection="root" class="user-chip">
-          <img *ngIf="avatarUrl" [src]="avatarUrl" class="user-avatar" alt="Profile" />
+
+        <button id="desktop-profile-trigger" type="button" class="user-chip" aria-label="Profile menu">
+          <img *ngIf="avatarUrl" [src]="avatarUrl" class="user-avatar" [class.user-avatar--pro]="aiService.subscriptionTier() === 'pro'" alt="Profile" />
           <ion-icon *ngIf="!avatarUrl" name="person-circle-outline" class="user-avatar-fallback"></ion-icon>
           <span class="user-name">{{ displayName }}</span>
-        </a>
+          <app-pro-badge size="xs" [tier]="aiService.subscriptionTier()"></app-pro-badge>
+        </button>
+
+        <ion-popover #desktopProfilePopover trigger="desktop-profile-trigger" triggerAction="click"
+          side="bottom" alignment="end" reference="trigger" [arrow]="false" [showBackdrop]="true"
+          cssClass="profile-menu-popover profile-menu-popover--bottom">
+          <ng-template>
+            <div class="program-context-menu">
+              <div class="context-menu-header">
+                <span>{{ displayName }}</span>
+                <app-pro-badge size="xs" [tier]="aiService.subscriptionTier()"></app-pro-badge>
+              </div>
+              <div class="context-menu-items">
+                <button type="button" class="context-menu-item"
+                  [class.is-active]="activeTab === 'profile' && activeProfileTab === 'profile'"
+                  (click)="desktopProfilePopover.dismiss(); goToProfileTab('profile')">
+                  <ion-icon name="person-outline"></ion-icon>
+                  <span>Personal Information</span>
+                </button>
+                <button type="button" class="context-menu-item"
+                  [class.is-active]="activeTab === 'profile' && activeProfileTab === 'science'"
+                  (click)="desktopProfilePopover.dismiss(); goToProfileTab('science')">
+                  <ion-icon name="pulse-outline"></ion-icon>
+                  <span>Physiology &amp; Nutrition</span>
+                </button>
+                <button type="button" class="context-menu-item"
+                  [class.is-active]="activeTab === 'profile' && activeProfileTab === 'equipment'"
+                  (click)="desktopProfilePopover.dismiss(); goToProfileTab('equipment')">
+                  <ion-icon name="barbell-outline"></ion-icon>
+                  <span>My Equipment</span>
+                </button>
+                <button type="button" class="context-menu-item"
+                  [class.is-active]="activeTab === 'history'"
+                  (click)="desktopProfilePopover.dismiss(); goToLogbook()">
+                  <ion-icon name="stats-chart-outline"></ion-icon>
+                  <span>Logbook &amp; Analytics</span>
+                </button>
+                <button type="button" class="context-menu-item"
+                  [class.is-active]="activeTab === 'achievements'"
+                  (click)="desktopProfilePopover.dismiss(); goToAchievements()">
+                  <ion-icon name="ribbon-outline"></ion-icon>
+                  <span>Achievements &amp; Badges</span>
+                </button>
+                <button type="button" class="context-menu-item"
+                  [class.is-active]="activeTab === 'profile' && activeProfileTab === 'security'"
+                  (click)="desktopProfilePopover.dismiss(); goToProfileTab('security')">
+                  <ion-icon name="shield-checkmark-outline"></ion-icon>
+                  <span>Account &amp; Security</span>
+                </button>
+                <div class="context-menu-divider"></div>
+                <button type="button" class="context-menu-item danger" (click)="desktopProfilePopover.dismiss(); logout()">
+                  <ion-icon name="log-out-outline"></ion-icon>
+                  <span>Sign Out</span>
+                </button>
+              </div>
+            </div>
+          </ng-template>
+        </ion-popover>
         <ion-button (click)="logout()" class="sign-out-btn">
           Sign Out
         </ion-button>
@@ -107,76 +162,21 @@
       </ng-template>
     </ion-buttons>
 
-    <!-- Mobile hamburger -->
-    <ion-buttons slot="end" class="mobile-hamburger">
-      <a *ngIf="isLoggedIn" routerLink="/tabs/profile" class="ai-header-chip ai-header-chip--mobile" [title]="'AI Sparks: ' + aiService.creditsRemaining() + ' available. ' + aiService.formattedResetTime()">
+    <!-- Slim mobile utility controls (primary links live in bottom nav bar) -->
+    <ion-buttons slot="end" class="mobile-actions">
+      <a routerLink="/pricing" routerDirection="root" class="mobile-pro-chip"
+        [class.is-active]="activeTab === 'pricing'" aria-label="Pricing & Pro">
+        <ion-icon name="sparkles"></ion-icon>
+        <span>{{ isLoggedIn ? 'Pro' : 'Pricing' }}</span>
+      </a>
+      <a *ngIf="isLoggedIn" routerLink="/tabs/profile" class="ai-header-chip ai-header-chip--mobile"
+        [title]="'AI Sparks: ' + aiService.creditsRemaining() + ' available. ' + aiService.formattedResetTime()">
         <ion-icon name="flash" class="ai-spark-icon"></ion-icon>
         <span class="ai-chip-count">{{ aiService.creditsRemaining() }}</span>
       </a>
-      <ion-button id="nav-popover-trigger">
-        <ion-icon slot="icon-only" name="menu-outline"></ion-icon>
+      <ion-button *ngIf="!isLoggedIn" routerLink="/auth/sign-in" routerDirection="root" color="tertiary" class="mobile-signin-btn">
+        Sign In
       </ion-button>
     </ion-buttons>
-
-    <ion-popover trigger="nav-popover-trigger" showBackdrop="false" side="bottom" alignment="end">
-      <ng-template>
-        <ion-list>
-          <ion-item *ngIf="isLoggedIn" button lines="none" routerLink="/tabs/profile" routerDirection="root"
-            [class.active]="activeTab === 'profile'" class="user-chip-mobile">
-            <img *ngIf="avatarUrl" [src]="avatarUrl" class="user-avatar" alt="Profile" />
-            <ion-icon *ngIf="!avatarUrl" name="person-circle-outline" class="user-avatar-fallback"></ion-icon>
-            <span class="user-name">{{ displayName }}</span>
-          </ion-item>
-          <ion-item *ngIf="isLoggedIn" button lines="none" routerLink="/tabs/profile" routerDirection="root" class="ai-sparks-menu-item">
-            <ion-icon name="flash" slot="start" color="warning" style="font-size: 1.25rem;"></ion-icon>
-            <ion-label>
-              <h3 style="font-weight: 700; color: #e5b13a; margin: 0; font-size: 0.9375rem;">⚡ AI Sparks: {{ aiService.creditsRemaining() }}</h3>
-              <p style="font-size: 0.75rem; color: rgba(240, 240, 245, 0.7); margin: 0.125rem 0 0 0;">{{ aiService.formattedResetTime() }}</p>
-            </ion-label>
-          </ion-item>
-          <ion-item button lines="none" routerLink="/pricing" routerDirection="root" class="upgrade-menu-item">
-            <ion-icon name="sparkles" slot="start" color="warning" style="font-size: 1.15rem;"></ion-icon>
-            <ion-label>
-              <h3 style="font-weight: 750; color: #e5b13a; margin: 0; font-size: 0.875rem;">👑 Upgrade to Pro</h3>
-              <p style="font-size: 0.72rem; color: rgba(240, 240, 245, 0.7); margin: 0.125rem 0 0 0;">Unlimited Sparks & 0 Ads</p>
-            </ion-label>
-          </ion-item>
-          <ion-item button lines="none" (click)="navigateToCreateProgram($event)" class="create-program-item">
-            <ion-icon name="add-outline" slot="start"></ion-icon>
-            Create Program
-          </ion-item>
-          <ion-item button routerLink="/tabs/discovery" routerDirection="root"
-            [class.active]="activeTab === 'discovery'">
-            Discovery
-          </ion-item>
-          <ion-item button routerLink="/tabs/exercises" routerDirection="root"
-            [class.active]="activeTab === 'exercises'">
-            Exercises
-          </ion-item>
-          <ion-item button routerLink="/tabs/my-programs" routerDirection="root"
-            [class.active]="activeTab === 'my-programs'">
-            My Programs
-          </ion-item>
-          <ion-item button routerLink="/tabs/history" routerDirection="root"
-            [class.active]="activeTab === 'history'">
-            Logbook & Analytics
-          </ion-item>
-          <ion-item button *ngIf="isLoggedIn; else loggedOutMobile" (click)="logout()" class="sign-out-item">
-            Sign Out
-          </ion-item>
-          <ng-template #loggedOutMobile>
-            <ion-item button routerLink="/auth/sign-in" routerDirection="root" color="tertiary">
-              Sign In
-            </ion-item>
-            <ion-item lines="none" class="nav-sep-item">
-              /
-            </ion-item>
-            <ion-item button routerLink="/auth/sign-up" routerDirection="root" color="tertiary">
-              Sign Up
-            </ion-item>
-          </ng-template>
-        </ion-list>
-      </ng-template>
-    </ion-popover>
   </ion-toolbar>
 </ion-header>

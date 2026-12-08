@@ -89,72 +89,74 @@
                 <input #fileInput class="avatar-file-input" type="file" accept="image/*"
                   (change)="onFileSelected($event)" />
 
-                <div class="field-row">
-                  <div class="field-col">
-                    <div class="field-label">First name</div>
-                    <div class="field">
-                      <ion-icon name="person-outline"></ion-icon>
-                      <ion-input autocomplete="given-name" [(ngModel)]="firstName" placeholder="First name"></ion-input>
+                <form (ngSubmit)="nextStep()">
+                  <div class="field-row">
+                    <div class="field-col">
+                      <div class="field-label">First name</div>
+                      <div class="field">
+                        <ion-icon name="person-outline"></ion-icon>
+                        <ion-input name="firstName" autocomplete="given-name" [(ngModel)]="firstName" placeholder="First name"></ion-input>
+                      </div>
+                    </div>
+                    <div class="field-col">
+                      <div class="field-label">Last name <span class="optional-tag">optional</span></div>
+                      <div class="field">
+                        <ion-icon name="person-outline"></ion-icon>
+                        <ion-input name="lastName" autocomplete="family-name" [(ngModel)]="lastName" placeholder="Last name"></ion-input>
+                      </div>
                     </div>
                   </div>
-                  <div class="field-col">
-                    <div class="field-label">Last name</div>
-                    <div class="field">
-                      <ion-icon name="person-outline"></ion-icon>
-                      <ion-input autocomplete="family-name" [(ngModel)]="lastName" placeholder="Last name"></ion-input>
-                    </div>
-                  </div>
-                </div>
 
-                <div class="field-row">
-                  <div class="field-col">
-                    <div class="field-label">Username</div>
-                    <div class="field">
-                      <span class="field-at-sign">&#64;</span>
-                      <ion-input autocomplete="username" [(ngModel)]="username" placeholder="athlete_handle"></ion-input>
+                  <div class="field-row">
+                    <div class="field-col">
+                      <div class="field-label">Username</div>
+                      <div class="field">
+                        <span class="field-at-sign">&#64;</span>
+                        <ion-input name="username" autocomplete="username" [(ngModel)]="username" placeholder="athlete_handle"></ion-input>
+                      </div>
+                    </div>
+                    <div class="field-col">
+                      <div class="field-label">Email</div>
+                      <div class="field">
+                        <ion-icon name="mail-outline"></ion-icon>
+                        <ion-input type="email" name="email" autocomplete="email" [(ngModel)]="email"
+                          placeholder="you@example.com"></ion-input>
+                      </div>
                     </div>
                   </div>
-                  <div class="field-col">
-                    <div class="field-label">Email</div>
-                    <div class="field">
-                      <ion-icon name="mail-outline"></ion-icon>
-                      <ion-input type="email" autocomplete="email" [(ngModel)]="email"
-                        placeholder="you@example.com"></ion-input>
-                    </div>
-                  </div>
-                </div>
 
-                <div class="field-row">
-                  <div class="field-col">
-                    <div class="field-label">Password</div>
-                    <div class="field has-eye">
-                      <ion-icon name="lock-closed-outline"></ion-icon>
-                      <ion-input [type]="showPassword ? 'text' : 'password'" autocomplete="new-password" clearOnEdit="false"
-                        [(ngModel)]="password" placeholder="At least 8 characters"></ion-input>
-                      <button type="button" class="eye-btn" (click)="showPassword = !showPassword"
-                        aria-label="Toggle password visibility">
-                        <ion-icon [name]="showPassword ? 'eye-outline' : 'eye-off-outline'"></ion-icon>
-                      </button>
+                  <div class="field-row">
+                    <div class="field-col">
+                      <div class="field-label">Password</div>
+                      <div class="field has-eye">
+                        <ion-icon name="lock-closed-outline"></ion-icon>
+                        <ion-input [type]="showPassword ? 'text' : 'password'" name="password" autocomplete="new-password" clearOnEdit="false"
+                          [(ngModel)]="password" placeholder="At least 8 characters"></ion-input>
+                        <button type="button" class="eye-btn" (click)="showPassword = !showPassword"
+                          aria-label="Toggle password visibility">
+                          <ion-icon [name]="showPassword ? 'eye-outline' : 'eye-off-outline'"></ion-icon>
+                        </button>
+                      </div>
+                    </div>
+                    <div class="field-col">
+                      <div class="field-label">Confirm</div>
+                      <div class="field has-eye">
+                        <ion-icon name="shield-checkmark-outline"></ion-icon>
+                        <ion-input [type]="showConfirmPassword ? 'text' : 'password'" name="confirmPassword" autocomplete="new-password"
+                          clearOnEdit="false" [(ngModel)]="confirmPassword" placeholder="Confirm password"></ion-input>
+                        <button type="button" class="eye-btn" (click)="showConfirmPassword = !showConfirmPassword"
+                          aria-label="Toggle password visibility">
+                          <ion-icon [name]="showConfirmPassword ? 'eye-outline' : 'eye-off-outline'"></ion-icon>
+                        </button>
+                      </div>
                     </div>
                   </div>
-                  <div class="field-col">
-                    <div class="field-label">Confirm</div>
-                    <div class="field has-eye">
-                      <ion-icon name="shield-checkmark-outline"></ion-icon>
-                      <ion-input [type]="showConfirmPassword ? 'text' : 'password'" autocomplete="new-password"
-                        clearOnEdit="false" [(ngModel)]="confirmPassword" placeholder="Confirm password"></ion-input>
-                      <button type="button" class="eye-btn" (click)="showConfirmPassword = !showConfirmPassword"
-                        aria-label="Toggle password visibility">
-                        <ion-icon [name]="showConfirmPassword ? 'eye-outline' : 'eye-off-outline'"></ion-icon>
-                      </button>
-                    </div>
-                  </div>
-                </div>
 
-                <button type="button" class="submit-btn" (click)="nextStep()">
-                  <span>Next: Athlete Stats</span>
-                  <ion-icon name="arrow-forward-outline"></ion-icon>
-                </button>
+                  <button type="submit" class="submit-btn">
+                    <span>Next: Athlete Stats</span>
+                    <ion-icon name="arrow-forward-outline"></ion-icon>
+                  </button>
+                </form>
 
                 <div class="divider">
                   <span></span>
@@ -272,13 +274,13 @@
                         <div class="imperial-subfields">
                           <div class="sub-input-wrap">
                             <ion-input type="number" inputmode="decimal" min="0" max="8" step="any" [(ngModel)]="heightFeet"
-                              (ionInput)="onHeightImperialChange()" placeholder="5"></ion-input>
+                              (ionInput)="onHeightImperialChange('ft', $event.detail.value)" placeholder="5"></ion-input>
                             <span class="sub-unit">ft</span>
                           </div>
                           <div class="sub-input-separator">'</div>
                           <div class="sub-input-wrap">
                             <ion-input type="number" inputmode="decimal" min="0" max="11" step="any" [(ngModel)]="heightInches"
-                              (ionInput)="onHeightImperialChange()" placeholder="9"></ion-input>
+                              (ionInput)="onHeightImperialChange('in', $event.detail.value)" placeholder="9"></ion-input>
                             <span class="sub-unit">in</span>
                           </div>
                         </div>
@@ -354,6 +356,12 @@
                 </div>
 
                 <section class="equipment-section">
+                  <div style="display: flex; justify-content: flex-end; margin-bottom: 0.5rem;">
+                    <ion-button fill="outline" size="small" color="warning" (click)="toggleAllEquipment()">
+                      <ion-icon [name]="areAllEquipmentSelected() ? 'close-circle-outline' : 'checkmark-done-outline'" slot="start"></ion-icon>
+                      {{ areAllEquipmentSelected() ? 'Clear All' : 'Mark All' }}
+                    </ion-button>
+                  </div>
                   @for (cat of equipmentCategories; track cat) {
                     <app-equipment-category-grid
                       [label]="cat.label"

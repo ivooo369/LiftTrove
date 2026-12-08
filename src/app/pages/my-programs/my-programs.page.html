@@ -25,18 +25,42 @@
               <span>Saved Programs</span>
             </button>
           </div>
+          @let counts = activeTabDurationCounts();
+          @if (counts.all > 0) {
+          <div class="duration-filter-bar">
+            <button type="button" class="dur-chip" [class.active]="durationFilter() === 'all'"
+              (click)="setDurationFilter('all')">
+              All ({{ counts.all }})
+            </button>
+            <button type="button" class="dur-chip" [class.active]="durationFilter() === 'weekly'"
+              (click)="setDurationFilter('weekly')">
+              1-Week Splits ({{ counts.weekly }})
+            </button>
+            <button type="button" class="dur-chip dur-chip--multi" [class.active]="durationFilter() === 'multiweek'"
+              (click)="setDurationFilter('multiweek')">
+              <ion-icon name="layers-outline"></ion-icon>
+              Multi-Week 4/8/12w ({{ counts.multiweek }})
+            </button>
+          </div>
+          }
         </div>
 
         @if (activeTab() === 'created') {
-        @if (createdPrograms().length === 0) {
+        @if (filteredCreatedPrograms().length === 0) {
         <div class="empty-state">
           <ion-icon name="document-text-outline" size="large" color="medium"></ion-icon>
-          <h3>No programs yet</h3>
-          <p>Create your first workout program using the builder.</p>
+          <h3>{{ createdPrograms().length === 0 ? 'No programs yet' : 'No matching programs' }}</h3>
+          <p>{{ createdPrograms().length === 0 ? 'Create your first workout program using the builder.' : 'Try switching the duration filter above.' }}</p>
+          @if (createdPrograms().length === 0) {
           <ion-button fill="solid" color="tertiary" (click)="goToBuilder()" class="mt-2">
             <ion-icon name="add-outline" slot="start"></ion-icon>
             Create Program
           </ion-button>
+          } @else {
+          <ion-button fill="outline" color="tertiary" (click)="setDurationFilter('all')" class="mt-2">
+            Show All Programs
+          </ion-button>
+          }
         </div>
         } @else {
         <ion-grid class="programs-grid">
@@ -86,18 +110,23 @@
           </ion-button>
         </div>
         <p class="page-info">
-          Showing {{ createdRangeStart() }}-{{ createdRangeEnd() }} of {{ createdPrograms().length }} programs
+          Showing {{ createdRangeStart() }}-{{ createdRangeEnd() }} of {{ filteredCreatedPrograms().length }} programs
         </p>
         }
         }
         }
 
         @if (activeTab() === 'saved') {
-        @if (savedPrograms().length === 0) {
+        @if (filteredSavedPrograms().length === 0) {
         <div class="empty-state">
           <ion-icon name="bookmark-outline" size="large" color="medium"></ion-icon>
-          <h3>No saved programs</h3>
-          <p>Bookmark programs from the discover page to see them here.</p>
+          <h3>{{ savedPrograms().length === 0 ? 'No saved programs' : 'No matching saved programs' }}</h3>
+          <p>{{ savedPrograms().length === 0 ? 'Bookmark programs from the discover page to see them here.' : 'Try switching the duration filter above.' }}</p>
+          @if (savedPrograms().length > 0) {
+          <ion-button fill="outline" color="tertiary" (click)="setDurationFilter('all')" class="mt-2">
+            Show All Programs
+          </ion-button>
+          }
         </div>
         } @else {
         <ion-grid class="programs-grid">
@@ -145,7 +174,7 @@
           </ion-button>
         </div>
         <p class="page-info">
-          Showing {{ savedRangeStart() }}-{{ savedRangeEnd() }} of {{ savedPrograms().length }} programs
+          Showing {{ savedRangeStart() }}-{{ savedRangeEnd() }} of {{ filteredSavedPrograms().length }} programs
         </p>
         }
         }

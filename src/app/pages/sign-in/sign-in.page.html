@@ -13,37 +13,39 @@
           <h1>Welcome back</h1>
           <p class="subtitle">Sign in to continue your journey</p>
 
-          <div class="field-label">Email</div>
-          <div class="field">
-            <ion-icon name="mail-outline"></ion-icon>
-            <ion-input type="email" autocomplete="email" [(ngModel)]="email" placeholder="you@example.com"></ion-input>
-          </div>
+          <form (ngSubmit)="signIn()">
+            <div class="field-label">Email</div>
+            <div class="field">
+              <ion-icon name="mail-outline"></ion-icon>
+              <ion-input type="email" name="email" autocomplete="email" [(ngModel)]="email" placeholder="you@example.com"></ion-input>
+            </div>
 
-          <div class="field-label">Password</div>
-          <div class="field has-eye">
-            <ion-icon name="lock-closed-outline"></ion-icon>
-            <ion-input [type]="showPassword ? 'text' : 'password'" autocomplete="current-password" clearOnEdit="false"
-            [(ngModel)]="password" placeholder="••••••••"></ion-input>
-            <button type="button" class="eye-btn" (click)="showPassword = !showPassword"
-              aria-label="Toggle password visibility">
-              <ion-icon [name]="showPassword ? 'eye-outline' : 'eye-off-outline'"></ion-icon>
-            </button>
-          </div>
+            <div class="field-label">Password</div>
+            <div class="field has-eye">
+              <ion-icon name="lock-closed-outline"></ion-icon>
+              <ion-input [type]="showPassword ? 'text' : 'password'" name="password" autocomplete="current-password" clearOnEdit="false"
+              [(ngModel)]="password" placeholder="••••••••"></ion-input>
+              <button type="button" class="eye-btn" (click)="showPassword = !showPassword"
+                aria-label="Toggle password visibility">
+                <ion-icon [name]="showPassword ? 'eye-outline' : 'eye-off-outline'"></ion-icon>
+              </button>
+            </div>
 
-          <div class="forgot-row">
-            <a routerLink="/auth/forgot-password" class="forgot-link">Forgot password?</a>
-          </div>
+            <div class="forgot-row">
+              <a routerLink="/auth/forgot-password" class="forgot-link">Forgot password?</a>
+            </div>
 
-          <ion-button expand="block" class="submit-btn" [disabled]="busy !== null" (click)="signIn()">
-            @if (busy === 'email') {
-              <span>
-                <ion-spinner name="crescent"></ion-spinner>
-              </span>
-            }
-            @if (busy !== 'email') {
-              <span>Sign In</span>
-            }
-          </ion-button>
+            <ion-button type="submit" expand="block" class="submit-btn" [disabled]="busy !== null">
+              @if (busy === 'email') {
+                <span>
+                  <ion-spinner name="crescent"></ion-spinner>
+                </span>
+              }
+              @if (busy !== 'email') {
+                <span>Sign In</span>
+              }
+            </ion-button>
+          </form>
 
           <div class="divider">
             <span></span>

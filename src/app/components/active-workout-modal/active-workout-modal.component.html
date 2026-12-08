@@ -1,7 +1,7 @@
 <ion-header class="ion-no-border tracker-header">
   <ion-toolbar class="tracker-toolbar">
     <ion-buttons slot="start">
-      <button class="minimize-btn" (click)="minimize()" aria-label="Minimize workout" title="Minimize workout">
+      <button type="button" class="minimize-btn" (click)="minimize()" aria-label="Minimize workout" title="Minimize workout">
         <ion-icon name="chevron-down-outline"></ion-icon>
       </button>
     </ion-buttons>
@@ -18,6 +18,7 @@
 
     <ion-buttons slot="end">
       <button
+        type="button"
         class="header-icon-btn"
         [class.muted]="sessionService.isMuted()"
         (click)="toggleMute()"
@@ -27,7 +28,7 @@
         <ion-icon [name]="sessionService.isMuted() ? 'volume-mute-outline' : 'volume-high-outline'"></ion-icon>
       </button>
 
-      <button class="finish-btn" (click)="promptFinishWorkout()">
+      <button type="button" class="finish-btn" (click)="promptFinishWorkout()">
         <span>Finish</span>
       </button>
     </ion-buttons>
@@ -82,9 +83,17 @@
           <div class="ex-card-header">
             <div class="ex-card-left">
               <span class="ex-order-badge">{{ exIdx + 1 }}</span>
-              <div class="ex-thumb-small">
+              <div
+                class="ex-thumb-small"
+                [appHoverAnim]="getImages(exItem.exercise)"
+                [autoplay]="true"
+                [autoplayInterval]="1000"
+              >
                 @if (getThumbUrl(exItem.exercise); as thumb) {
-                  <img [src]="thumb" [alt]="exItem.exercise.name_en" loading="lazy" />
+                  <img class="frame frame-0" [src]="thumb" [alt]="exItem.exercise.name_en" loading="lazy" decoding="async" />
+                  @if (getPeakUrl(exItem.exercise); as peak) {
+                    <img class="frame frame-1" [src]="peak" loading="eager" decoding="async" alt="" aria-hidden="true" />
+                  }
                 } @else {
                   <ion-icon name="barbell-outline"></ion-icon>
                 }
@@ -180,7 +189,7 @@
                       type="number"
                       class="set-input"
                       [value]="set.weight"
-                      (change)="onWeightChange(exIdx, setIdx, $event)"
+                      (input)="onWeightChange(exIdx, setIdx, $event)"
                       min="0"
                       step="0.5"
                     />
@@ -201,7 +210,7 @@
                     type="number"
                     class="set-input"
                     [value]="set.reps"
-                    (change)="onRepsChange(exIdx, setIdx, $event)"
+                    (input)="onRepsChange(exIdx, setIdx, $event)"
                     min="0"
                     step="1"
                   />
@@ -274,14 +283,14 @@
         </div>
       </div>
 
-      @if (newPrsAchieved.length > 0) {
+      @if (newPrsAchieved().length > 0) {
         <div class="celebration-prs-box">
           <div class="pr-box-title">
             <ion-icon name="ribbon-outline"></ion-icon>
             <span>NEW PERSONAL RECORDS HIT!</span>
           </div>
           <div class="pr-pills-list">
-            @for (pr of newPrsAchieved; track pr.exercise_id) {
+            @for (pr of newPrsAchieved(); track pr.exercise_id) {
               <div class="pr-pill">
                 <span class="pr-ex-name">{{ pr.exercise_name }}</span>
                 <span class="pr-ex-score">{{ pr.best_weight }} {{ pr.unit }} × {{ pr.best_weight_reps }}</span>

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
 import { FormBuilder, FormControl, FormGroup, Validators, FormArray } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ModalController, NavController } from '@ionic/angular';
@@ -14,7 +14,8 @@ import {
 } from '../../models/database.types';
 import { ExercisePickerModalComponent } from '../../components/exercise-picker-modal/exercise-picker-modal.component';
 import { ProgramPreviewModalComponent } from '../../components/program-preview-modal/program-preview-modal.component';
-import { GeneratedProgram, GeneratorSettings as GeneratorSettingsType, VolumeLevel, computeVolumeTargets, SplitVariant, getSplitVariant, getPrimaryVariant, getSplitConfig, getSplitKeysInOrder, getSplitsInOrder, SplitConfig, SplitType } from '../../services/program-generator/models/generator.types';
+import { GeneratedProgram, GeneratorSettings as GeneratorSettingsType, VolumeLevel, computeAdjustedVolumeTargets, SplitVariant, getSplitVariant, getPrimaryVariant, getSplitConfig, getSplitKeysInOrder, getSplitsInOrder, SplitConfig, SplitType, ProgramDurationWeeks, PeriodizationModel, ProgressionModel, DeloadCadence, VolumeRampRate, PhaseType } from '../../services/program-generator/models/generator.types';
+import { PhasePlannerService } from '../../services/program-generator/phase/phase-planner.service';
 import {
   INJURY_PROFILE_OPTIONS,
   InjuryArea,
@@ -24,7 +25,7 @@ import {
 } from '../../services/program-generator/selection/injury-rules';
 import { trigger, transition, style, animate } from '@angular/animations';
 import { getEquipmentImageUrl } from '../../shared/asset-urls';
-import { REPDB_EQUIPMENT_CATEGORIES, formatEquipmentName } from '../../shared/equipment-icons';
+import { REPDB_EQUIPMENT_CATEGORIES, equipmentIcon, formatEquipmentName } from '../../shared/equipment-icons';
 import { formatMuscleName } from '../../shared/muscle-map';
 import type { BuilderDay, Step } from '../../models/interfaces';
 export type { BuilderDay } from '../../models/interfaces';
@@ -137,13 +138,20 @@ const STEPS: Step[] = [
     ]),
   ],
 })
-export class ProgramBuilderPage implements OnInit {
+export class ProgramBuilderPage implements OnInit, OnDestroy {
 form = this.fb.group({
     title: ['', [Validators.required, Validators.maxLength(100)]],
     description: [''],
 
     goal_category: this.fb.control(['hypertrophy'], { nonNullable: true }),
     difficulty: ['intermediate' as 'beginner' | 'intermediate' | 'advanced'],
+    program_mode: ['weekly' as 'weekly' | 'multi_week'],
+    duration_weeks: [8 as 4 | 8 | 12],
+    periodization_model: ['linear' as PeriodizationModel],
+    progression_model: ['double_progression' as ProgressionModel],
+    deload_cadence: ['every_4' as DeloadCadence],
+    volume_ramp: ['standard' as VolumeRampRate],
+    rotate_accessories_per_block: [false],
     selected_days: [[] as string[]],
     split_type: ['ppl' as NonNullable<GeneratorSettings['split_type']>],
     split_variant: ['ppl-6' as string],
@@ -163,19 +171,24 @@ form = this.fb.group({
 
     volume_level: ['medium' as VolumeLevel],
     volume_targets: this.fb.group({
-      chest: [12, [Validators.min(0), Validators.max(25)]],
-      back: [14, [Validators.min(0), Validators.max(25)]],
-      shoulders: [10, [Validators.min(0), Validators.max(25)]],
-      biceps: [8, [Validators.min(0), Validators.max(25)]],
-      triceps: [8, [Validators.min(0), Validators.max(25)]],
-      quads: [12, [Validators.min(0), Validators.max(25)]],
-      hamstrings: [10, [Validators.min(0), Validators.max(25)]],
-      glutes: [10, [Validators.min(0), Validators.max(25)]],
-      calves: [10, [Validators.min(0), Validators.max(25)]],
-      abs: [6, [Validators.min(0), Validators.max(25)]],
+      chest: [14, [Validators.min(0), Validators.max(30)]],
+      back: [16, [Validators.min(0), Validators.max(30)]],
+      shoulders: [12, [Validators.min(0), Validators.max(30)]],
+      biceps: [12, [Validators.min(0), Validators.max(30)]],
+      triceps: [12, [Validators.min(0), Validators.max(30)]],
+      quads: [14, [Validators.min(0), Validators.max(30)]],
+      hamstrings: [12, [Validators.min(0), Validators.max(30)]],
+      glutes: [12, [Validators.min(0), Validators.max(30)]],
+      calves: [8, [Validators.min(0), Validators.max(30)]],
+      abs: [8, [Validators.min(0), Validators.max(30)]],
     }),
 
     excluded_movements: [[] as string[]],
+    include_warmup: [false],
+    supersets: [false],
+    amrap_final: [false],
+    rpe_targets: [false],
+    tempo: [false],
     is_public: [true],
   });
 
@@ -212,6 +225,7 @@ form = this.fb.group({
     '3-day full body strength & hypertrophy, barbell only',
     '6-day PPL high volume bodybuilding routine',
     '4-day upper/lower focusing on chest and back, 60 mins',
+    '8-week 4-day upper/lower hypertrophy & strength plan',
   ];
 
   isEditMode = false;
@@ -222,6 +236,7 @@ form = this.fb.group({
 
   readonly steps = STEPS;
   currentStep = 0;
+  private aiInitTimer?: ReturnType<typeof setTimeout>;
 
   constructor(
     private fb: FormBuilder,
@@ -233,6 +248,7 @@ form = this.fb.group({
     private toastService: ToastService,
     private authService: AuthService,
     private generatorService: ProgramGeneratorService,
+    private phasePlanner: PhasePlannerService,
     private aiService: AiService,
     private cdr: ChangeDetectorRef
   ) {}
@@ -249,7 +265,7 @@ form = this.fb.group({
       const promptParam = this.route.snapshot.queryParamMap.get('prompt');
       if (promptParam) {
         this.aiPromptText = promptParam;
-        setTimeout(() => {
+        this.aiInitTimer = setTimeout(() => {
           void this.applyAiPrompt(promptParam);
         }, 150);
       }
@@ -260,6 +276,13 @@ form = this.fb.group({
       this.isEditMode = true;
       this.programId = id;
       void this.loadProgram(id);
+    }
+  }
+
+  ngOnDestroy(): void {
+    if (this.aiInitTimer) {
+      clearTimeout(this.aiInitTimer);
+      this.aiInitTimer = undefined;
     }
   }
 
@@ -329,6 +352,7 @@ form = this.fb.group({
 
   async loadProgram(id: string) {
     this.loading = true;
+    this.cdr.markForCheck();
     try {
       const program = await this.programService.getProgramById(id);
 
@@ -340,20 +364,34 @@ form = this.fb.group({
         is_public: program.is_public,
       });
 
-if (program.generator_settings) {
+      if (program.generator_settings) {
         const gs = program.generator_settings;
-        const sessionTime = gs.session_time_minutes ?? 60;
-        const isPerDay = typeof sessionTime === 'object';
+        const sessionTime = typeof gs.session_time_minutes === 'number' ? gs.session_time_minutes : 60;
         // Support old format with days_per_week, new format with split_variant
         const splitVariant = gs.split_variant ?? this.deriveVariantFromDays(gs.split_type ?? 'ppl', gs.days_per_week ?? 4);
+        const isMultiWeek = (gs.duration_weeks ?? 1) > 1;
         this.form.patchValue({
+          program_mode: isMultiWeek ? 'multi_week' : 'weekly',
+          duration_weeks: ((gs.duration_weeks && gs.duration_weeks > 1 ? gs.duration_weeks : 8) as 4 | 8 | 12),
+          periodization_model: gs.periodization_model ?? 'linear',
+          progression_model: gs.progression_model ?? 'double_progression',
+          deload_cadence: gs.deload_cadence ?? 'every_4',
+          volume_ramp: gs.volume_ramp ?? 'standard',
+          rotate_accessories_per_block: !!gs.rotate_accessories_per_block,
           split_variant: splitVariant,
           selected_days: gs.selected_days ?? [],
           split_type: gs.split_type ?? 'ppl',
           session_time_minutes: sessionTime,
-          equipment: Array.isArray(gs.equipment) && gs.equipment.length > 0 ? gs.equipment : ['bodyweight'],
+          equipment: Array.isArray(gs.equipment)
+            ? gs.equipment.filter((e) => e !== 'bodyweight')
+            : [],
           focus_muscles: gs.focus_muscles ?? [],
           excluded_movements: normalizeInjuryExclusions(gs.excluded_movements),
+          include_warmup: !!gs.include_warmup,
+          supersets: !!gs.supersets,
+          amrap_final: !!gs.amrap_final,
+          rpe_targets: !!gs.rpe_targets,
+          tempo: !!gs.tempo,
         });
 
         if (gs.one_rep_max) {
@@ -370,18 +408,19 @@ if (program.generator_settings) {
           });
         }
 
-      if (gs.volume_level) {
-        this.form.get('volume_level')?.setValue(gs.volume_level);
+        if (gs.volume_level) {
+          this.form.get('volume_level')?.setValue(gs.volume_level);
+        }
+        if (gs.volume_targets && typeof gs.volume_targets === 'object') {
+          this.form.controls.volume_targets.patchValue(gs.volume_targets as any);
+        }
       }
-      if (gs.volume_targets) {
-        // Custom volume targets loaded
-      }
-    }
-  } catch (err) {
+    } catch (err) {
       await this.toastService.error(err instanceof Error ? err.message : 'Failed to load program.');
       this.navCtrl.back();
     } finally {
       this.loading = false;
+      this.cdr.markForCheck();
     }
   }
 
@@ -438,7 +477,7 @@ if (program.generator_settings) {
 
   onEquipmentToggle(item: string) {
     const current = this.form.get('equipment')?.value as string[] | null;
-    const arr = current ?? ['bodyweight'];
+    const arr = (current ?? []).filter((i) => i !== 'bodyweight');
     if (arr.includes(item)) {
       this.form.patchValue({ equipment: arr.filter((i) => i !== item) });
     } else {
@@ -446,8 +485,19 @@ if (program.generator_settings) {
     }
   }
 
+  areAllEquipmentSelected(): boolean {
+    const all = this.getAllEquipmentItems();
+    const selected = (this.form.get('equipment')?.value as string[] | null) ?? [];
+    return all.length > 0 && all.every((item) => selected.includes(item));
+  }
+
+  toggleAllEquipment(): void {
+    this.form.patchValue({
+      equipment: this.areAllEquipmentSelected() ? [] : this.getAllEquipmentItems(),
+    });
+  }
+
   isEquipmentSelected(item: string): boolean {
-    if (item === 'bodyweight') return true;
     return (this.form.get('equipment')?.value as string[] | null ?? []).includes(item);
   }
 
@@ -459,6 +509,7 @@ if (program.generator_settings) {
     } else {
       this.form.patchValue({ focus_muscles: [...arr, goal] });
     }
+    this.updateVolumeTargetsFromComputed();
   }
 
   isFocusSelected(goal: string): boolean {
@@ -506,6 +557,12 @@ if (program.generator_settings) {
     } else if (arr.length < 3) {
       this.form.patchValue({ goal_category: [...arr, goal] });
     }
+    this.updateVolumeTargetsFromComputed();
+  }
+
+  onDifficultyChange(diff: 'beginner' | 'intermediate' | 'advanced') {
+    this.form.controls.difficulty.setValue(diff);
+    this.updateVolumeTargetsFromComputed();
   }
 
   isSelectedGoal(goal: string): boolean {
@@ -572,6 +629,7 @@ if (program.generator_settings) {
       });
     }
     this.onSplitChange();
+    this.updateVolumeTargetsFromComputed();
   }
 
   
@@ -700,29 +758,34 @@ if (program.generator_settings) {
     this.updateVolumeTargetsFromComputed();
   }
 
-  private updateVolumeTargetsFromComputed(): void {
-    const volumeTargetsCtrl = this.form.get('volume_targets');
-    if (!volumeTargetsCtrl) return;
-
+  private computeCurrentAdjustedTargets() {
     const goals = this.form.value.goal_category as string[] | null ?? ['hypertrophy'];
     const split = this.form.value.split_type as string;
     const volumeLevel = (this.form.value.volume_level as 'low' | 'medium' | 'high') ?? 'medium';
     const difficulty = (this.form.value.difficulty as 'beginner' | 'intermediate' | 'advanced') ?? 'intermediate';
     const focusMuscles = this.form.value.focus_muscles as string[] | null ?? undefined;
 
-    const targets = computeVolumeTargets(
-      goals[0] as any,
-      split as any,
+    return computeAdjustedVolumeTargets(
+      (goals[0] as any) ?? 'hypertrophy',
+      (split as any) ?? 'ppl',
       volumeLevel,
       difficulty,
       undefined,
       focusMuscles
     );
+  }
+
+  private updateVolumeTargetsFromComputed(): void {
+    const volumeTargetsCtrl = this.form.get('volume_targets');
+    if (!volumeTargetsCtrl) return;
+
+    const targets = this.computeCurrentAdjustedTargets();
 
     for (const muscle of this.volumeMuscleList) {
       const ctrl = volumeTargetsCtrl.get(muscle.key);
       if (ctrl) {
-        ctrl.setValue(targets[muscle.key as keyof typeof targets] ?? 0, { emitEvent: false });
+        const raw = targets[muscle.key as keyof typeof targets] ?? 0;
+        ctrl.setValue(Math.min(30, Math.max(0, raw)), { emitEvent: false });
       }
     }
   }
@@ -737,30 +800,125 @@ if (program.generator_settings) {
   }
 
   getComputedVolume(muscleKey: string): number {
-    const goals = this.form.value.goal_category as string[] | null ?? ['hypertrophy'];
-    const split = this.form.value.split_type as string;
-    const volumeLevel = (this.form.value.volume_level as 'low' | 'medium' | 'high') ?? 'medium';
-    const difficulty = (this.form.value.difficulty as 'beginner' | 'intermediate' | 'advanced') ?? 'intermediate';
-    const focusMuscles = this.form.value.focus_muscles as string[] | null ?? undefined;
-    
-    const targets = computeVolumeTargets(
-      goals[0] as any,
-      split as any,
-      volumeLevel,
-      this.form.value.difficulty as any,
-      undefined,
-      focusMuscles
-    );
+    const targets = this.computeCurrentAdjustedTargets();
     return targets[muscleKey as keyof typeof targets] ?? 0;
   }
 
+  get isMultiWeekMode(): boolean {
+    return this.form.value.program_mode === 'multi_week';
+  }
+
+  get effectiveDurationWeeks(): ProgramDurationWeeks {
+    return this.isMultiWeekMode ? ((this.form.value.duration_weeks ?? 8) as ProgramDurationWeeks) : 1;
+  }
+
+  get previewPhaseWeeks(): { week: number; phase: PhaseType }[] {
+    if (!this.isMultiWeekMode) return [];
+    const total = this.effectiveDurationWeeks;
+    const settings = this.buildGeneratorSettings();
+    return this.phasePlanner.getAllPhases(settings, total).map((phase, idx) => ({
+      week: idx + 1,
+      phase,
+    }));
+  }
+
+  setDurationOption(weeks: 1 | 4 | 8 | 12): void {
+    if (weeks === 1) {
+      this.setProgramMode('weekly');
+      return;
+    }
+    this.setProgramMode('multi_week');
+    this.setDurationWeeks(weeks);
+  }
+
+  setProgramMode(mode: 'weekly' | 'multi_week'): void {
+    this.form.controls.program_mode.setValue(mode);
+    if (mode === 'multi_week') {
+      const goals = this.form.value.goal_category ?? ['hypertrophy'];
+      if (goals[0] === 'strength' || goals[0] === 'power') {
+        this.form.controls.progression_model.setValue('linear_load');
+      }
+    }
+  }
+
+  setDurationWeeks(weeks: 4 | 8 | 12): void {
+    this.form.controls.duration_weeks.setValue(weeks);
+    if (weeks === 4 && this.form.value.rotate_accessories_per_block) {
+      this.form.controls.rotate_accessories_per_block.setValue(false);
+    }
+  }
+
+  getPeriodizationTitle(model: PeriodizationModel | null | undefined): string {
+    const map: Record<PeriodizationModel, string> = {
+      linear: 'Linear Accumulation',
+      block: 'Block Periodization',
+      undulating: 'Undulating (DUP)',
+    };
+    return map[model ?? 'linear'] ?? 'Linear Accumulation';
+  }
+
+  getPhaseShortLabel(phase: PhaseType): string {
+    const map: Record<PhaseType, string> = {
+      prep: 'Prep',
+      build: 'Build',
+      peak: 'Peak',
+      deload: 'Deload',
+    };
+    return map[phase] ?? phase;
+  }
+
   showAdvancedVolume = true;
+  showAllReviewEquipment = false;
+
+  getEquipmentDisplayName(eq: string): string {
+    return formatEquipmentName(eq);
+  }
+
+  getEquipmentIconName(eq: string): string {
+    return equipmentIcon(eq);
+  }
+
+  get visibleReviewEquipment(): string[] {
+    const list = this.equipmentList;
+    if (this.showAllReviewEquipment || list.length <= 12) return list;
+    return list.slice(0, 12);
+  }
+
+  get activeModifiersList(): string[] {
+    const v = this.form.value;
+    const active: string[] = [];
+    if (v.include_warmup) active.push('Smart Warm-Up');
+    if (v.supersets) active.push('Supersets');
+    if (v.rpe_targets) active.push('RPE Targets');
+    if (v.tempo) active.push('Tempo');
+    if (v.amrap_final) active.push('AMRAP Final');
+    return active;
+  }
+
+  get oneRmEntries(): { label: string; value: string }[] {
+    const irm = this.form.value.one_rep_max as Record<string, string | null> | null;
+    if (!irm) return [];
+    return this.oneRepMaxFields
+      .map((f) => ({ label: f.label, value: String(irm[f.key] ?? '').trim() }))
+      .filter((entry) => entry.value.length > 0);
+  }
+
+  get focusMusclesDisplayList(): string[] {
+    const arr = this.form.value.focus_muscles as string[] | null;
+    return arr?.length ? arr.map((m) => formatMuscleName(m)) : [];
+  }
+
+  get excludedInjuryLabels(): string[] {
+    const arr = this.form.value.excluded_movements as string[] | null;
+    if (!arr?.length) return [];
+    return Array.from(new Set(arr.map((m) => getInjuryProfileLabel(m))));
+  }
 
   getVolumeStatus(value: number): { status: 'low' | 'optimal' | 'high'; label: string; percent: number } {
-    const percent = Math.min(100, Math.round((value / 25) * 100));
+    const percent = Math.min(100, Math.round((value / 30) * 100));
     if (value < 8) {
       return { status: 'low', label: 'Maintenance', percent };
-    } else if (value <= 16) {
+    } else if (value <= 18) {
       return { status: 'optimal', label: 'Optimal Growth', percent };
     } else {
       return { status: 'high', label: 'High Volume', percent };
@@ -834,20 +992,32 @@ if (program.generator_settings) {
     }
 
     const volRaw = f.volume_targets as Record<string, number | null> | null;
+    const computedTargets = this.computeCurrentAdjustedTargets();
     const volumeTargets: Record<string, number> = {};
     if (volRaw) {
       for (const key of Object.keys(volRaw)) {
         const val = volRaw[key];
-        if (val !== null && val !== undefined) {
+        const computedVal = computedTargets[key as keyof typeof computedTargets];
+        if (val !== null && val !== undefined && val !== computedVal) {
           volumeTargets[key] = val;
         }
       }
     }
 
+    const isMultiWeek = f.program_mode === 'multi_week';
+    const durationWeeks: ProgramDurationWeeks = isMultiWeek ? ((f.duration_weeks ?? 8) as ProgramDurationWeeks) : 1;
+
     return {
       split_variant: f.split_variant ?? 'ppl-6',
       selected_days: f.selected_days ?? [],
       split_type: f.split_type ?? 'ppl',
+      phases: isMultiWeek ? (f.periodization_model === 'block' ? 'hypertrophy-strength' : 'custom-12') : 'single',
+      duration_weeks: durationWeeks,
+      periodization_model: isMultiWeek ? (f.periodization_model ?? 'linear') : undefined,
+      progression_model: isMultiWeek ? (f.progression_model ?? 'double_progression') : undefined,
+      deload_cadence: isMultiWeek ? (f.deload_cadence ?? 'every_4') : undefined,
+      volume_ramp: isMultiWeek ? (f.volume_ramp ?? 'standard') : undefined,
+      rotate_accessories_per_block: isMultiWeek && durationWeeks >= 8 ? !!f.rotate_accessories_per_block : false,
       session_time_minutes: f.session_time_minutes ?? 60,
       one_rep_max: Object.keys(oneRepMax).length > 0 ? oneRepMax : undefined,
       equipment: f.equipment ?? ['bodyweight'],
@@ -855,6 +1025,11 @@ if (program.generator_settings) {
       volume_level: f.volume_level ?? 'medium',
       volume_targets: volumeTargets,
       excluded_movements: normalizeInjuryExclusions(f.excluded_movements),
+      include_warmup: !!f.include_warmup,
+      supersets: !!f.supersets,
+      amrap_final: !!f.amrap_final,
+      rpe_targets: !!f.rpe_targets,
+      tempo: !!f.tempo,
       difficulty: f.difficulty ?? 'intermediate',
       goal_category: (f.goal_category ?? ['hypertrophy']) as GeneratorSettingsType['goal_category'],
     };
@@ -886,17 +1061,7 @@ if (program.generator_settings) {
     return variant?.key ?? config.variants[0].key;
   }
 
-  private expandedCategories = new Set<string>([
-    'My Equipment',
-    'Essentials',
-    'Common Additions',
-    'Benches & Racks',
-    'Plate-Loaded Machines',
-    'Selectorized Machines',
-    'Cable Attachments',
-    'Cardio',
-    'Specialty'
-  ]);
+  private expandedCategories = new Set<string>(['My Equipment']);
 
   isCategoryExpanded(label: string): boolean {
     return this.expandedCategories.has(label);
@@ -920,25 +1085,45 @@ if (program.generator_settings) {
   }
 
   hasProfileEquipment(): boolean {
-    const equipment = this.form.get('equipment')?.value as string[] | null;
-    return equipment !== null && equipment.length > 0;
+    return this.getProfileEquipment().length > 0;
   }
 
   getProfileEquipment(): string[] {
     const equipment = this.form.get('equipment')?.value as string[] | null;
-    return equipment ?? ['bodyweight'];
+    return (equipment ?? []).filter((e) => e !== 'bodyweight');
+  }
+
+  private buildPersistedGeneratorSettings(): GeneratorSettingsType {
+    const baseSettings = this.buildGeneratorSettings();
+    const genSettings = this.generatedProgram?.generator_settings;
+    const progressionPlan =
+      this.generatedProgram?.progression_plan?.length
+        ? this.generatedProgram.progression_plan
+        : genSettings?.progression_plan;
+    const mesocycleBlocks =
+      this.generatedProgram?.mesocycle_blocks?.length
+        ? this.generatedProgram.mesocycle_blocks
+        : genSettings?.mesocycle_blocks;
+
+    return {
+      ...baseSettings,
+      ...(progressionPlan?.length ? { progression_plan: progressionPlan } : {}),
+      ...(mesocycleBlocks?.length ? { mesocycle_blocks: mesocycleBlocks } : {}),
+    };
   }
 
   async saveAsDraft() {
+    if (this.saving) return;
     if (this.form.invalid) {
       void this.toastService.error('Please fill in all required fields.');
       return;
     }
 
     this.saving = true;
+    this.cdr.markForCheck();
     try {
       const formValue = this.form.value;
-      const generatorSettings = this.buildGeneratorSettings();
+      const generatorSettings = this.buildPersistedGeneratorSettings();
 
       const programData: NewProgramData = {
         title: formValue.title ?? '',
@@ -967,15 +1152,17 @@ if (program.generator_settings) {
       await this.toastService.error(err instanceof Error ? err.message : 'Failed to save program.');
     } finally {
       this.saving = false;
+      this.cdr.markForCheck();
     }
   }
 
   selectPromptSuggestion(suggestion: string): void {
     this.aiPromptText = suggestion;
-    void this.applyAiPrompt(suggestion);
+    this.cdr.markForCheck();
   }
 
   async applyAiPrompt(promptToUse?: string): Promise<void> {
+    if (this.isAiParsing || this.generating) return;
     const prompt = (promptToUse ?? this.aiPromptText)?.trim();
     if (!prompt) {
       void this.toastService.error('Please enter a description for your workout routine.');
@@ -1018,10 +1205,12 @@ if (program.generator_settings) {
 
       let resolvedEquipment: string[] = ['bodyweight'];
       if (!isExplicitlyNoEquipment && Array.isArray(parsed.equipment) && parsed.equipment.length > 0) {
-        resolvedEquipment = parsed.equipment;
+        resolvedEquipment = Array.from(
+          new Set(parsed.equipment.map((e) => e.trim().toLowerCase().replace(/[\s-]+/g, '_')).filter(Boolean))
+        );
       }
 
-      // 4. Resolve Difficulty (support typos like 'begginer', 'easy to do')
+      // 4. Resolve Difficulty (default to 'intermediate' unless user explicitly requests beginner or advanced)
       const isBeginnerPrompt = [
         'beginner',
         'begginer',
@@ -1030,28 +1219,92 @@ if (program.generator_settings) {
         'starter',
         'just starting',
       ].some(phrase => lowerPrompt.includes(phrase));
-      const resolvedDifficulty = isBeginnerPrompt ? 'beginner' : (parsed.difficulty || 'intermediate');
+      const isAdvancedPrompt = [
+        'advanced',
+        'expert',
+        'competitive',
+        'hardcore',
+        'elite',
+        'experienced',
+      ].some(phrase => lowerPrompt.includes(phrase));
+      const resolvedDifficulty: 'beginner' | 'intermediate' | 'advanced' = isBeginnerPrompt
+        ? 'beginner'
+        : isAdvancedPrompt
+          ? 'advanced'
+          : 'intermediate';
 
-      // 5. Resolve Focus Muscles
+      // 5. Resolve Focus Muscles & Volume Level
       let resolvedFocusMuscles = Array.isArray(parsed.focus_muscles) ? [...parsed.focus_muscles] : [];
       if (lowerPrompt.includes('upper body') && resolvedFocusMuscles.length === 0) {
         resolvedFocusMuscles = ['chest', 'back', 'shoulders', 'biceps', 'triceps'];
       }
+      // If the AI flagged nearly every muscle (>=7 of 10), treat it as balanced full-body rather than boosting every target by +25%
+      if (resolvedFocusMuscles.length >= 7) {
+        resolvedFocusMuscles = [];
+      }
 
-      // 6. Patch form values
+      // Default to 'medium' (matching the Standard Auto Generator) unless the prompt explicitly asks for high or low volume
+      let resolvedVolumeLevel: 'low' | 'medium' | 'high' = 'medium';
+      if (
+        lowerPrompt.includes('high volume') ||
+        lowerPrompt.includes('high-volume') ||
+        lowerPrompt.includes('max volume') ||
+        lowerPrompt.includes('heavy volume')
+      ) {
+        resolvedVolumeLevel = 'high';
+      } else if (
+        lowerPrompt.includes('low volume') ||
+        lowerPrompt.includes('low-volume') ||
+        lowerPrompt.includes('minimal volume') ||
+        lowerPrompt.includes('light volume')
+      ) {
+        resolvedVolumeLevel = 'low';
+      }
+
+      // 6. Resolve Long-Term Duration & Periodization from prompt
+      const weekMatch = lowerPrompt.match(/\b(4|8|12)\s*-?\s*weeks?\b/);
+      const parsedDuration = weekMatch
+        ? (Number(weekMatch[1]) as 4 | 8 | 12)
+        : (parsed.duration_weeks === 4 || parsed.duration_weeks === 8 || parsed.duration_weeks === 12
+          ? parsed.duration_weeks
+          : 1);
+      const isMultiWeekPrompt = parsedDuration > 1;
+      const aiGoals = Array.isArray(parsed.goal_category) && parsed.goal_category.length > 0
+        ? parsed.goal_category
+        : ['hypertrophy'];
+      const defaultProgModel: ProgressionModel =
+        aiGoals[0] === 'strength' || aiGoals[0] === 'power' ? 'linear_load' : 'double_progression';
+
+      // 7. Patch form values and reset stale manual-wizard state so prior edits do not leak into AI routines
       this.form.patchValue({
-        title: parsed.title || this.form.value.title || 'AI Routine',
+        title: (parsed.title || this.form.value.title || 'AI Routine').slice(0, 100),
+        description: '',
+        program_mode: isMultiWeekPrompt ? 'multi_week' : 'weekly',
+        duration_weeks: isMultiWeekPrompt ? (parsedDuration as 4 | 8 | 12) : 8,
+        periodization_model: parsed.periodization_model ?? (aiGoals.includes('strength') ? 'block' : 'linear'),
+        progression_model: defaultProgModel,
+        deload_cadence: 'every_4',
+        volume_ramp: resolvedVolumeLevel === 'high' ? 'aggressive' : resolvedVolumeLevel === 'low' ? 'conservative' : 'standard',
+        rotate_accessories_per_block: isMultiWeekPrompt && parsedDuration >= 8,
         split_type: validSplit,
         split_variant: variantKey,
         selected_days: distributedDays,
         difficulty: resolvedDifficulty,
-        goal_category: Array.isArray(parsed.goal_category) && parsed.goal_category.length > 0
-          ? parsed.goal_category
-          : ['hypertrophy'],
+        goal_category: aiGoals,
         session_time_minutes: Number(parsed.session_time_minutes) || 45,
         equipment: resolvedEquipment,
         focus_muscles: resolvedFocusMuscles,
-        volume_level: parsed.volume_level || 'medium',
+        volume_level: resolvedVolumeLevel,
+        excluded_movements: [],
+        one_rep_max: {
+          bench_press: '',
+          squat: '',
+          deadlift: '',
+          overhead_press: '',
+          barbell_row: '',
+          pull_up: '',
+        },
+        include_warmup: true,
       });
 
       // 7. Update muscle volume set recommendations
@@ -1062,8 +1315,8 @@ if (program.generator_settings) {
         void this.toastService.success(parsed.summaryMessage);
       }
 
-      // 5. Generate routine and open modal preview
-      await this.generateProgram();
+      // 5. Generate routine and open modal preview (Prompt parsing already consumed 1 Spark)
+      await this.generateProgram(true);
     } catch (err: unknown) {
       console.error('[ProgramBuilder] AI Prompt error:', err);
       const msg = err instanceof Error ? err.message : 'Could not interpret routine prompt.';
@@ -1074,7 +1327,8 @@ if (program.generator_settings) {
     }
   }
 
-  async generateProgram() {
+  async generateProgram(skipSpark = false) {
+    if (this.generating || (!skipSpark && this.isAiParsing)) return;
     if (!this.canGenerate()) {
       void this.toastService.error('Please fill in all required fields.');
       return;
@@ -1089,8 +1343,18 @@ if (program.generator_settings) {
     this.generating = true;
     this.cdr.markForCheck();
     try {
+      let commitAfterSuccess = false;
+      if (!skipSpark) {
+        const check = await this.aiService.preflightSpark('auto_generate_program', user.id);
+        if (!check.allowed) return;
+        commitAfterSuccess = !check.usedLegacyReserve;
+      }
       const settings = this.buildGeneratorSettings();
-      this.generatedProgram = await this.generatorService.generate(settings, user.id);
+      const generated = await this.generatorService.generate(settings, user.id);
+      if (commitAfterSuccess) {
+        await this.aiService.commitSpark(user.id);
+      }
+      this.generatedProgram = this.applyFormMetadata(generated);
       this.previewModalOpen = true;
       this.cdr.markForCheck();
     } catch (err) {
@@ -1103,7 +1367,7 @@ if (program.generator_settings) {
   }
 
   async regenerate() {
-    if (!this.generatedProgram) return;
+    if (!this.generatedProgram || this.generating) return;
 
     const user = this.authService.user;
     if (!user) {
@@ -1114,9 +1378,15 @@ if (program.generator_settings) {
     this.generating = true;
     this.cdr.markForCheck();
     try {
+      const check = await this.aiService.preflightSpark('auto_regenerate_program', user.id);
+      if (!check.allowed) return;
       const settings = this.buildGeneratorSettings();
       const excludeIds = this.getUsedExerciseIds();
-      this.generatedProgram = await this.generatorService.regenerate(settings, user.id, excludeIds);
+      const generated = await this.generatorService.regenerate(settings, user.id, excludeIds);
+      if (!check.usedLegacyReserve) {
+        await this.aiService.commitSpark(user.id);
+      }
+      this.generatedProgram = this.applyFormMetadata(generated);
       this.cdr.markForCheck();
     } catch (err) {
       await this.toastService.error(err instanceof Error ? err.message : 'Failed to regenerate program.');
@@ -1124,6 +1394,16 @@ if (program.generator_settings) {
       this.generating = false;
       this.cdr.markForCheck();
     }
+  }
+
+  private applyFormMetadata(program: GeneratedProgram): GeneratedProgram {
+    const customTitle = (this.form.value.title || '').trim();
+    const customDesc = (this.form.value.description || '').trim();
+    return {
+      ...program,
+      title: customTitle || program.title,
+      description: customDesc || program.description,
+    };
   }
 
   private getUsedExerciseIds(): string[] {
@@ -1137,7 +1417,7 @@ if (program.generator_settings) {
   }
 
   async saveGeneratedProgram() {
-    if (!this.generatedProgram) return;
+    if (!this.generatedProgram || this.saving) return;
 
     const user = this.authService.user;
     if (!user) {
@@ -1149,7 +1429,7 @@ if (program.generator_settings) {
     this.cdr.markForCheck();
     try {
       const formValue = this.form.value;
-      const generatorSettings = this.buildGeneratorSettings();
+      const generatorSettings = this.buildPersistedGeneratorSettings();
 
       const programData: NewProgramData = {
         title: this.generatedProgram.title || formValue.title || 'Custom Generated Program',
@@ -1162,8 +1442,32 @@ if (program.generator_settings) {
         days: this.generatedProgram.days.map((d) => ({ day_name: d.day_name })),
       };
 
-      const program = await this.programService.createProgram(programData);
-      await this.syncGeneratedProgramWithDb(program.id);
+      let program: DbWorkoutProgram;
+      if (this.isEditMode && this.programId) {
+        program = await this.programService.updateProgram(this.programId, programData);
+        const supabase = this.programService['supabaseService'].supabase;
+        const { error: deleteDaysErr } = await supabase
+          .from('workout_days')
+          .delete()
+          .eq('program_id', this.programId);
+        if (deleteDaysErr) throw new Error(deleteDaysErr.message);
+
+        if (programData.days.length > 0) {
+          const { error: insertDaysErr } = await supabase.from('workout_days').insert(
+            programData.days.map((d, idx) => ({
+              program_id: this.programId!,
+              day_name: d.day_name,
+              day_notes: d.day_notes ?? null,
+              day_order: idx,
+            }))
+          );
+          if (insertDaysErr) throw new Error(insertDaysErr.message);
+        }
+        await this.syncGeneratedProgramWithDb(this.programId);
+      } else {
+        program = await this.programService.createProgram(programData);
+        await this.syncGeneratedProgramWithDb(program.id);
+      }
 
       // Reset state and close modal BEFORE navigating so the component
       // is not destroyed while saving=true is still bound to the template.
@@ -1171,7 +1475,7 @@ if (program.generator_settings) {
       this.previewModalOpen = false;
       this.cdr.markForCheck();
 
-      await this.toastService.success('Program created!');
+      await this.toastService.success(this.isEditMode ? 'Program updated!' : 'Program created!');
       this.router.navigate(['/programs', program.id]);
     } catch (err) {
       await this.toastService.error(err instanceof Error ? err.message : 'Failed to save program.');
@@ -1206,12 +1510,14 @@ if (program.generator_settings) {
       rest_seconds: number;
       notes: string | null;
       sort_order: number;
+      is_warmup: boolean;
     }[] = [];
 
-    for (const genDay of this.generatedProgram.days) {
-      const dayId = dayMap.get(genDay.day_name);
+    for (let dayIdx = 0; dayIdx < this.generatedProgram.days.length; dayIdx++) {
+      const genDay = this.generatedProgram.days[dayIdx];
+      const dayId = existingDays[dayIdx]?.id ?? dayMap.get(genDay.day_name);
       if (!dayId) {
-        console.warn(`Day "${genDay.day_name}" not found in created program`);
+        console.warn(`Day "${genDay.day_name}" (index ${dayIdx}) not found in created program`);
         continue;
       }
 
@@ -1225,19 +1531,12 @@ if (program.generator_settings) {
           rest_seconds: Math.max(15, Math.round(genEx.rest_seconds)),
           notes: genEx.notes ?? null,
           sort_order: j,
+          is_warmup: !!genEx.is_warmup,
         });
       }
     }
 
-    // Batch insert all exercises
-    const BATCH_SIZE = 50;
-    for (let i = 0; i < allExercises.length; i += BATCH_SIZE) {
-      const batch = allExercises.slice(i, i + BATCH_SIZE);
-      const { error } = await supabase.from('workout_exercises').insert(batch);
-      if (error) {
-        throw new Error(`Failed to insert exercises: ${error.message}`);
-      }
-    }
+    await this.programService.insertWorkoutExercisesBatch(allExercises);
   }
 
   openInManualBuilder() {

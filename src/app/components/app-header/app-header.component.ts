@@ -14,6 +14,7 @@ import { AiService } from '../../services/ai.service';
 })
 export class AppHeaderComponent implements OnInit, OnDestroy {
   activeTab = 'discovery';
+  activeProfileTab = 'profile';
   avatarUrl = '';
   profileUsername = '';
   sparksOpen = false;
@@ -34,7 +35,9 @@ export class AppHeaderComponent implements OnInit, OnDestroy {
   ngOnInit() {
     this.updateActiveTab(this.router.url);
     void this.aiService.loadCredits(this.authService.user?.id);
+    void this.loadProfileUsername();
 
+    let isFirstAvatarEmit = true;
     this.sub = this.router.events
       .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd))
       .subscribe((e) => {
@@ -44,11 +47,13 @@ export class AppHeaderComponent implements OnInit, OnDestroy {
       });
     this.subAvatar = this.authService.avatarUrl$.subscribe((url) => {
       this.avatarUrl = url;
-      void this.loadProfileUsername();
-      void this.aiService.loadCredits(this.authService.user?.id);
+      if (!isFirstAvatarEmit) {
+        void this.loadProfileUsername();
+        void this.aiService.loadCredits(this.authService.user?.id);
+      }
+      isFirstAvatarEmit = false;
       this.cdr.markForCheck();
     });
-    void this.loadProfileUsername();
   }
 
   async loadProfileUsername() {
@@ -76,14 +81,22 @@ export class AppHeaderComponent implements OnInit, OnDestroy {
   }
 
   private updateActiveTab(url: string) {
-    const match = url.match(/\/tabs\/([\w-]+)/);
+    const [pathPart, queryPart] = url.split('#')[0].split('?');
+    const match = pathPart.match(/\/tabs\/([\w-]+)/);
     if (match) {
       this.activeTab = match[1];
-    } else if (url.startsWith('/pricing')) {
+    } else if (pathPart.startsWith('/home')) {
+      this.activeTab = 'home';
+    } else if (pathPart.startsWith('/pricing')) {
       this.activeTab = 'pricing';
     } else {
       this.activeTab = '';
     }
+
+    const params = new URLSearchParams(queryPart || '');
+    const pTab = params.get('tab');
+    this.activeProfileTab =
+      pTab === 'science' || pTab === 'equipment' || pTab === 'security' ? pTab : 'profile';
   }
 
   ngOnDestroy() {
@@ -109,7 +122,13 @@ export class AppHeaderComponent implements OnInit, OnDestroy {
   }
 
   get isOnProgramCreation(): boolean {
-    return this.router.url.startsWith('/programs');
+    const path = this.router.url.split('?')[0].split('#')[0];
+    return (
+      path === '/programs/new' ||
+      path.startsWith('/programs/generator') ||
+      path === '/programs/manually' ||
+      /^\/programs\/[^/]+\/edit(\/manual)?$/.test(path)
+    );
   }
 
   get isLoggedIn() {
@@ -133,12 +152,24 @@ export class AppHeaderComponent implements OnInit, OnDestroy {
   }
 
   async goHome() {
-    this.navCtrl.navigateRoot('/tabs/discovery');
+    this.navCtrl.navigateRoot('/home');
   }
 
   async logout() {
     await this.authService.signOut();
     this.navCtrl.navigateRoot('/auth/sign-in');
+  }
+
+  async goToProfileTab(tab: 'profile' | 'science' | 'equipment' | 'security') {
+    await this.router.navigate(['/tabs/profile'], { queryParams: { tab } });
+  }
+
+  async goToLogbook() {
+    await this.navCtrl.navigateRoot('/tabs/history');
+  }
+
+  async goToAchievements() {
+    await this.navCtrl.navigateRoot('/tabs/achievements');
   }
 
   async navigateToCreateProgram(event: MouseEvent) {

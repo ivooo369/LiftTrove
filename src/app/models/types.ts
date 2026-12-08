@@ -29,6 +29,11 @@ export type SplitType = 'ppl' | 'upper-lower' | 'full-body' | 'arnold' | 'phul' 
 export type GoalType = 'strength' | 'hypertrophy' | 'fat-loss' | 'endurance' | 'power' | 'general-fitness';
 export type DifficultyType = 'beginner' | 'intermediate' | 'advanced';
 export type PhaseType = 'prep' | 'build' | 'peak' | 'deload';
+export type ProgramDurationWeeks = 1 | 4 | 8 | 12;
+export type PeriodizationModel = 'linear' | 'block' | 'undulating';
+export type ProgressionModel = 'double_progression' | 'linear_load' | 'rpe_ramp';
+export type DeloadCadence = 'every_4' | 'final_week' | 'off';
+export type VolumeRampRate = 'conservative' | 'standard' | 'aggressive';
 export type ExerciseTypeFilter = 'all' | 'compound' | 'isolation';
 export type VolumeLevel = 'low' | 'medium' | 'high';
 export type PushPullBalance = 'balanced' | 'push' | 'pull';
@@ -71,7 +76,9 @@ export type PaginationItem =
 export type ProgramWithDays = DbWorkoutProgram & {
   days: DbDayWithExercises[];
   author_name?: string | null;
+  author_username?: string | null;
   author_avatar?: string | null;
+  author_tier?: string | null;
 };
 
 export type DbWorkoutExerciseWithExercise = DbWorkoutExercise & { exercise: DbExercise | null };

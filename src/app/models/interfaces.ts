@@ -8,6 +8,11 @@ import type {
   GoalType,
   DifficultyType,
   PhaseType,
+  ProgramDurationWeeks,
+  PeriodizationModel,
+  ProgressionModel,
+  DeloadCadence,
+  VolumeRampRate,
   ExerciseTypeFilter,
   VolumeLevel,
   PushPullBalance,
@@ -41,6 +46,17 @@ export interface BarOption {
   weightLbs: number;
 }
 
+export interface MuscleSubpartVolume {
+  key: string;
+  label: string;
+  actual: number;
+  secondary_sets: number;
+  total: number;
+  target: number;
+  upper_limit: number;
+  status: VolumeStatusType;
+}
+
 export interface VolumeStatusInfo {
   status: VolumeStatusType;
   text: string;
@@ -52,6 +68,7 @@ export interface VolumeStatusInfo {
   color: string;
   gradient: string;
   percentage: number;
+  subparts?: MuscleSubpartVolume[];
 }
 
 export interface RepDbImages {
@@ -139,6 +156,14 @@ export interface DbGeneratorSettings {
   selected_days?: string[];
   split_type?: 'ppl' | 'upper-lower' | 'full-body' | 'arnold' | 'phul' | 'bro';
   phases?: 'single' | 'hypertrophy-strength' | 'strength-power' | 'custom-12';
+  duration_weeks?: ProgramDurationWeeks;
+  periodization_model?: PeriodizationModel;
+  progression_model?: ProgressionModel;
+  deload_cadence?: DeloadCadence;
+  volume_ramp?: VolumeRampRate;
+  rotate_accessories_per_block?: boolean;
+  progression_plan?: ProgressionWeek[];
+  mesocycle_blocks?: MesocycleBlock[];
 
   session_time_minutes?: number;
   default_rest_seconds?: number;
@@ -154,6 +179,7 @@ export interface DbGeneratorSettings {
   rpe_targets?: boolean;
   swap_exercises?: boolean;
   tempo?: boolean;
+  include_warmup?: boolean;
   excluded_movements?: string[];
   program_tags?: string[];
   schedule_days?: string[];
@@ -165,6 +191,7 @@ export interface DbWorkoutProgramWithStats extends DbWorkoutProgram {
   author_name: string | null;
   author_username?: string | null;
   author_avatar: string | null;
+  author_tier?: string | null;
   day_count: number;
   exercise_count: number;
   bookmark_count: number;
@@ -188,6 +215,7 @@ export interface DbWorkoutExercise {
   rest_seconds: number;
   notes: string | null;
   sort_order: number;
+  is_warmup?: boolean;
   created_at: string;
 }
 
@@ -222,6 +250,7 @@ export interface DbProfile {
   height?: number | null;
   weight?: number | null;
   equipment?: string[];
+  subscription_tier?: string | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -333,6 +362,7 @@ export interface ManualDay {
   equipment: string[];
   is_superset: Record<string, boolean>;
   superset_group: Record<string, number>;
+  is_warmup?: Record<string, boolean>;
 }
 
 export interface PricingPlan {
@@ -365,10 +395,17 @@ export interface SvgChartPoint {
   val: number;
 }
 
+export interface AiScoreBreakdownItem {
+  label: string;
+  score: number;
+  max: number;
+}
+
 export interface AiProgramCritique {
   summary: string;
   score: number;
   volumeBalance: string;
+  scoreBreakdown?: AiScoreBreakdownItem[];
   strengths: string[];
   improvements: string[];
   fatigueRecoveryNote: string;
@@ -392,6 +429,8 @@ export interface AiParsedPrompt {
   title: string;
   split_type: 'ppl' | 'upper-lower' | 'full-body' | 'arnold' | 'phul' | 'bro';
   days_per_week: number;
+  duration_weeks?: ProgramDurationWeeks;
+  periodization_model?: PeriodizationModel;
   difficulty: 'beginner' | 'intermediate' | 'advanced';
   goal_category: string[];
   session_time_minutes: number;
@@ -501,6 +540,14 @@ export interface GeneratorSettings {
   split_variant: string;
   selected_days: string[];
   phases?: 'single' | 'hypertrophy-strength' | 'strength-power' | 'custom-12';
+  duration_weeks?: ProgramDurationWeeks;
+  periodization_model?: PeriodizationModel;
+  progression_model?: ProgressionModel;
+  deload_cadence?: DeloadCadence;
+  volume_ramp?: VolumeRampRate;
+  rotate_accessories_per_block?: boolean;
+  progression_plan?: ProgressionWeek[];
+  mesocycle_blocks?: MesocycleBlock[];
 
   session_time_minutes: number;
   default_rest_seconds?: number;
@@ -516,6 +563,7 @@ export interface GeneratorSettings {
   rpe_targets?: boolean;
   swap_exercises?: boolean;
   tempo?: boolean;
+  include_warmup?: boolean;
   excluded_movements?: string[];
   program_tags?: string[];
   schedule_days?: string[];
@@ -583,11 +631,28 @@ export interface GeneratedProgramDay {
 }
 
 export interface GeneratedProgramMetrics {
-  sets_per_muscle: Record<string, { target: number; actual: number; secondary_sets: number }>;
+  sets_per_muscle: Record<
+    string,
+    {
+      target: number;
+      actual: number;
+      secondary_sets: number;
+      subparts?: MuscleSubpartVolume[];
+    }
+  >;
   session_times: Record<string, { actual: number; target: number }>;
   difficulty_score: number;
   total_exercises: number;
   compound_ratio: number;
+}
+
+export interface MesocycleBlock {
+  block: number;
+  label: string;
+  phase: PhaseType;
+  week_start: number;
+  week_end: number;
+  days: GeneratedProgramDay[];
 }
 
 export interface GeneratedProgram {
@@ -596,11 +661,19 @@ export interface GeneratedProgram {
   days: GeneratedProgramDay[];
   metrics: GeneratedProgramMetrics;
   generator_settings?: GeneratorSettings;
+  progression_plan?: ProgressionWeek[];
+  mesocycle_blocks?: MesocycleBlock[];
 }
 
 export interface ProgressionWeek {
   week: number;
+  block?: number;
   phase: PhaseType;
+  volume_multiplier?: number;
+  intensity_multiplier?: number;
+  target_rpe?: number;
+  rep_adjustment?: string;
+  load_change_pct?: number;
   notes: string;
   weight_adjustments: Record<string, number>;
 }
@@ -674,17 +747,55 @@ export interface InjuryProfileOption {
   description: string;
 }
 
+export type ProgramSortBy =
+  | 'newest'
+  | 'oldest'
+  | 'recently_updated'
+  | 'most_cloned'
+  | 'most_bookmarked'
+  | 'title_asc'
+  | 'title_desc'
+  | 'days_desc'
+  | 'days_asc'
+  | 'exercises_desc';
+
+export interface DiscoveryFilterOptions {
+  total: number;
+  goals: Record<string, number>;
+  difficulty: Record<string, number>;
+  durations: Record<string, number>;
+  daysBucket: Record<string, number>;
+  splitType: Record<string, number>;
+  equipment: Record<string, number>;
+  focusMuscles: Record<string, number>;
+  volumeLevel: Record<string, number>;
+  sessionLength: Record<string, number>;
+  exerciseVolume: Record<string, number>;
+  features: Record<string, number>;
+  creatorTier: Record<string, number>;
+}
+
 export interface ProgramQuery {
   page: number;
   pageSize: number;
   search: string;
   difficulty: string[];
   goal: string[];
+  durations?: number[];
+  daysBuckets?: string[];
+  splitTypes?: string[];
+  equipment?: string[];
+  focusMuscles?: string[];
+  volumeLevels?: string[];
+  sessionLengths?: string[];
+  exerciseVolumes?: string[];
+  features?: string[];
+  creatorTiers?: string[];
   authorId?: string;
   authorIds?: string[];
   savedByCurrentUser?: boolean;
   bookmarked?: boolean;
-  sortBy: 'newest' | 'oldest' | 'most_cloned' | 'most_bookmarked';
+  sortBy: ProgramSortBy;
   sortAsc: boolean;
 }
 
@@ -835,10 +946,12 @@ export interface CritiqueRequest {
     goalCategory: string[];
     days: Array<{
       name: string;
+      dayOfWeek?: string;
       exercises: Array<{
         name: string;
         sets: number;
         reps: string;
+        isWarmup?: boolean;
         targetMuscles?: string[];
       }>;
     }>;

@@ -1,5 +1,5 @@
-<ion-modal class="exercise-detail-sheet" [isOpen]="isOpen" (didDismiss)="dismiss()" [backdropDismiss]="false"
-  [canDismiss]="true" [keyboardClose]="false" [showBackdrop]="true" [animated]="true">
+<ion-modal class="exercise-detail-sheet" [isOpen]="isOpen" (didDismiss)="dismiss()" [backdropDismiss]="true"
+  [canDismiss]="true" [keyboardClose]="true" [showBackdrop]="true" [animated]="true">
   <ng-template>
     <ion-header class="detail-header">
       <ion-toolbar>
@@ -17,7 +17,7 @@
         <!-- Loading -->
         @if (loading()) {
           <div class="state-block">
-            <ion-spinner name="crescent"></ion-spinner>
+            <ion-spinner name="crescent" color="tertiary"></ion-spinner>
             <p class="ion-text-medium">Loading exercise...</p>
           </div>
         }
@@ -56,7 +56,7 @@
                   <div class="section left-section">
                     <h2>Target Muscles</h2>
                     <div class="muscle-cards-grid">
-                      @for (m of ex.primary_muscles; track m) {
+                      @for (m of orderedMuscles(ex, 'primary'); track m) {
                         <div class="muscle-card primary-card">
                           @if (muscleImg(m); as mImg) {
                             <div class="muscle-card-img-wrap">
@@ -69,7 +69,7 @@
                           </div>
                         </div>
                       }
-                      @for (s of ex.secondary_muscles; track s) {
+                      @for (s of orderedMuscles(ex, 'secondary'); track s) {
                         <div class="muscle-card secondary-card">
                           @if (muscleImg(s); as sImg) {
                             <div class="muscle-card-img-wrap">
@@ -83,6 +83,7 @@
                         </div>
                       }
                     </div>
+                    <app-muscle-breakdown [exercise]="ex"></app-muscle-breakdown>
                   </div>
                 </div>
               }
@@ -190,6 +191,7 @@
                   <p class="description-text">{{ ex.description_en }}</p>
                 </div>
               }
+              <app-exercise-insights [exercise]="ex"></app-exercise-insights>
               @if (ex.instructions_en.length > 0) {
                 <div class="section">
                   <h2>Instructions</h2>

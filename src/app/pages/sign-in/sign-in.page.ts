@@ -30,9 +30,18 @@ busy: 'email' | 'google' | null = null;
     if (this.busy) {
       return;
     }
+    const cleanEmail = this.email.trim().toLowerCase();
+    if (!cleanEmail) {
+      await this.toastService.error('Please enter your email address.');
+      return;
+    }
+    if (!this.password) {
+      await this.toastService.error('Please enter your password.');
+      return;
+    }
     this.busy = 'email';
     try {
-      const { error } = await this.authService.signIn(this.email, this.password);
+      const { error } = await this.authService.signIn(cleanEmail, this.password);
       if (error) {
         if (/not confirmed/i.test(error.message)) {
           await this.toastService.error(

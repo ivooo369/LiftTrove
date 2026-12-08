@@ -264,7 +264,7 @@
 
 .exercise-picker-col {
   flex: 1;
-  min-width: 14rem;
+  min-width: min(14rem, 100%);
 }
 
 .custom-select-wrap {
@@ -711,7 +711,7 @@
 /* ─── TAB 3: PR TROPHY SHELF ─── */
 .prs-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
   gap: 1rem;
 }
 
@@ -911,7 +911,7 @@
 /* ─── TAB 4: DATA & BACKUP ─── */
 .backup-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(20rem, 100%), 1fr));
   gap: 1.25rem;
 }
 
@@ -1198,6 +1198,7 @@
   .timeframe-btn-group {
     width: 100%;
     justify-content: space-between;
+    flex-wrap: wrap;
   }
 
   .metric-pill,

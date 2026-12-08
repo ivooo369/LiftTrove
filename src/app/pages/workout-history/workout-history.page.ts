@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, effect, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { AlertController } from '@ionic/angular';
 import { WorkoutHistoryService } from '../../services/workout-history.service';
@@ -29,6 +29,8 @@ export class WorkoutHistoryPage implements OnInit {
   hoveredPointIndex = signal<number | null>(null);
   expandedLogIds = signal<Set<string>>(new Set());
   importing = signal(false);
+  submittingBodyweight = signal(false);
+  deletingBwIds = signal<Set<string>>(new Set());
 
   // SVG Chart Geometry Constants
   readonly svgWidth = 600;
@@ -44,7 +46,7 @@ export class WorkoutHistoryPage implements OnInit {
 
     const allPoints = this.historyService.getExerciseProgression(exId);
     const tf = this.timeframe();
-    if (tf === 'ALL' || allPoints.length <= 1) return allPoints;
+    if (tf === 'ALL') return allPoints;
 
     const now = Date.now();
     let daysCutoff = 30;
@@ -134,7 +136,17 @@ export class WorkoutHistoryPage implements OnInit {
     private alertCtrl: AlertController,
     private toastService: ToastService,
     private router: Router
-  ) {}
+  ) {
+    effect(() => {
+      const exList = this.historyService.loggedExercisesList();
+      const currentId = this.selectedExerciseId();
+      if (exList.length === 0) {
+        if (currentId !== null) this.selectedExerciseId.set(null);
+      } else if (!currentId || !exList.some((ex) => ex.id === currentId)) {
+        this.selectedExerciseId.set(exList[0].id);
+      }
+    });
+  }
 
   ngOnInit(): void {
     void this.historyService.loadHistory().then(() => {
@@ -151,11 +163,50 @@ export class WorkoutHistoryPage implements OnInit {
   }
 
   async submitBodyweight(): Promise<void> {
+    if (this.submittingBodyweight()) return;
     const val = Number(this.bwWeightInput());
-    if (!val || isNaN(val) || val <= 0) return;
-    await this.bodyweightService.logWeight(val, undefined, this.bwNotesInput());
-    this.bwWeightInput.set('');
-    this.bwNotesInput.set('');
+    if (!val || isNaN(val) || val < 20 || val > 400) {
+      await this.toastService.error('Please enter a valid bodyweight between 20 and 400.');
+      return;
+    }
+    this.submittingBodyweight.set(true);
+    try {
+      await this.bodyweightService.logWeight(val, undefined, this.bwNotesInput());
+      this.bwWeightInput.set('');
+      this.bwNotesInput.set('');
+    } finally {
+      this.submittingBodyweight.set(false);
+    }
+  }
+
+  async deleteBodyweightLog(id: string): Promise<void> {
+    if (this.deletingBwIds().has(id)) return;
+    const alert = await this.alertCtrl.create({
+      header: 'Delete Weight Entry?',
+      message: 'Remove this bodyweight entry from your log?',
+      cssClass: 'custom-alert',
+      buttons: [
+        { text: 'Cancel', role: 'cancel' },
+        {
+          text: 'Delete',
+          role: 'destructive',
+          cssClass: 'alert-danger',
+          handler: async () => {
+            this.deletingBwIds.update((s) => new Set(s).add(id));
+            try {
+              await this.bodyweightService.deleteLog(id);
+            } finally {
+              this.deletingBwIds.update((s) => {
+                const next = new Set(s);
+                next.delete(id);
+                return next;
+              });
+            }
+          },
+        },
+      ],
+    });
+    await alert.present();
   }
 
   get athleteBodyweight(): number | null {
@@ -268,9 +319,12 @@ export class WorkoutHistoryPage implements OnInit {
 
     const file = input.files[0];
     this.importing.set(true);
-    await this.historyService.importDataFromJson(file);
-    this.importing.set(false);
-    input.value = '';
+    try {
+      await this.historyService.importDataFromJson(file);
+    } finally {
+      this.importing.set(false);
+      input.value = '';
+    }
   }
 
   exportJson(): void {

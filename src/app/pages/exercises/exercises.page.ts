@@ -8,7 +8,7 @@ import {
   signal,
   inject,
 } from '@angular/core';
-import { Subject, Subscription, debounceTime, distinctUntilChanged } from 'rxjs';
+import { Subject, Subscription, debounceTime } from 'rxjs';
 import { addIcons } from 'ionicons';
 import { Router, ActivatedRoute } from '@angular/router';
 import { ModalController } from '@ionic/angular';
@@ -213,7 +213,7 @@ export class ExercisesPage implements OnInit, OnDestroy {
     Math.min(this.page() * this.pageSize, this.total())
   );
 
-  private readonly search$ = new Subject<string>();
+  private readonly search$ = new Subject<{ query: string; reload: boolean }>();
   private searchSub?: Subscription;
   private querySub?: Subscription;
   private loadRequestId = 0;
@@ -247,26 +247,41 @@ export class ExercisesPage implements OnInit, OnDestroy {
   }
 
   ngOnInit() {
+    let initialized = false;
+    let routeSetMuscle = false;
+    let routeSetBodyPart = false;
     this.querySub = this.route.queryParams.subscribe((params) => {
       const muscleParam = params['muscle'];
       if (typeof muscleParam === 'string' && muscleParam.trim()) {
         this.muscle.set([muscleParam.trim()]);
         this.page.set(1);
-        this.load();
+        routeSetMuscle = true;
+      } else if (routeSetMuscle) {
+        this.muscle.set([]);
+        this.page.set(1);
+        routeSetMuscle = false;
       }
       const bodyPartParam = params['body_part'] || params['bodyPart'];
       if (typeof bodyPartParam === 'string' && bodyPartParam.trim()) {
         this.bodyPart.set([bodyPartParam.trim()]);
         this.page.set(1);
-        this.load();
+        routeSetBodyPart = true;
+      } else if (routeSetBodyPart) {
+        this.bodyPart.set([]);
+        this.page.set(1);
+        routeSetBodyPart = false;
+      }
+      if (initialized) {
+        void this.load();
       }
     });
+    initialized = true;
     this.searchSub = this.search$
-      .pipe(debounceTime(350), distinctUntilChanged())
-      .subscribe((value) => {
-        this.search.set(value);
+      .pipe(debounceTime(350))
+      .subscribe(({ query, reload }) => {
+        if (!reload || query !== this.search()) return;
         this.page.set(1);
-        this.load();
+        void this.load();
       });
     void this.loadFilterOptions();
     void this.load();
@@ -280,7 +295,10 @@ export class ExercisesPage implements OnInit, OnDestroy {
   }
 
   onSearchChange(value: string | null | undefined) {
-    this.search$.next(value ?? '');
+    const next = value ?? '';
+    if (next === this.search()) return;
+    this.search.set(next);
+    this.search$.next({ query: next, reload: true });
   }
 
   onEquipmentSearchChange(event: Event) {
@@ -419,9 +437,10 @@ export class ExercisesPage implements OnInit, OnDestroy {
     this.muscleSearch.set('');
     this.secondaryMuscleSearch.set('');
     this.search.set('');
-    this.search$.next('');
+    this.search$.next({ query: '', reload: false });
+    this.sort.set('popularity_desc');
     this.page.set(1);
-    this.load();
+    void this.load();
   }
 
   hasActiveFilters(): boolean {

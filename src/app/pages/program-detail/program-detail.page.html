@@ -12,108 +12,584 @@
               <ion-button fill="outline" color="tertiary" (click)="back()">Go back</ion-button>
             </div>
           } @else if (program(); as program) {
-            <div class="detail-notebook">
-                    <div class="diary-spine" aria-hidden="true">
-                <div class="spiral-coil"><span class="punch-hole"></span><span class="wire-ring"></span></div>
-                <div class="spiral-coil"><span class="punch-hole"></span><span class="wire-ring"></span></div>
-                <div class="spiral-coil"><span class="punch-hole"></span><span class="wire-ring"></span></div>
-                <div class="spiral-coil"><span class="punch-hole"></span><span class="wire-ring"></span></div>
-                <div class="spiral-coil"><span class="punch-hole"></span><span class="wire-ring"></span></div>
-                <div class="spiral-coil"><span class="punch-hole"></span><span class="wire-ring"></span></div>
-                <div class="spiral-coil"><span class="punch-hole"></span><span class="wire-ring"></span></div>
-                <div class="spiral-coil"><span class="punch-hole"></span><span class="wire-ring"></span></div>
+            <ng-template #headerActionsTpl>
+              <div class="header-actions">
+                <button type="button" class="start-workout-header-btn" (click)="startFirstWorkout()" title="Start Workout">
+                  <ion-icon name="play"></ion-icon>
+                  <span>@if (isMultiWeekProgram()) { Start W{{ selectedWeek() }} } @else { Start }</span>
+                </button>
+                <button type="button" class="action-btn" (click)="openPlateCalculator()" aria-label="Plate Calculator" title="Barbell Plate Calculator">
+                  <ion-icon name="disc-outline"></ion-icon>
+                </button>
+                <button type="button" class="action-btn" (click)="exportPdf()" aria-label="Export as PDF" title="Export as PDF">
+                  <ion-icon name="document-text-outline"></ion-icon>
+                </button>
+                <button type="button" class="action-btn" [class.bookmarked]="isBookmarked()" (click)="toggleBookmark()"
+                  [disabled]="!isSignedIn || busyBookmark()" [attr.aria-label]="isBookmarked() ? 'Remove bookmark' : 'Bookmark program'"
+                  [title]="isBookmarked() ? 'Remove bookmark' : 'Bookmark program'">
+                  <ion-icon [name]="isBookmarked() ? 'bookmark' : 'bookmark-outline'"></ion-icon>
+                </button>
+                <button type="button" id="program-options-trigger" class="action-btn" aria-label="More options" title="More options">
+                  <ion-icon name="ellipsis-vertical-outline"></ion-icon>
+                </button>
+                <ion-popover #actionsPopover trigger="program-options-trigger" side="bottom" alignment="end"
+                  [arrow]="false" [showBackdrop]="true" cssClass="program-context-popover">
+                  <ng-template>
+                    <div class="program-context-menu">
+                      <div class="context-menu-header">
+                        <span>Program Options</span>
+                      </div>
+                      <div class="context-menu-items">
+                        @if (isOwner()) {
+                          <button type="button" class="context-menu-item" (click)="editProgram(); actionsPopover.dismiss()">
+                            <ion-icon name="create-outline"></ion-icon>
+                            <span>Edit Program</span>
+                          </button>
+                        }
+                        <button type="button" class="context-menu-item" [disabled]="busyClone()" (click)="cloneProgram(); actionsPopover.dismiss()">
+                          <ion-icon name="copy-outline"></ion-icon>
+                          <span>Clone Program</span>
+                        </button>
+                        <button type="button" class="context-menu-item" (click)="openPlateCalculator(); actionsPopover.dismiss()">
+                          <ion-icon name="disc-outline"></ion-icon>
+                          <span>Plate Calculator</span>
+                        </button>
+                        <button type="button" class="context-menu-item" (click)="exportPdf(); actionsPopover.dismiss()">
+                          <ion-icon name="document-text-outline"></ion-icon>
+                          <span>Export as PDF</span>
+                        </button>
+                        <div class="context-menu-divider"></div>
+                        @if (isOwner()) {
+                          <button type="button" class="context-menu-item danger" (click)="deleteProgram(); actionsPopover.dismiss()">
+                            <ion-icon name="trash-outline"></ion-icon>
+                            <span>Delete Program</span>
+                          </button>
+                        } @else {
+                          <button type="button" class="context-menu-item warning" (click)="reportProgram(); actionsPopover.dismiss()">
+                            <ion-icon name="flag-outline"></ion-icon>
+                            <span>Report Program</span>
+                          </button>
+                        }
+                      </div>
+                    </div>
+                  </ng-template>
+                </ion-popover>
               </div>
+            </ng-template>
 
-                    <div class="diary-paper">
-                      <div class="diary-header">
-                  <div class="header-left">
-                    <button class="back-diary-btn" (click)="back()" aria-label="Go back" title="Go back">
-                      <ion-icon name="arrow-back-outline"></ion-icon>
+            <ng-template #aiCoachTpl>
+              <div class="ai-coach-card">
+                <div class="ai-coach-header">
+                  <div class="ai-coach-title-wrap">
+                    <div class="ai-sparkle-badge">
+                      <ion-icon name="sparkles"></ion-icon>
+                      <span>AI COACH</span>
+                    </div>
+                    <h2 class="ai-coach-title">Program Intelligence</h2>
+                  </div>
+
+                  @if (!aiCritique() && !aiLoading()) {
+                    <button type="button" class="ai-analyze-btn" (click)="generateAiCritique()">
+                      <ion-icon name="sparkles-outline"></ion-icon>
+                      <span>Analyze Program</span>
                     </button>
+                  } @else if (aiCritique() && !aiLoading()) {
+                    <button type="button" class="ai-reanalyze-btn" (click)="generateAiCritique(true)" title="Re-run AI Analysis">
+                      <ion-icon name="refresh-outline"></ion-icon>
+                      <span>Re-analyze</span>
+                    </button>
+                  }
+                </div>
+
+                @if (aiLoading()) {
+                  <div class="ai-progress-card">
+                    <div class="ai-progress-top">
+                      <div class="ai-progress-icon-pulse">
+                        <ion-icon name="sparkles"></ion-icon>
+                      </div>
+                      <div class="ai-progress-labels">
+                        <span class="ai-progress-status">{{ aiProgressPhase() }}</span>
+                        <span class="ai-status-pill">
+                          <span class="pulse-dot"></span>
+                          AI Computing
+                        </span>
+                      </div>
+                    </div>
+
+                    <div class="ai-progress-track">
+                      <div class="ai-progress-fill"></div>
+                    </div>
+
+                    <p class="ai-progress-note">
+                      <ion-icon name="information-circle-outline"></ion-icon>
+                      @if (isMultiWeekProgram()) {
+                        Evaluating multi-week periodization, volume progression &amp; recovery cadence...
+                      } @else {
+                        Evaluating weekly volume balance &amp; muscle recovery metrics...
+                      }
+                    </p>
+                  </div>
+                } @else if (aiCritique(); as critique) {
+                  <div class="ai-critique-body">
+                    <div class="ai-summary-row">
+                      <p class="ai-summary-text">{{ critique.summary }}</p>
+                      <div class="ai-score-badge" [class.score-high]="critique.score >= 85" [class.score-mid]="critique.score >= 70 && critique.score < 85">
+                        <span class="score-num">{{ critique.score }}</span>
+                        <span class="score-label">COACH SCORE</span>
+                      </div>
+                    </div>
+
+                    @if (critique.volumeBalance) {
+                      <div class="ai-volume-strip">
+                        <ion-icon name="stats-chart-outline"></ion-icon>
+                        <span>{{ critique.volumeBalance }}</span>
+                      </div>
+                    }
+
+                    @if (critique.scoreBreakdown?.length) {
+                      <div class="ai-score-breakdown">
+                        @for (pillar of critique.scoreBreakdown; track pillar.label) {
+                          <div class="pillar-chip"
+                               [class.pillar-high]="pillar.score / pillar.max >= 0.8"
+                               [class.pillar-mid]="pillar.score / pillar.max >= 0.6 && pillar.score / pillar.max < 0.8"
+                               [class.pillar-low]="pillar.score / pillar.max < 0.6">
+                            <div class="pillar-top">
+                              <span class="pillar-label">{{ pillar.label }}</span>
+                              <span class="pillar-val">{{ pillar.score }}/{{ pillar.max }}</span>
+                            </div>
+                            <div class="pillar-bar">
+                              <div class="pillar-fill" [style.width.%]="(pillar.score / pillar.max) * 100"></div>
+                            </div>
+                          </div>
+                        }
+                      </div>
+                    }
+
+                    <div class="ai-insights-grid">
+                      <div class="ai-insight-col strengths">
+                        <div class="insight-col-header">
+                          <ion-icon name="checkmark-circle-outline"></ion-icon>
+                          <span>Program Strengths</span>
+                        </div>
+                        <ul class="insight-list">
+                          @for (item of critique.strengths; track item) {
+                            <li>{{ item }}</li>
+                          }
+                        </ul>
+                      </div>
+
+                      <div class="ai-insight-col improvements">
+                        <div class="insight-col-header">
+                          <ion-icon name="bulb-outline"></ion-icon>
+                          <span>Coach Recommendations</span>
+                        </div>
+                        <ul class="insight-list">
+                          @for (item of critique.improvements; track item) {
+                            <li>{{ item }}</li>
+                          }
+                        </ul>
+                      </div>
+                    </div>
+
+                    @if (critique.fatigueRecoveryNote) {
+                      <div class="ai-recovery-note">
+                        <ion-icon name="bed-outline"></ion-icon>
+                        <p><strong>Recovery Note:</strong> {{ critique.fatigueRecoveryNote }}</p>
+                      </div>
+                    }
+                  </div>
+                } @else {
+                  <div class="ai-empty-prompt">
+                    <p>Get instant biomechanical feedback, volume balance analysis, and hypertrophy recommendations from Gemini AI.</p>
+                  </div>
+                }
+              </div>
+            </ng-template>
+
+            <ng-template #workoutDaysTpl>
+              <div class="days-section">
+                <div class="days-section-top">
+                  <div>
+                    <h2 class="days-title">
+                      <ion-icon [name]="isMultiWeekProgram() ? 'layers-outline' : 'journal-outline'"></ion-icon>
+                      <span>@if (isMultiWeekProgram()) { Week {{ selectedWeek() }} Training Schedule } @else { Workout Plan }</span>
+                    </h2>
+                    @if (totalDuration() > 0) {
+                      <p class="days-subtitle">
+                        @if (isMultiWeekProgram() && getSelectedWeekInfo(); as wkInfo) {
+                          Week {{ wkInfo.week }} of {{ getProgressionPlan().length }} &bull; {{ getPhaseBadgeLabel(wkInfo.phase) }} Phase &bull; ~{{ totalDuration() }} min weekly training time
+                        } @else {
+                          Estimated total program duration: ~{{ totalDuration() }} minutes
+                        }
+                      </p>
+                    }
+                  </div>
+                  @if (isMultiWeekProgram() && getSelectedWeekInfo(); as wkInfo) {
+                    <span class="active-wk-phase-tag" [style.--phase-color]="getPhaseAccentColor(wkInfo.phase)">
+                      {{ getPhaseBadgeLabel(wkInfo.phase) }} • {{ ((wkInfo.volume_multiplier ?? 1) * 100).toFixed(0) }}% sets
+                    </span>
+                  }
+                </div>
+
+                <!-- Weekly Training & Rest Schedule -->
+                <div class="weekly-schedule-card">
+                  <div class="schedule-header">
+                    <div class="schedule-title">
+                      <ion-icon name="calendar-outline"></ion-icon>
+                      <span>@if (isMultiWeekProgram()) { Week {{ selectedWeek() }} Calendar Strip } @else { Weekly Calendar Schedule }</span>
+                    </div>
+                    <span class="schedule-badge">
+                      {{ getWeeklyWorkoutCount() }} Training Days • {{ 7 - getWeeklyWorkoutCount() }} Rest Days
+                    </span>
+                  </div>
+
+                  <div class="week-strip">
+                    @for (slot of getWeekSlots(); track slot.dayFull) {
+                      <div
+                        class="week-day-col"
+                        [class.is-workout]="slot.isWorkout"
+                        [class.is-rest]="!slot.isWorkout"
+                        (click)="scrollToSlot(slot)"
+                        (keydown.enter)="scrollToSlot(slot)"
+                        (keydown.space)="$event.preventDefault(); scrollToSlot(slot)"
+                        [attr.role]="slot.isWorkout ? 'button' : null"
+                        [attr.tabindex]="slot.isWorkout ? 0 : null"
+                      >
+                        <div class="col-day-header">
+                          <span class="col-day-name">{{ slot.dayShort }}</span>
+                        </div>
+                        <div class="col-content">
+                          @if (slot.isWorkout) {
+                            <span class="col-badge">Day {{ slot.workoutDayIndex! + 1 }}</span>
+                            <span class="col-workout-title" [title]="slot.workoutDayName">{{ slot.workoutDayName }}</span>
+                            <span class="col-moves">{{ slot.exerciseCount }} exercises</span>
+                          } @else {
+                            <span class="col-rest-badge">
+                              <ion-icon name="bed-outline"></ion-icon>
+                              <span>Rest</span>
+                            </span>
+                          }
+                        </div>
+                      </div>
+                    }
+                  </div>
+                </div>
+
+                @for (item of getDetailedSchedule(); track trackByScheduleItem($index, item); let i = $index) {
+                  @if (item.type === 'workout' && item.day) {
+                    <div class="day-block" [class.day-block--multiweek]="isMultiWeekProgram()"
+                      [style.--active-phase-color]="getPhaseAccentColor(getSelectedWeekInfo()?.phase)"
+                      [id]="'day-block-' + item.workoutDayIndex">
+                      <div class="day-header">
+                        <div class="day-header-info">
+                          <h3 class="day-name">
+                            <span class="day-number-badge">{{ item.workoutDayIndex! + 1 }}</span>
+                            <span class="day-weekday-pill">{{ item.weekdayFull }}</span>
+                            @if (isMultiWeekProgram()) {
+                              <span class="day-wk-pill">W{{ selectedWeek() }}</span>
+                            }
+                            <span>{{ cleanDayName(item.day.day_name) || ('Day ' + (item.workoutDayIndex! + 1)) }}</span>
+                          </h3>
+                          <div class="day-meta">
+                            <span class="day-exercise-count">
+                              <ion-icon name="barbell-outline"></ion-icon>
+                              {{ item.day.exercises.length }} {{ item.day.exercises.length === 1 ? 'exercise' : 'exercises' }}
+                            </span>
+                            @if (item.day.exercises.length > 0) {
+                              <span class="day-duration">
+                                <ion-icon name="time-outline"></ion-icon>
+                                ~{{ dayDuration(item.day.exercises) }} min
+                              </span>
+                            }
+                          </div>
+                        </div>
+
+                        <button type="button" class="start-workout-day-btn" (click)="startDayWorkout(item.day)">
+                          <ion-icon name="play"></ion-icon>
+                          <span>@if (isMultiWeekProgram()) { Start W{{ selectedWeek() }} } @else { Start Workout }</span>
+                        </button>
+                      </div>
+
+                      @if (item.day.exercises.length > 0) {
+                        <div class="day-exercises">
+                          @for (exLink of item.day.exercises; track trackByExercise(j, exLink); let j = $index) {
+                            <div
+                              class="exercise-in-day"
+                              [appHoverAnim]="exLink.exercise ? getExerciseImages(exLink.exercise) : []"
+                              (click)="openExerciseModal(exLink.exercise, $event)"
+                            >
+                              <div class="ex-left-col">
+                                <span class="ex-order">{{ j + 1 }}</span>
+
+                                <div class="ex-thumb" [class.has-hover]="!!exLink.exercise?.images?.flat?.peak">
+                                  @if (exLink.exercise; as ex) {
+                                    @if (getExerciseThumb(ex); as thumb) {
+                                      <img class="frame frame-0" [src]="thumb" loading="lazy" decoding="async" [alt]="ex.name_en" />
+                                      @if (ex.images.flat?.peak; as peak) {
+                                        <img class="frame frame-1" [src]="peak" loading="eager" decoding="async" alt="" aria-hidden="true" />
+                                      }
+                                    } @else {
+                                      <div class="frame frame-placeholder"><ion-icon name="barbell-outline"></ion-icon></div>
+                                    }
+                                  } @else {
+                                    <div class="frame frame-placeholder"><ion-icon name="barbell-outline"></ion-icon></div>
+                                  }
+                                </div>
+
+                                <div class="ex-details">
+                                  <span class="ex-name">
+                                    {{ exLink.exercise?.name_en || 'Unknown exercise' }}
+                                    @if (exLink.is_warmup) {
+                                      <ion-badge color="warning" style="margin-left: 6px; font-size: 0.65rem; vertical-align: middle;">Warm-Up</ion-badge>
+                                    }
+                                  </span>
+                                  @if (exLink.exercise && exLink.exercise.primary_muscles && exLink.exercise.primary_muscles.length > 0) {
+                                    <span class="ex-muscles">{{ formatMuscles(exLink.exercise.primary_muscles) }}</span>
+                                  }
+                                </div>
+                              </div>
+
+                              <div class="ex-center-swap" (click)="$event.stopPropagation()">
+                                @if (exLink.exercise) {
+                                  <button type="button" class="ex-swap-square-btn"
+                                    title="Swap biomechanically equivalent exercise" aria-label="Swap exercise"
+                                    (click)="openExerciseSwap(item.day, j, exLink.exercise)">
+                                    <ion-icon name="swap-horizontal-outline"></ion-icon>
+                                    <span>Swap</span>
+                                  </button>
+                                }
+                              </div>
+
+                              <div class="ex-right-col">
+                                <div class="ex-fields">
+                                  <span class="ex-target-pill">
+                                    {{ exLink.sets }} sets × {{ exLink.reps || '8-12' }} reps
+                                  </span>
+                                  @for (delta of getExerciseDeltas(item.workoutDayIndex!, j, exLink); track delta.label) {
+                                    <span class="ex-delta-badge" [class]="'ex-delta-badge--' + delta.tone">
+                                      {{ delta.label }}
+                                    </span>
+                                  }
+                                  @if (exLink.rest_seconds > 0) {
+                                    <span class="ex-rest">
+                                      <ion-icon name="timer-outline"></ion-icon>
+                                      {{ exLink.rest_seconds }}s rest
+                                    </span>
+                                  }
+                                  @if (exLink.notes) {
+                                    <span class="ex-notes">
+                                      <ion-icon name="document-text-outline"></ion-icon>
+                                      {{ exLink.notes }}
+                                    </span>
+                                  }
+                                </div>
+
+                                <div class="ex-tools" (click)="$event.stopPropagation()">
+                                  <button type="button" class="ex-tool-btn" title="Barbell Plate Calculator" (click)="openPlateCalculator()">
+                                    <ion-icon name="disc-outline"></ion-icon>
+                                    <span>Plates</span>
+                                  </button>
+                                </div>
+                              </div>
+
+                              @if (isMultiWeekProgram() && !exLink.is_warmup) {
+                                @let trajectory = getExerciseWeekTrajectory(item.workoutDayIndex!, j, exLink);
+                                @if (trajectory.length > 1) {
+                                  <div class="ex-week-strip" (click)="$event.stopPropagation()">
+                                    <span class="ex-week-strip-lbl">Weekly Progression:</span>
+                                    <div class="ex-week-pills-row">
+                                      @for (pt of trajectory; track pt.week) {
+                                        <button type="button" class="ex-wk-pill"
+                                          [class.active]="selectedWeek() === pt.week"
+                                          [class.is-deload]="pt.phase === 'deload'"
+                                          [class.is-peak]="pt.phase === 'peak'"
+                                          [class.is-swapped]="pt.swapped"
+                                          (click)="selectWeek(pt.week)"
+                                          [title]="'Week ' + pt.week + ' (' + getPhaseBadgeLabel(pt.phase) + '): ' + pt.sets + '×' + pt.reps + (pt.rpe ? ' @ RPE ' + pt.rpe : '')">
+                                          <span class="ewk-num">W{{ pt.week }}</span>
+                                          <span class="ewk-val">{{ pt.sets }}×{{ pt.reps }}</span>
+                                          @if (pt.swapped) {
+                                            <span class="ewk-swap" title="Exercise swapped in this block">↻</span>
+                                          }
+                                        </button>
+                                      }
+                                    </div>
+                                  </div>
+                                }
+                              }
+                            </div>
+                          }
+                        </div>
+                      } @else {
+                        <div class="empty-day">
+                          <ion-icon name="information-circle-outline"></ion-icon>
+                          <span>No exercises logged for this day.</span>
+                        </div>
+                      }
+                    </div>
+                  } @else {
+                    <div class="day-block day-block--rest" [id]="'rest-block-' + item.weekdayShort.toLowerCase()">
+                      <div class="day-header day-header--rest">
+                        <div class="rest-title-group">
+                          <span class="rest-pill"><ion-icon name="bed-outline"></ion-icon>Rest Day</span>
+                          <span class="day-weekday-pill day-weekday-pill--rest">{{ item.weekdayFull }}</span>
+                          <h3 class="rest-headline">Active Recovery & Muscle Rebuilding</h3>
+                        </div>
+                        <div class="rest-meta"><ion-icon name="sparkles-outline"></ion-icon><span>Recovery Window</span></div>
+                      </div>
+                      <div class="rest-card-body">
+                        <p class="rest-summary">
+                          Hypertrophy, neuromuscular repair, and strength gains occur while resting. Prioritize adequate hydration, optimal protein intake, light mobility, and restorative sleep today.
+                        </p>
+                        <div class="recovery-pillars">
+                          <div class="recovery-pillar"><ion-icon name="water-outline"></ion-icon><span class="pillar-title">Hydration</span><span class="pillar-sub">3-4L electrolytes</span></div>
+                          <div class="recovery-pillar"><ion-icon name="restaurant-outline"></ion-icon><span class="pillar-title">Nutrition</span><span class="pillar-sub">Protein synthesis</span></div>
+                          <div class="recovery-pillar"><ion-icon name="walk-outline"></ion-icon><span class="pillar-title">Active Rest</span><span class="pillar-sub">Mobility & steps</span></div>
+                          <div class="recovery-pillar"><ion-icon name="moon-outline"></ion-icon><span class="pillar-title">Sleep</span><span class="pillar-sub">7-9h quality rest</span></div>
+                        </div>
+                      </div>
+                    </div>
+                  }
+                }
+              </div>
+            </ng-template>
+
+            @if (isMultiWeekProgram()) {
+              <!-- DRASTICALLY DIFFERENT PERIODIZED BLUEPRINT LAYOUT FOR 4/8/12-WEEK PROGRAMS -->
+              <div class="mw-blueprint-shell" [style.--active-phase-color]="getPhaseAccentColor(getSelectedWeekInfo()?.phase)">
+                <div class="mw-bp-topbar">
+                  <div class="header-left">
                     <div class="diary-index-tab level-{{ program.difficulty }}">
                       <span class="tab-bullet"></span>
                       <span>{{ difficultyLabel(program.difficulty) }}</span>
                     </div>
-                    <span class="diary-stamp-label">WORKOUT DIARY</span>
+                    <span class="mw-bp-stamp">
+                      <ion-icon name="layers-outline"></ion-icon>
+                      <span>{{ getProgressionPlan().length }}-WEEK PERIODIZED BLUEPRINT</span>
+                    </span>
+                  </div>
+                  <ng-container [ngTemplateOutlet]="headerActionsTpl"></ng-container>
+                </div>
+
+                <div class="mw-bp-hero">
+                  <div class="mw-bp-hero-main">
+                    <h1 class="program-name">{{ program.title }}</h1>
+                    @if (program.description) {
+                      <p class="mw-bp-desc">{{ program.description }}</p>
+                    }
+                    <div class="diary-tags">
+                      <span class="diary-tag diary-tag--split">
+                        <ion-icon name="git-network-outline"></ion-icon>
+                        {{ splitLabel(program) }}
+                      </span>
+                      <span class="mw-strategy-pill">{{ getPeriodizationLabel() }}</span>
+                      <span class="mw-strategy-pill mw-strategy-pill--alt">{{ getProgressionModelLabel() }}</span>
+                      @for (goal of program.goal_category; track goal) {
+                        <span class="diary-tag">{{ goalLabel(goal) }}</span>
+                      }
+                    </div>
                   </div>
 
-                  <div class="header-actions">
-                    <button class="start-workout-header-btn" (click)="startFirstWorkout()" title="Start Workout">
-                      <ion-icon name="play"></ion-icon>
-                      <span>Start</span>
-                    </button>
-                    <button class="action-btn" (click)="openPlateCalculator()" aria-label="Plate Calculator" title="Barbell Plate Calculator">
-                      <ion-icon name="disc-outline"></ion-icon>
-                    </button>
-                    <button class="action-btn" (click)="exportPdf()" aria-label="Export as PDF" title="Export as PDF">
-                      <ion-icon name="document-text-outline"></ion-icon>
-                    </button>
-                    <button class="action-btn" [class.bookmarked]="isBookmarked()" (click)="toggleBookmark()"
-                      [disabled]="!isSignedIn" [attr.aria-label]="isBookmarked() ? 'Remove bookmark' : 'Bookmark program'"
-                      [title]="isBookmarked() ? 'Remove bookmark' : 'Bookmark program'">
-                      <ion-icon [name]="isBookmarked() ? 'bookmark' : 'bookmark-outline'"></ion-icon>
-                    </button>
-                    <button id="program-options-trigger" class="action-btn" aria-label="More options" title="More options">
-                      <ion-icon name="ellipsis-vertical-outline"></ion-icon>
-                    </button>
-                    <ion-popover #actionsPopover trigger="program-options-trigger" side="bottom" alignment="end"
-                      [arrow]="false" [showBackdrop]="true" cssClass="program-context-popover">
-                      <ng-template>
-                        <div class="program-context-menu">
-                          <div class="context-menu-header">
-                            <span>Program Options</span>
-                          </div>
-                          <div class="context-menu-items">
-                            @if (isOwner()) {
-                              <button type="button" class="context-menu-item" (click)="editProgram(); actionsPopover.dismiss()">
-                                <ion-icon name="create-outline"></ion-icon>
-                                <span>Edit Program</span>
-                              </button>
-                            }
-                            <button type="button" class="context-menu-item" (click)="cloneProgram(); actionsPopover.dismiss()">
-                              <ion-icon name="copy-outline"></ion-icon>
-                              <span>Clone Program</span>
-                            </button>
-                            <button type="button" class="context-menu-item" (click)="openPlateCalculator(); actionsPopover.dismiss()">
-                              <ion-icon name="disc-outline"></ion-icon>
-                              <span>Plate Calculator</span>
-                            </button>
-                            <button type="button" class="context-menu-item" (click)="exportPdf(); actionsPopover.dismiss()">
-                              <ion-icon name="document-text-outline"></ion-icon>
-                              <span>Export as PDF</span>
-                            </button>
-                            <div class="context-menu-divider"></div>
-                            @if (isOwner()) {
-                              <button type="button" class="context-menu-item danger" (click)="deleteProgram(); actionsPopover.dismiss()">
-                                <ion-icon name="trash-outline"></ion-icon>
-                                <span>Delete Program</span>
-                              </button>
-                            } @else {
-                              <button type="button" class="context-menu-item warning" (click)="reportProgram(); actionsPopover.dismiss()">
-                                <ion-icon name="flag-outline"></ion-icon>
-                                <span>Report Program</span>
-                              </button>
-                            }
-                          </div>
+                  <div class="mw-bp-kpi-grid">
+                    <div class="mw-kpi-card">
+                      <span class="kpi-lbl">Duration</span>
+                      <strong class="kpi-val">{{ getProgressionPlan().length }} Weeks</strong>
+                      <span class="kpi-sub">{{ getTotalPlannedSessions() }} total sessions</span>
+                    </div>
+                    <div class="mw-kpi-card">
+                      <span class="kpi-lbl">Split / Frequency</span>
+                      <strong class="kpi-val">{{ program.days.length }} Days / Wk</strong>
+                      <span class="kpi-sub">{{ totalExercises() }} exercises/wk</span>
+                    </div>
+                    <div class="mw-kpi-card mw-kpi-card--progress">
+                      <span class="kpi-lbl">Cycle Progress</span>
+                      <strong class="kpi-val">{{ getCompletedWorkoutsCount() }} / {{ getTotalPlannedSessions() }}</strong>
+                      <div class="kpi-progress-bar">
+                        <span [style.width.%]="getCompletionPercentage()"></span>
+                      </div>
+                    </div>
+                    @if (getSelectedWeekInfo(); as wkInfo) {
+                      <div class="mw-kpi-card mw-kpi-card--active" [style.--phase-color]="getPhaseAccentColor(wkInfo.phase)">
+                        <span class="kpi-lbl">Viewing Now</span>
+                        <strong class="kpi-val">Week {{ wkInfo.week }} • {{ getPhaseBadgeLabel(wkInfo.phase) }}</strong>
+                        <span class="kpi-sub">{{ ((wkInfo.volume_multiplier ?? 1) * 100).toFixed(0) }}% sets @if (wkInfo.target_rpe) { • RPE {{ wkInfo.target_rpe }} }</span>
+                      </div>
+                    }
+                  </div>
+
+                  <div class="author-sign-row mw-bp-author-row">
+                    <div class="author-sign" (click)="openAuthorProfile(program.author_id)" [style.cursor]="program.author_id ? 'pointer' : 'default'">
+                      <div class="author-avatar"><img [src]="getAuthorAvatar()" [alt]="program.author_name || 'Athlete'"></div>
+                      <div class="author-meta">
+                        <span class="author-prefix">DESIGNED BY</span>
+                        <div class="author-name-row">
+                          <span class="author-name">{{ program.author_name || 'Community Athlete' }}</span>
+                          <app-pro-badge size="sm" [tier]="program.author_tier"></app-pro-badge>
                         </div>
-                      </ng-template>
-                    </ion-popover>
+                      </div>
+                    </div>
+                    <div class="log-date-wrapper">
+                      <ion-icon name="calendar-clear-outline"></ion-icon>
+                      <span class="log-date">{{ program.created_at | date: 'MMM d, yyyy' }}</span>
+                    </div>
                   </div>
                 </div>
 
-                      <h1 class="program-name">{{ program.title }}</h1>
+                <ng-container [ngTemplateOutlet]="aiCoachTpl"></ng-container>
 
-                      <div class="diary-notes-box">
-                  <span class="notes-label">TRAINING NOTES & OBJECTIVES</span>
-                  <!-- Program notes and overview -->
-          @if (program.description) {
-                    <p class="notes-content">{{ program.description }}</p>
-                  } @else {
-                    <p class="notes-content placeholder">No notes provided for this program.</p>
-                  }
+                <app-multi-week-calendar
+                  [progressionPlan]="getProgressionPlan()"
+                  [mesocycleBlocks]="program.generator_settings?.mesocycle_blocks"
+                  [periodizationModel]="program.generator_settings?.periodization_model"
+                  [progressionModel]="program.generator_settings?.progression_model"
+                  [baseDays]="getBaseDaysForCalendar()"
+                  [selectedDaysPref]="program.schedule_days || program.generator_settings?.selected_days || program.generator_settings?.schedule_days"
+                  [selectedWeek]="selectedWeek()"
+                  [completedWorkoutsCount]="getCompletedWorkoutsCount()"
+                  (weekSelected)="selectWeek($event)"
+                  (daySelected)="onCalendarDayJump($event)"
+                ></app-multi-week-calendar>
+
+                <ng-container [ngTemplateOutlet]="workoutDaysTpl"></ng-container>
+              </div>
+            } @else {
+              <!-- CLASSIC 1-WEEK SPIRAL WORKOUT DIARY LAYOUT -->
+              <div class="detail-notebook">
+                <div class="diary-spine" aria-hidden="true">
+                  <div class="spiral-coil"><span class="punch-hole"></span><span class="wire-ring"></span></div>
+                  <div class="spiral-coil"><span class="punch-hole"></span><span class="wire-ring"></span></div>
+                  <div class="spiral-coil"><span class="punch-hole"></span><span class="wire-ring"></span></div>
+                  <div class="spiral-coil"><span class="punch-hole"></span><span class="wire-ring"></span></div>
+                  <div class="spiral-coil"><span class="punch-hole"></span><span class="wire-ring"></span></div>
+                  <div class="spiral-coil"><span class="punch-hole"></span><span class="wire-ring"></span></div>
+                  <div class="spiral-coil"><span class="punch-hole"></span><span class="wire-ring"></span></div>
+                  <div class="spiral-coil"><span class="punch-hole"></span><span class="wire-ring"></span></div>
                 </div>
 
-                      <div class="diary-tags">
+                <div class="diary-paper">
+                  <div class="diary-header">
+                    <div class="header-left">
+                      <div class="diary-index-tab level-{{ program.difficulty }}">
+                        <span class="tab-bullet"></span>
+                        <span>{{ difficultyLabel(program.difficulty) }}</span>
+                      </div>
+                      <span class="diary-stamp-label">WORKOUT DIARY</span>
+                    </div>
+                    <ng-container [ngTemplateOutlet]="headerActionsTpl"></ng-container>
+                  </div>
+
+                  <h1 class="program-name">{{ program.title }}</h1>
+
+                  <div class="diary-notes-box">
+                    <span class="notes-label">TRAINING NOTES & OBJECTIVES</span>
+                    @if (program.description) {
+                      <p class="notes-content">{{ program.description }}</p>
+                    } @else {
+                      <p class="notes-content placeholder">No notes provided for this program.</p>
+                    }
+                  </div>
+
+                  <div class="diary-tags">
                     <span class="diary-tag diary-tag--split">
                       <ion-icon name="git-network-outline"></ion-icon>
                       {{ splitLabel(program) }}
@@ -138,401 +614,56 @@
                         <span>{{ program.days.length }} days</span>
                       </span>
                     </div>
-                  <div class="diary-log-cell">
-                    <span class="log-cell-label">Total Volume</span>
-                    <span class="log-cell-val">
-                      <ion-icon name="barbell-outline"></ion-icon>
-                      <span>{{ totalExercises() }} exercises</span>
-                    </span>
-                  </div>
-                  <div class="diary-log-cell">
-                    <span class="log-cell-label">Est. Session</span>
-                    <span class="log-cell-val">
-                      <ion-icon name="time-outline"></ion-icon>
-                      <span>~{{ dayDuration(program.days[0]?.exercises || []) || 45 }} min</span>
-                    </span>
-                  </div>
-                  @if (program.clone_count > 0) {
                     <div class="diary-log-cell">
-                      <span class="log-cell-label">Clones</span>
+                      <span class="log-cell-label">Total Volume</span>
                       <span class="log-cell-val">
-                        <ion-icon name="copy-outline"></ion-icon>
-                        <span>{{ program.clone_count }}</span>
+                        <ion-icon name="barbell-outline"></ion-icon>
+                        <span>{{ totalExercises() }} exercises</span>
                       </span>
                     </div>
-                  }
-                </div>
-
-                      <div class="author-sign-row">
-                  <div class="author-sign" (click)="openAuthorProfile(program.author_id)" [style.cursor]="program.author_id ? 'pointer' : 'default'">
-                    <div class="author-avatar">
-                      <img [src]="getAuthorAvatar()" [alt]="program.author_name || 'Athlete'">
+                    <div class="diary-log-cell">
+                      <span class="log-cell-label">Est. Session</span>
+                      <span class="log-cell-val">
+                        <ion-icon name="time-outline"></ion-icon>
+                        <span>~{{ dayDuration(program.days[0]?.exercises || []) || 45 }} min</span>
+                      </span>
                     </div>
-                    <div class="author-meta">
-                      <span class="author-prefix">LOGGED BY</span>
-                      <span class="author-name">{{ program.author_name || 'Community Athlete' }}</span>
-                    </div>
-                  </div>
-
-                  <div class="log-date-wrapper">
-                    <ion-icon name="calendar-clear-outline"></ion-icon>
-                    <span class="log-date">{{ program.created_at | date: 'MMM d, yyyy' }}</span>
-                  </div>
-                </div>
-
-                        
-                <!-- AI Coach Intelligence & Critique Card -->
-                <div class="ai-coach-card">
-                  <div class="ai-coach-header">
-                    <div class="ai-coach-title-wrap">
-                      <div class="ai-sparkle-badge">
-                        <ion-icon name="sparkles"></ion-icon>
-                        <span>AI COACH</span>
+                    @if (program.clone_count > 0) {
+                      <div class="diary-log-cell">
+                        <span class="log-cell-label">Clones</span>
+                        <span class="log-cell-val">
+                          <ion-icon name="copy-outline"></ion-icon>
+                          <span>{{ program.clone_count }}</span>
+                        </span>
                       </div>
-                      <h2 class="ai-coach-title">Program Intelligence</h2>
-                    </div>
-
-                    @if (!aiCritique() && !aiLoading()) {
-                      <button type="button" class="ai-analyze-btn" (click)="generateAiCritique()">
-                        <ion-icon name="sparkles-outline"></ion-icon>
-                        <span>Analyze Program</span>
-                      </button>
-                    } @else if (aiCritique() && !aiLoading()) {
-                      <button type="button" class="ai-reanalyze-btn" (click)="generateAiCritique(true)" title="Re-run AI Analysis">
-                        <ion-icon name="refresh-outline"></ion-icon>
-                        <span>Re-analyze</span>
-                      </button>
                     }
                   </div>
 
-                  @if (aiLoading()) {
-                    <div class="ai-progress-card">
-                      <div class="ai-progress-top">
-                        <div class="ai-progress-icon-pulse">
-                          <ion-icon name="sparkles"></ion-icon>
-                        </div>
-                        <div class="ai-progress-labels">
-                          <span class="ai-progress-status">{{ aiProgressPhase() }}</span>
-                          <span class="ai-status-pill">
-                            <span class="pulse-dot"></span>
-                            AI Computing
-                          </span>
+                  <div class="author-sign-row">
+                    <div class="author-sign" (click)="openAuthorProfile(program.author_id)" [style.cursor]="program.author_id ? 'pointer' : 'default'">
+                      <div class="author-avatar">
+                        <img [src]="getAuthorAvatar()" [alt]="program.author_name || 'Athlete'">
+                      </div>
+                      <div class="author-meta">
+                        <span class="author-prefix">LOGGED BY</span>
+                        <div class="author-name-row">
+                          <span class="author-name">{{ program.author_name || 'Community Athlete' }}</span>
+                          <app-pro-badge size="sm" [tier]="program.author_tier"></app-pro-badge>
                         </div>
                       </div>
-
-                      <div class="ai-progress-track">
-                        <div class="ai-progress-fill"></div>
-                      </div>
-
-                      <p class="ai-progress-note">
-                        <ion-icon name="information-circle-outline"></ion-icon>
-                        Evaluating weekly volume balance & muscle recovery metrics...
-                      </p>
-                    </div>
-                  } @else if (aiCritique(); as critique) {
-                    <div class="ai-critique-body">
-                      <!-- Summary & Score Header -->
-                      <div class="ai-summary-row">
-                        <p class="ai-summary-text">{{ critique.summary }}</p>
-                        <div class="ai-score-badge" [class.score-high]="critique.score >= 85" [class.score-mid]="critique.score >= 70 && critique.score < 85">
-                          <span class="score-num">{{ critique.score }}</span>
-                          <span class="score-label">COACH SCORE</span>
-                        </div>
-                      </div>
-
-                      <!-- Volume Balance Strip -->
-                      @if (critique.volumeBalance) {
-                        <div class="ai-volume-strip">
-                          <ion-icon name="stats-chart-outline"></ion-icon>
-                          <span>{{ critique.volumeBalance }}</span>
-                        </div>
-                      }
-
-                      <!-- Strengths & Suggestions Grid -->
-                      <div class="ai-insights-grid">
-                        <div class="ai-insight-col strengths">
-                          <div class="insight-col-header">
-                            <ion-icon name="checkmark-circle-outline"></ion-icon>
-                            <span>Program Strengths</span>
-                          </div>
-                          <ul class="insight-list">
-                            @for (item of critique.strengths; track item) {
-                              <li>{{ item }}</li>
-                            }
-                          </ul>
-                        </div>
-
-                        <div class="ai-insight-col improvements">
-                          <div class="insight-col-header">
-                            <ion-icon name="bulb-outline"></ion-icon>
-                            <span>Coach Recommendations</span>
-                          </div>
-                          <ul class="insight-list">
-                            @for (item of critique.improvements; track item) {
-                              <li>{{ item }}</li>
-                            }
-                          </ul>
-                        </div>
-                      </div>
-
-                      <!-- Fatigue & Recovery Note -->
-                      @if (critique.fatigueRecoveryNote) {
-                        <div class="ai-recovery-note">
-                          <ion-icon name="bed-outline"></ion-icon>
-                          <p><strong>Recovery Note:</strong> {{ critique.fatigueRecoveryNote }}</p>
-                        </div>
-                      }
-                    </div>
-                  } @else {
-                    <div class="ai-empty-prompt">
-                      <p>Get instant biomechanical feedback, volume balance analysis, and hypertrophy recommendations from Gemini AI.</p>
-                    </div>
-                  }
-                </div>
-
-                <div class="days-section">
-                  <h2 class="days-title">
-                    <ion-icon name="journal-outline"></ion-icon>
-                    <span>Workout Plan</span>
-                  </h2>
-                  @if (totalDuration() > 0) {
-                    <p class="days-subtitle">
-                      Estimated total program duration: ~{{ totalDuration() }} minutes
-                    </p>
-                  }
-
-                  <!-- Weekly Training & Rest Schedule -->
-                  <div class="weekly-schedule-card">
-                    <div class="schedule-header">
-                      <div class="schedule-title">
-                        <ion-icon name="calendar-outline"></ion-icon>
-                        <span>Weekly Calendar Schedule</span>
-                      </div>
-                      <span class="schedule-badge">
-                        {{ getWeeklyWorkoutCount() }} Training Days • {{ 7 - getWeeklyWorkoutCount() }} Rest Days
-                      </span>
                     </div>
 
-                    <div class="week-strip">
-                      @for (slot of getWeekSlots(); track slot.dayFull) {
-                        <div
-                          class="week-day-col"
-                          [class.is-workout]="slot.isWorkout"
-                          [class.is-rest]="!slot.isWorkout"
-                          (click)="scrollToSlot(slot)"
-                          role="button"
-                          tabindex="0"
-                        >
-                          <div class="col-day-header">
-                            <span class="col-day-name">{{ slot.dayShort }}</span>
-                          </div>
-                          <div class="col-content">
-                            @if (slot.isWorkout) {
-                              <span class="col-badge">Day {{ slot.workoutDayIndex! + 1 }}</span>
-                              <span class="col-workout-title" [title]="slot.workoutDayName">{{ slot.workoutDayName }}</span>
-                              <span class="col-moves">{{ slot.exerciseCount }} exercises</span>
-                            } @else {
-                              <span class="col-rest-badge">
-                                <ion-icon name="bed-outline"></ion-icon>
-                                <span>Rest</span>
-                              </span>
-                            }
-                          </div>
-                        </div>
-                      }
+                    <div class="log-date-wrapper">
+                      <ion-icon name="calendar-clear-outline"></ion-icon>
+                      <span class="log-date">{{ program.created_at | date: 'MMM d, yyyy' }}</span>
                     </div>
                   </div>
 
-                  @for (item of getDetailedSchedule(); track trackByScheduleItem($index, item); let i = $index) {
-                    @if (item.type === 'workout' && item.day) {
-                      <div class="day-block" [id]="'day-block-' + item.workoutDayIndex">
-                        <div class="day-header">
-                          <div class="day-header-info">
-                            <h3 class="day-name">
-                              <span class="day-number-badge">{{ item.workoutDayIndex! + 1 }}</span>
-                              <span class="day-weekday-pill">{{ item.weekdayFull }}</span>
-                              <span>{{ cleanDayName(item.day.day_name) || ('Day ' + (item.workoutDayIndex! + 1)) }}</span>
-                            </h3>
-                            <div class="day-meta">
-                              <span class="day-exercise-count">
-                                <ion-icon name="barbell-outline"></ion-icon>
-                                {{ item.day.exercises.length }} {{ item.day.exercises.length === 1 ? 'exercise' : 'exercises' }}
-                              </span>
-                              @if (item.day.exercises.length > 0) {
-                                <span class="day-duration">
-                                  <ion-icon name="time-outline"></ion-icon>
-                                  ~{{ dayDuration(item.day.exercises) }} min
-                                </span>
-                              }
-                            </div>
-                          </div>
-
-                          <button type="button" class="start-workout-day-btn" (click)="startDayWorkout(item.day)">
-                            <ion-icon name="play"></ion-icon>
-                            <span>Start Workout</span>
-                          </button>
-                        </div>
-
-                        @if (item.day.exercises.length > 0) {
-                          <div class="day-exercises">
-                            @for (exLink of item.day.exercises; track trackByExercise(j, exLink); let j = $index) {
-                              <div
-                                class="exercise-in-day"
-                                [appHoverAnim]="exLink.exercise ? getExerciseImages(exLink.exercise) : []"
-                                (click)="openExerciseModal(exLink.exercise, $event)"
-                              >
-                                <div class="ex-left-col">
-                                  <span class="ex-order">{{ j + 1 }}</span>
-
-                                  <div class="ex-thumb" [class.has-hover]="!!exLink.exercise?.images?.flat?.peak">
-                                    @if (exLink.exercise; as ex) {
-                                      @if (getExerciseThumb(ex); as thumb) {
-                                        <img
-                                          class="frame frame-0"
-                                          [src]="thumb"
-                                          loading="lazy"
-                                          decoding="async"
-                                          [alt]="ex.name_en"
-                                        />
-                                        @if (ex.images.flat?.peak; as peak) {
-                                          <img
-                                            class="frame frame-1"
-                                            [src]="peak"
-                                            loading="eager"
-                                            decoding="async"
-                                            alt=""
-                                            aria-hidden="true"
-                                          />
-                                        }
-                                      } @else {
-                                        <div class="frame frame-placeholder">
-                                          <ion-icon name="barbell-outline"></ion-icon>
-                                        </div>
-                                      }
-                                    } @else {
-                                      <div class="frame frame-placeholder">
-                                        <ion-icon name="barbell-outline"></ion-icon>
-                                      </div>
-                                    }
-                                  </div>
-
-                                  <div class="ex-details">
-                                    <span class="ex-name">{{ exLink.exercise?.name_en || 'Unknown exercise' }}</span>
-                                    @if (exLink.exercise && exLink.exercise.primary_muscles && exLink.exercise.primary_muscles.length > 0) {
-                                      <span class="ex-muscles">
-                                        {{ formatMuscles(exLink.exercise.primary_muscles) }}
-                                      </span>
-                                    }
-                                  </div>
-                                </div>
-
-                                <div class="ex-center-swap" (click)="$event.stopPropagation()">
-                                  @if (exLink.exercise) {
-                                    <button
-                                      type="button"
-                                      class="ex-swap-square-btn"
-                                      title="Swap biomechanically equivalent exercise"
-                                      aria-label="Swap exercise"
-                                      (click)="openExerciseSwap(item.day, j, exLink.exercise)"
-                                    >
-                                      <ion-icon name="swap-horizontal-outline"></ion-icon>
-                                      <span>Swap</span>
-                                    </button>
-                                  }
-                                </div>
-
-                                <div class="ex-right-col">
-                                  <div class="ex-fields">
-                                    <span class="ex-target-pill">
-                                      {{ exLink.sets }} sets × {{ exLink.reps || '8-12' }} reps
-                                    </span>
-                                    @if (exLink.rest_seconds > 0) {
-                                      <span class="ex-rest">
-                                        <ion-icon name="timer-outline"></ion-icon>
-                                        {{ exLink.rest_seconds }}s rest
-                                      </span>
-                                    }
-                                    @if (exLink.notes) {
-                                      <span class="ex-notes">
-                                        <ion-icon name="document-text-outline"></ion-icon>
-                                        {{ exLink.notes }}
-                                      </span>
-                                    }
-                                  </div>
-
-                                  <div class="ex-tools" (click)="$event.stopPropagation()">
-                                    <button
-                                      type="button"
-                                      class="ex-tool-btn"
-                                      title="Barbell Plate Calculator"
-                                      (click)="openPlateCalculator()"
-                                    >
-                                      <ion-icon name="disc-outline"></ion-icon>
-                                      <span>Plates</span>
-                                    </button>
-                                  </div>
-                                </div>
-                              </div>
-                            }
-                          </div>
-                        } @else {
-                          <div class="empty-day">
-                            <ion-icon name="information-circle-outline"></ion-icon>
-                            <span>No exercises logged for this day.</span>
-                          </div>
-                        }
-                      </div>
-                    } @else {
-                      <!-- REST DAY BLOCK -->
-                      <div class="day-block day-block--rest" [id]="'rest-block-' + item.weekdayShort.toLowerCase()">
-                        <div class="day-header day-header--rest">
-                          <div class="rest-title-group">
-                            <span class="rest-pill">
-                              <ion-icon name="bed-outline"></ion-icon>
-                              Rest Day
-                            </span>
-                            <span class="day-weekday-pill day-weekday-pill--rest">{{ item.weekdayFull }}</span>
-                            <h3 class="rest-headline">Active Recovery & Muscle Rebuilding</h3>
-                          </div>
-                          <div class="rest-meta">
-                            <ion-icon name="sparkles-outline"></ion-icon>
-                            <span>Recovery Window</span>
-                          </div>
-                        </div>
-
-                        <div class="rest-card-body">
-                          <p class="rest-summary">
-                            Hypertrophy, neuromuscular repair, and strength gains occur while resting. Prioritize adequate hydration, optimal protein intake, light mobility, and restorative sleep today.
-                          </p>
-                          <div class="recovery-pillars">
-                            <div class="recovery-pillar">
-                              <ion-icon name="water-outline"></ion-icon>
-                              <span class="pillar-title">Hydration</span>
-                              <span class="pillar-sub">3-4L electrolytes</span>
-                            </div>
-                            <div class="recovery-pillar">
-                              <ion-icon name="restaurant-outline"></ion-icon>
-                              <span class="pillar-title">Nutrition</span>
-                              <span class="pillar-sub">Protein synthesis</span>
-                            </div>
-                            <div class="recovery-pillar">
-                              <ion-icon name="walk-outline"></ion-icon>
-                              <span class="pillar-title">Active Rest</span>
-                              <span class="pillar-sub">Mobility & steps</span>
-                            </div>
-                            <div class="recovery-pillar">
-                              <ion-icon name="moon-outline"></ion-icon>
-                              <span class="pillar-title">Sleep</span>
-                              <span class="pillar-sub">7-9h quality rest</span>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    }
-                  }
+                  <ng-container [ngTemplateOutlet]="aiCoachTpl"></ng-container>
+                  <ng-container [ngTemplateOutlet]="workoutDaysTpl"></ng-container>
                 </div>
               </div>
-            </div>
+            }
           }
         </div>
       } @else {

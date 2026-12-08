@@ -167,6 +167,7 @@ export class PricingPage implements OnInit {
   }
 
   async selectPlan(plan: PricingPlan) {
+    if (this.isProcessing() || this.userTier() === 'lifetime') return;
     if (!this.authService.session) {
       await this.toast.info('Please sign in or create an account to activate your subscription.');
       void this.router.navigate(['/auth/sign-in'], {

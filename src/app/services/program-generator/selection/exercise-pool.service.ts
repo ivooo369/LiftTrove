@@ -30,6 +30,7 @@ export class ExercisePoolService {
     const recencyIds = new Set(await this.getRecencyExclusions(userId));
     const hardExcluded = new Set(excludeIds);
     const userEquipment = new Set((settings.equipment ?? ['bodyweight']).map((e) => e.toLowerCase().replace(/[-_\s]+/g, '_')));
+    userEquipment.add('bodyweight');
 
     const difficultyFilter = this.getDifficultyFilter(settings.difficulty);
     const mechanicFilter = this.getMechanicFilter(settings.exercise_type ?? 'all');
@@ -39,11 +40,22 @@ export class ExercisePoolService {
 
     const activeInjuries = normalizeInjuryExclusions(settings.excluded_movements);
     const injuryEvalMap = new Map<string, { risk: 'safe' | 'caution'; scoreDelta: number }>();
+    const beginnerRegressionIds = new Set([
+      'negative-pull-ups',
+      'knee-push-ups',
+      'band-assisted-pull-ups',
+      'assisted-pull-ups',
+      'assisted-dips',
+      'scapular-pull-ups',
+    ]);
 
     let filtered = (exercises as DbExercise[]) ?? [];
     filtered = filtered.filter((ex) => !hardExcluded.has(ex.id));
 
     filtered = filtered.filter((ex) => {
+      if (settings.difficulty !== 'beginner' && beginnerRegressionIds.has(ex.id)) {
+        return false;
+      }
       if (mechanicFilter.length > 0 && ex.mechanic && !mechanicFilter.includes(ex.mechanic)) {
         return false;
       }
@@ -104,13 +116,17 @@ export class ExercisePoolService {
       pool.set(category, existing);
     }
 
-    // Second pass: if user has primary equipment, remove fallback-only exercises from categories that have non-fallback options
+    // Second pass: if user has primary equipment, prefer non-fallback options when at least 2 exist
+    // so multi-exercise slots (or barbell-only setups) still have bodyweight basics when needed
     if (userHasPrimaryEquipment) {
       for (const [cat, entries] of pool.entries()) {
-        const hasNonFallback = entries.some((e) => !e.only_fallback_equipment && !e.is_bodyweight_only);
-        if (hasNonFallback) {
-          const filteredEntries = entries.filter((e) => !e.only_fallback_equipment && !e.is_bodyweight_only);
-          pool.set(cat, filteredEntries);
+        const ownedNonFallback = entries.filter((e) => {
+          if (e.only_fallback_equipment || e.is_bodyweight_only) return false;
+          const eqNorm = (e.exercise.equipment ?? 'bodyweight').toLowerCase().replace(/[-_\s]+/g, '_');
+          return userEquipment.has(eqNorm);
+        });
+        if (ownedNonFallback.length >= 2) {
+          pool.set(cat, entries.filter((e) => !e.only_fallback_equipment && !e.is_bodyweight_only));
         }
       }
     }
@@ -186,18 +202,24 @@ export class ExercisePoolService {
     const primaryMuscles = ex.primary_muscles ?? [];
     const hasMuscle = (m: string) => primaryMuscles.some((pm) => pm.toLowerCase().includes(m.toLowerCase()));
 
+    // Pullovers and upper-back compound pulls (latissimus/rhomboids/teres) belong on pull days even if chest appears as a secondary/dual tag
+    if ((hasMuscle('latissimus') || hasMuscle('rhomboid') || hasMuscle('teres')) && ex.force_type === 'pull') {
+      return 'pull_back';
+    }
     if (hasMuscle('pectoralis') || hasMuscle('chest') || ex.body_part === 'chest') return 'push_chest';
     if (hasMuscle('deltoid') || hasMuscle('shoulder') || ex.body_part === 'shoulders') {
       if (hasMuscle('posterior_deltoid') && !hasMuscle('anterior_deltoid')) return 'pull_back';
       return 'push_shoulder';
     }
     if (hasMuscle('triceps')) return 'push_triceps';
-    if (hasMuscle('latissimus') || hasMuscle('trapezius') || hasMuscle('rhomboid') || hasMuscle('teres') || ex.body_part === 'back') return 'pull_back';
-    if (hasMuscle('biceps') || hasMuscle('brachialis') || hasMuscle('forearm')) return 'pull_biceps';
     if (hasMuscle('quadriceps') || hasMuscle('quad')) return 'legs_quad';
-    if (hasMuscle('hamstring') || hasMuscle('erector_spinae')) return 'legs_hamstring';
+    if (hasMuscle('hamstring')) return 'legs_hamstring';
     if (hasMuscle('glute')) return 'legs_glutes';
-    if (hasMuscle('gastrocnemius') || hasMuscle('soleus') || hasMuscle('tibialis') || hasMuscle('calves') || ex.body_part === 'lower_legs') return 'legs_calves';
+    if (hasMuscle('gastrocnemius') || hasMuscle('soleus') || hasMuscle('calves')) return 'legs_calves';
+    if (hasMuscle('tibialis')) return null;
+    if (hasMuscle('latissimus') || hasMuscle('trapezius') || hasMuscle('rhomboid') || hasMuscle('teres')) return 'pull_back';
+    if (hasMuscle('biceps') || hasMuscle('brachialis')) return 'pull_biceps';
+    if (hasMuscle('erector_spinae')) return 'legs_hamstring';
     if (hasMuscle('abdominis') || hasMuscle('oblique') || ex.body_part === 'core') return 'core';
     return 'full_body';
   }

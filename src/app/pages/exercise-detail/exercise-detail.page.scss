@@ -35,6 +35,10 @@ ion-content {
   display: grid;
   grid-template-columns: 1fr;
   gap: 1rem;
+
+  > * {
+    min-width: 0;
+  }
 }
 
 .detail-left-col {
@@ -732,6 +736,16 @@ ion-content {
 
 .similar-grid > app-exercise-card {
   min-width: 0;
+}
+
+@media (max-width: 36rem) {
+  .detail {
+    padding: 0.875rem 0.75rem 1.5rem;
+  }
+
+  .detail-left-col {
+    padding: 0.95rem;
+  }
 }
 
 .partner-meta {

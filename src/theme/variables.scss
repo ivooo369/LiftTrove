@@ -1,17 +1,16 @@
-// LiftTrove Brand Theme
+// LiftTrove Brand Theme (Always-Dark Navy & Gold)
 // Colors extracted from LiftTrove-banner.svg:
 //   Navy: #1E1E2E → #2B2D42
 //   Gold: #E5B13A → #EAB839
 
-// Light mode (default)
 :root {
   --ion-font-family: Arial, Helvetica, sans-serif;
-  --ion-color-primary: #1E1E2E;
-  --ion-color-primary-rgb: 30, 30, 46;
+  --ion-color-primary: #2B2D42;
+  --ion-color-primary-rgb: 43, 45, 66;
   --ion-color-primary-contrast: #E5B13A;
   --ion-color-primary-contrast-rgb: 229, 177, 58;
-  --ion-color-primary-shade: #1a1a28;
-  --ion-color-primary-tint: #32324a;
+  --ion-color-primary-shade: #26283b;
+  --ion-color-primary-tint: #40425a;
 
   --ion-color-secondary: #2B2D42;
   --ion-color-secondary-rgb: 43, 45, 66;
@@ -68,16 +67,6 @@
   --ion-color-dark-contrast-rgb: 229, 177, 58;
   --ion-color-dark-shade: #26283b;
   --ion-color-dark-tint: #40425a;
-}
-
-// Dark mode - overrides when system prefers dark
-html[data-theme="dark"] {
-  --ion-color-primary: #2B2D42;
-  --ion-color-primary-rgb: 43, 45, 66;
-  --ion-color-primary-contrast: #E5B13A;
-  --ion-color-primary-contrast-rgb: 229, 177, 58;
-  --ion-color-primary-shade: #26283b;
-  --ion-color-primary-tint: #40425a;
 
   --ion-background-color: #1E1E2E;
   --ion-background-color-rgb: 30, 30, 46;
@@ -93,41 +82,4 @@ html[data-theme="dark"] {
 
   --ion-item-background: #2B2D42;
   --ion-card-background: #2B2D42;
-}
-
-// Dark mode - automatic for users with a dark system preference
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ion-color-primary: #2B2D42;
-    --ion-color-primary-rgb: 43, 45, 66;
-    --ion-color-primary-contrast: #E5B13A;
-    --ion-color-primary-contrast-rgb: 229, 177, 58;
-    --ion-color-primary-shade: #26283b;
-    --ion-color-primary-tint: #40425a;
-
-    --ion-background-color: #1E1E2E;
-    --ion-background-color-rgb: 30, 30, 46;
-    --ion-text-color: #f0f0f5;
-    --ion-text-color-rgb: 240, 240, 245;
-
-    --ion-tab-bar-background: #16161f;
-    --ion-tab-bar-color: #5f5f7e;
-    --ion-tab-bar-color-selected: #E5B13A;
-
-    --ion-toolbar-background: #16161f;
-    --ion-toolbar-color: #f0f0f5;
-
-    --ion-item-background: #2B2D42;
-    --ion-card-background: #2B2D42;
-  }
-}
-
-/* Remove default sharp borders from ion-button */
-ion-button,
-ion-button::part(native) {
-  border: none;
-  box-shadow: none;
-  --border-width: 0;
-  --border-color: transparent;
-  --box-shadow: none;
 }

@@ -13,8 +13,20 @@ import {
   GeneratorSettings,
 } from '../models/database.types';
 import { DbExercise } from '../models/database.types';
-import type { ProgramQuery, ProgramPage, NewProgramData } from '../models/interfaces';
-export type { ProgramQuery, ProgramPage, NewProgramData } from '../models/interfaces';
+import type {
+  DiscoveryFilterOptions,
+  NewProgramData,
+  ProgramPage,
+  ProgramQuery,
+  ProgramSortBy,
+} from '../models/interfaces';
+export type {
+  DiscoveryFilterOptions,
+  NewProgramData,
+  ProgramPage,
+  ProgramQuery,
+  ProgramSortBy,
+} from '../models/interfaces';
 
 
 export function normalizeProgramTextArray(value: unknown, fallback: string[] = []): string[] {
@@ -38,11 +50,119 @@ export function normalizeProgramTextArray(value: unknown, fallback: string[] = [
   providedIn: 'root',
 })
 export class ProgramService {
+  /** Cached detection of `workout_exercises.is_warmup` availability in the active Supabase schema. */
+  private supportsIsWarmupColumn: boolean | null = null;
+
+  /** Monotonic counter incremented on mutations so list views skip redundant refetches when nothing changed. */
+  private _mutationVersion = 0;
+  private cachedDiscoveryFilterOptions: { version: number; data: DiscoveryFilterOptions } | null = null;
+  get mutationVersion(): number {
+    return this._mutationVersion;
+  }
+
+  private bumpMutationVersion(): void {
+    this._mutationVersion++;
+  }
+
   constructor(
     private supabaseService: SupabaseService,
     private authService: AuthService,
     private catalogService: ExerciseCatalogService
   ) {}
+
+  private static readonly PROGRAM_CARD_SELECT =
+    'id, author_id, title, description, difficulty, goal_category, is_public, clone_count, schedule_days, created_at, updated_at, generator_settings';
+
+  private static readonly PUBLIC_PROGRAM_CARD_SELECT =
+    `${ProgramService.PROGRAM_CARD_SELECT}, author_name, author_username, author_avatar, author_tier, day_count, exercise_count, bookmark_count`;
+
+  private static readonly PUBLIC_PROGRAM_CARD_SELECT_LEGACY =
+    `${ProgramService.PROGRAM_CARD_SELECT}, author_name, author_username, author_avatar, day_count, exercise_count, bookmark_count`;
+
+  private sanitizeOrSearch(raw: string): string {
+    return raw.trim().replace(/[(),*]/g, ' ').replace(/[%_]/g, '\\$&').trim();
+  }
+
+  private escapeLike(raw: string): string {
+    return raw.replace(/[%_\\]/g, '\\$&');
+  }
+
+  private buildPublicProgramsQuery(selectCols: string, query: ProgramQuery, from: number, to: number) {
+    const supabase = this.supabaseService.supabase;
+    let builder = supabase
+      .from('public_programs_with_stats')
+      .select(selectCols, { count: 'exact' })
+      .range(from, to);
+
+    const cleanSearch = this.sanitizeOrSearch(query.search);
+    if (cleanSearch) {
+      const search = `%${cleanSearch}%`;
+      builder = builder.or(`title.ilike.${search},description.ilike.${search}`);
+    }
+
+    if (query.difficulty && query.difficulty.length > 0) {
+      builder = builder.in('difficulty', query.difficulty);
+    }
+
+    if (query.goal && query.goal.length > 0) {
+      builder = builder.overlaps('goal_category', query.goal);
+    }
+
+    if (query.authorIds && query.authorIds.length > 0) {
+      builder = builder.in('author_id', query.authorIds);
+    }
+
+    const sortMap: Record<string, string> = {
+      newest: 'created_at',
+      oldest: 'created_at',
+      most_cloned: 'clone_count',
+      most_bookmarked: 'bookmark_count',
+    };
+
+    const sortCol = sortMap[query.sortBy] ?? 'created_at';
+    return builder.order(sortCol, { ascending: query.sortAsc });
+  }
+
+  async getDiscoveryFilterOptions(): Promise<DiscoveryFilterOptions> {
+    if (
+      this.cachedDiscoveryFilterOptions &&
+      this.cachedDiscoveryFilterOptions.version === this._mutationVersion
+    ) {
+      return this.cachedDiscoveryFilterOptions.data;
+    }
+
+    const empty: DiscoveryFilterOptions = {
+      total: 0,
+      goals: {},
+      difficulty: {},
+      durations: {},
+      daysBucket: {},
+      splitType: {},
+      equipment: {},
+      focusMuscles: {},
+      volumeLevel: {},
+      sessionLength: {},
+      exerciseVolume: {},
+      features: {},
+      creatorTier: {},
+    };
+
+    try {
+      const { data, error } = await this.supabaseService.supabase.rpc('get_discovery_filter_options');
+      if (error || !data) return empty;
+      const normalized = { ...empty, ...(data as Partial<DiscoveryFilterOptions>) };
+      this.cachedDiscoveryFilterOptions = { version: this._mutationVersion, data: normalized };
+      return normalized;
+    } catch {
+      return empty;
+    }
+  }
+
+  private normalizeFilterTokens(values?: string[]): string[] | null {
+    if (!values || values.length === 0) return null;
+    const cleaned = values.map((v) => v.trim().toLowerCase().replace(/-/g, '_')).filter(Boolean);
+    return cleaned.length > 0 ? cleaned : null;
+  }
 
   async getPublicPrograms(query: ProgramQuery): Promise<ProgramPage> {
     const supabase = this.supabaseService.supabase;
@@ -50,80 +170,71 @@ export class ProgramService {
     const to = from + query.pageSize - 1;
 
     try {
-      let builder = supabase
-        .from('public_programs_with_stats')
-        .select('*', { count: 'exact' })
-        .range(from, to);
+      const { data: rpcData, error: rpcError } = await supabase.rpc('search_public_programs', {
+        p_page: query.page,
+        p_page_size: query.pageSize,
+        p_search: query.search?.trim() || '',
+        p_goals: query.goal?.length ? query.goal : null,
+        p_difficulties: query.difficulty?.length ? query.difficulty.map((d) => d.toLowerCase()) : null,
+        p_durations: query.durations?.length ? query.durations : null,
+        p_days_buckets: query.daysBuckets?.length ? query.daysBuckets : null,
+        p_split_types: query.splitTypes?.length ? query.splitTypes.map((s) => s.toLowerCase()) : null,
+        p_equipment: this.normalizeFilterTokens(query.equipment),
+        p_focus_muscles: this.normalizeFilterTokens(query.focusMuscles),
+        p_volume_levels: query.volumeLevels?.length ? query.volumeLevels : null,
+        p_session_lengths: query.sessionLengths?.length ? query.sessionLengths : null,
+        p_exercise_volumes: query.exerciseVolumes?.length ? query.exerciseVolumes : null,
+        p_features: query.features?.length ? query.features : null,
+        p_creator_tiers: query.creatorTiers?.length ? query.creatorTiers : null,
+        p_author_ids: query.authorIds?.length ? query.authorIds : null,
+        p_sort_by: query.sortBy || 'newest',
+      });
 
-      if (query.search.trim()) {
-        const search = `%${query.search.trim()}%`;
-        builder = builder.or(`title.ilike.${search},description.ilike.${search}`);
+      if (!rpcError && Array.isArray(rpcData)) {
+        const total = rpcData.length > 0 ? Number((rpcData[0] as any).total_count ?? rpcData.length) : 0;
+        const programs: DbWorkoutProgramWithStats[] = rpcData.map((row: any) => {
+          const { total_count: _ignored, ...rest } = row;
+          if (rest.author_username) {
+            const clean = String(rest.author_username).replace(/^@/, '');
+            rest.author_username = clean;
+            rest.author_name = `@${clean}`;
+          }
+          return rest as DbWorkoutProgramWithStats;
+        });
+        return { programs, total };
       }
 
-      if (query.difficulty && query.difficulty.length > 0) {
-        builder = builder.in('difficulty', query.difficulty);
+      let { data, count, error } = await this.buildPublicProgramsQuery(
+        ProgramService.PUBLIC_PROGRAM_CARD_SELECT,
+        query,
+        from,
+        to
+      );
+
+      if (error && error.message?.toLowerCase().includes('author_tier')) {
+        const legacyRes = await this.buildPublicProgramsQuery(
+          ProgramService.PUBLIC_PROGRAM_CARD_SELECT_LEGACY,
+          query,
+          from,
+          to
+        );
+        data = legacyRes.data;
+        count = legacyRes.count;
+        error = legacyRes.error;
       }
-
-      if (query.goal && query.goal.length > 0) {
-        builder = builder.overlaps('goal_category', query.goal);
-      }
-
-      if (query.authorIds && query.authorIds.length > 0) {
-        builder = builder.in('author_id', query.authorIds);
-      }
-
-      const sortMap: Record<string, string> = {
-        newest: 'created_at',
-        oldest: 'created_at',
-        most_cloned: 'clone_count',
-        most_bookmarked: 'bookmark_count',
-      };
-
-      const sortCol = sortMap[query.sortBy] ?? 'created_at';
-      builder = builder.order(sortCol, { ascending: query.sortAsc });
-
-      const { data, count, error } = await builder;
 
       if (error) {
         return await this.getPublicProgramsFallback(query);
       }
 
-      const rawPrograms = ((data as DbWorkoutProgramWithStats[]) ?? []);
-      const authorIds = [...new Set(rawPrograms.map((p) => p.author_id).filter(Boolean))];
-      if (authorIds.length > 0) {
-        try {
-          const { data: profiles } = await supabase
-            .from('profiles')
-            .select('id, username, full_name, avatar_url')
-            .in('id', authorIds);
-
-          const profileMap = new Map<string, { username: string | null; full_name: string | null; avatar_url: string | null }>();
-          profiles?.forEach((pr: any) => {
-            profileMap.set(pr.id, {
-              username: pr.username || null,
-              full_name: pr.full_name || null,
-              avatar_url: pr.avatar_url || null,
-            });
-          });
-
-          rawPrograms.forEach((p) => {
-            const prof = profileMap.get(p.author_id);
-            if (prof) {
-              if (prof.username) {
-                p.author_username = prof.username;
-                p.author_name = `@${prof.username.replace(/^@/, '')}`;
-              } else if (prof.full_name) {
-                p.author_name = prof.full_name;
-              }
-              if (prof.avatar_url) {
-                p.author_avatar = prof.avatar_url;
-              }
-            }
-          });
-        } catch {
-          // Non-fatal, use view result
+      const rawPrograms = (data as unknown as DbWorkoutProgramWithStats[]) ?? [];
+      rawPrograms.forEach((p) => {
+        if (p.author_username) {
+          const clean = p.author_username.replace(/^@/, '');
+          p.author_username = clean;
+          p.author_name = `@${clean}`;
         }
-      }
+      });
 
       return {
         programs: rawPrograms,
@@ -141,11 +252,12 @@ export class ProgramService {
 
     let builder = supabase
       .from('workout_programs')
-      .select('*', { count: 'exact' })
+      .select(ProgramService.PROGRAM_CARD_SELECT, { count: 'exact' })
       .eq('is_public', true);
 
-    if (query.search.trim()) {
-      const search = `%${query.search.trim()}%`;
+    const cleanSearch = this.sanitizeOrSearch(query.search);
+    if (cleanSearch) {
+      const search = `%${cleanSearch}%`;
       builder = builder.or(`title.ilike.${search},description.ilike.${search}`);
     }
 
@@ -176,75 +288,7 @@ export class ProgramService {
       throw new Error(error.message);
     }
 
-    const progList = (programs as any[]) || [];
-    if (progList.length === 0) {
-      return { programs: [], total: count ?? 0 };
-    }
-
-    const programIds = progList.map((p) => p.id);
-    const authorIds = [...new Set(progList.map((p) => p.author_id).filter(Boolean))];
-
-    const [daysRes, profilesRes, bookmarksRes] = await Promise.all([
-      programIds.length > 0
-        ? supabase.from('workout_days').select('id, program_id').in('program_id', programIds)
-        : Promise.resolve({ data: [] }),
-      authorIds.length > 0
-        ? supabase.from('profiles').select('id, full_name, username, avatar_url').in('id', authorIds)
-        : Promise.resolve({ data: [] }),
-      programIds.length > 0
-        ? supabase.from('bookmarks').select('id, program_id').in('program_id', programIds)
-        : Promise.resolve({ data: [] }),
-    ]);
-
-    const dayCounts = new Map<string, number>();
-    const dayIds: string[] = [];
-    const dayToProg = new Map<string, string>();
-    (daysRes.data || []).forEach((d: any) => {
-      dayCounts.set(d.program_id, (dayCounts.get(d.program_id) || 0) + 1);
-      dayIds.push(d.id);
-      dayToProg.set(d.id, d.program_id);
-    });
-
-    const exCounts = new Map<string, number>();
-    if (dayIds.length > 0) {
-      const { data: exercises } = await supabase
-        .from('workout_exercises')
-        .select('id, day_id')
-        .in('day_id', dayIds);
-      (exercises || []).forEach((e: any) => {
-        const pid = dayToProg.get(e.day_id);
-        if (pid) exCounts.set(pid, (exCounts.get(pid) || 0) + 1);
-      });
-    }
-
-    const bmCounts = new Map<string, number>();
-    (bookmarksRes.data || []).forEach((b: any) => {
-      bmCounts.set(b.program_id, (bmCounts.get(b.program_id) || 0) + 1);
-    });
-
-    const authorMap = new Map<string, { name: string | null; username: string | null; avatar: string | null }>();
-    (profilesRes.data || []).forEach((p: any) => {
-      const cleanUser = p.username ? p.username.replace(/^@/, '') : null;
-      authorMap.set(p.id, {
-        name: cleanUser ? `@${cleanUser}` : (p.full_name || null),
-        username: cleanUser,
-        avatar: p.avatar_url || null,
-      });
-    });
-
-    const enriched: DbWorkoutProgramWithStats[] = progList.map((p) => {
-      const author = authorMap.get(p.author_id);
-      return {
-        ...p,
-        author_name: author?.name || null,
-        author_username: author?.username || null,
-        author_avatar: author?.avatar || null,
-        day_count: dayCounts.get(p.id) || 0,
-        exercise_count: exCounts.get(p.id) || 0,
-        bookmark_count: bmCounts.get(p.id) || 0,
-      };
-    });
-
+    const enriched = await this.enrichProgramStats((programs as any[]) || []);
     return {
       programs: enriched,
       total: count ?? 0,
@@ -263,7 +307,7 @@ export class ProgramService {
     return new Set((data || []).map((b: any) => b.program_id));
   }
 
-  async getProgramById(id: string): Promise<DbWorkoutProgram & { days: DbDayWithExercises[]; author_name?: string | null; author_username?: string | null; author_avatar?: string | null }> {
+  async getProgramById(id: string): Promise<DbWorkoutProgram & { days: DbDayWithExercises[]; author_name?: string | null; author_username?: string | null; author_avatar?: string | null; author_tier?: string | null }> {
     const supabase = this.supabaseService.supabase;
 
     const { data: program, error: programError } = await supabase
@@ -284,13 +328,13 @@ export class ProgramService {
       throw new Error('This program is private.');
     }
 
-    // Resolve author name & avatar from auth state or profiles table
+    // Resolve author name, avatar, and subscription tier from auth state / profiles table
     let authorName: string | null = null;
     let authorUsername: string | null = null;
     let authorAvatar: string | null = null;
+    let authorTier: string | null = null;
 
-    if (prog.author_id) {
-      if (this.authService.user?.id === prog.author_id) {
+      if (prog.author_id && this.authService.user?.id === prog.author_id) {
         const rawUsername = (this.authService.user.user_metadata?.['username'] as string | undefined) || null;
         authorUsername = rawUsername ? rawUsername.replace(/^@/, '') : null;
         authorName = authorUsername
@@ -301,45 +345,77 @@ export class ProgramService {
         authorAvatar = this.authService.avatarUrl$.value || (this.authService.user.user_metadata?.['avatar_url'] as string | undefined) || null;
       }
 
-      if (!authorName || !authorAvatar) {
-        const { data: profile } = await supabase
+      const needsProfileFetch = Boolean(prog.author_id);
+
+      const fetchAuthorProfile = async () => {
+        if (!prog.author_id) return { data: null };
+        const res = await supabase
           .from('profiles')
-          .select('full_name, username, avatar_url')
+          .select('full_name, username, avatar_url, subscription_tier')
           .eq('id', prog.author_id)
           .maybeSingle();
-
-        if (profile) {
-          if (!authorUsername && profile.username) {
-            authorUsername = profile.username.replace(/^@/, '');
-          }
-          if (!authorName) {
-            authorName = profile.username ? `@${profile.username.replace(/^@/, '')}` : (profile.full_name || null);
-          }
-          if (!authorAvatar && profile.avatar_url) {
-            authorAvatar = profile.avatar_url;
-          }
+        if (res.error && res.error.message?.toLowerCase().includes('subscription_tier')) {
+          return await supabase
+            .from('profiles')
+            .select('full_name, username, avatar_url')
+            .eq('id', prog.author_id)
+            .maybeSingle();
         }
+        return res;
+      };
+
+      const [profileRes, daysRes] = await Promise.all([
+        needsProfileFetch ? fetchAuthorProfile() : Promise.resolve({ data: null }),
+        supabase
+          .from('workout_days')
+          .select('*, exercises:workout_exercises(*)')
+          .eq('program_id', id)
+          .order('day_order', { ascending: true }),
+      ]);
+
+      const profile = profileRes.data as any;
+      if (profile) {
+        if (!authorUsername && profile.username) {
+          authorUsername = profile.username.replace(/^@/, '');
+        }
+        if (!authorName) {
+          authorName = profile.username ? `@${profile.username.replace(/^@/, '')}` : (profile.full_name || null);
+        }
+        if (!authorAvatar && profile.avatar_url) {
+          authorAvatar = profile.avatar_url;
+        }
+        authorTier = profile.subscription_tier ?? null;
+      }
+
+    if (daysRes.error) {
+      throw new Error(daysRes.error.message);
+    }
+
+    const rawDays = daysRes.data ?? [];
+    const exerciseIdSet = new Set<string>();
+    for (const day of rawDays as any[]) {
+      for (const ex of day.exercises ?? []) {
+        if (ex.exercise_id) exerciseIdSet.add(ex.exercise_id);
       }
     }
+    const exerciseIds = Array.from(exerciseIdSet);
 
-    const { data: days, error: daysError } = await supabase
-      .from('workout_days')
-      .select('*, exercises:workout_exercises(*, exercise:exercises(*))')
-      .eq('program_id', id)
-      .order('day_order', { ascending: true });
+    const exerciseList = exerciseIds.length > 0 ? await this.catalogService.getByIds(exerciseIds) : [];
+    const exerciseMap = new Map<string, DbExercise>(exerciseList.map((ex) => [ex.id, ex]));
 
-    if (daysError) {
-      throw new Error(daysError.message);
-    }
-
-    const normalizedDays: DbDayWithExercises[] = (days ?? []).map((day) => ({
+    const normalizedDays: DbDayWithExercises[] = rawDays.map((day: any) => ({
       id: day.id,
       program_id: day.program_id,
       day_name: day.day_name,
       day_notes: day.day_notes,
       day_order: day.day_order,
       created_at: day.created_at,
-      exercises: this.sortExercises(day.exercises ?? []),
+      exercises: this.sortExercises(
+        (day.exercises ?? []).map((we: any) => ({
+          ...we,
+          exercise: exerciseMap.get(we.exercise_id) ?? null,
+        }))
+      ),
     }));
 
     return {
@@ -347,6 +423,7 @@ export class ProgramService {
       author_name: authorName,
       author_username: authorUsername,
       author_avatar: authorAvatar,
+      author_tier: authorTier,
       days: normalizedDays,
     };
   }
@@ -417,6 +494,7 @@ export class ProgramService {
       }
     }
 
+    this.bumpMutationVersion();
     return prog;
   }
 
@@ -432,6 +510,7 @@ export class ProgramService {
           reps: string;
           rest_seconds: number;
           notes?: string | null;
+          is_warmup?: boolean;
         }>;
       }>;
       generator_settings?: GeneratorSettings | null;
@@ -468,7 +547,6 @@ export class ProgramService {
       return program;
     }
 
-    const dayMap = new Map(existingDays.map((d) => [d.day_name, d.id]));
     const allExercises: {
       day_id: string;
       exercise_id: string | null;
@@ -477,10 +555,12 @@ export class ProgramService {
       rest_seconds: number;
       notes: string | null;
       sort_order: number;
+      is_warmup: boolean;
     }[] = [];
 
-    for (const genDay of generated.days) {
-      const dayId = dayMap.get(genDay.day_name);
+    for (let dayIdx = 0; dayIdx < generated.days.length; dayIdx++) {
+      const genDay = generated.days[dayIdx];
+      const dayId = existingDays[dayIdx]?.id;
       if (!dayId) continue;
 
       for (let j = 0; j < genDay.exercises.length; j++) {
@@ -488,7 +568,7 @@ export class ProgramService {
         const isSynthetic = !genEx.exercise?.id || genEx.exercise.id.startsWith('imported_');
         const customName = genEx.exercise?.name_en || genEx.exercise?.name;
         const customNotes = isSynthetic
-          ? [customName, genEx.notes].filter(Boolean).join(' — ') || null
+          ? [customName, genEx.notes].filter(Boolean).join(' - ') || null
           : (genEx.notes ?? null);
 
         allExercises.push({
@@ -499,20 +579,68 @@ export class ProgramService {
           rest_seconds: Math.max(15, Math.round(genEx.rest_seconds || 90)),
           notes: customNotes,
           sort_order: j,
+          is_warmup: !!genEx.is_warmup,
         });
       }
     }
 
+    await this.insertWorkoutExercisesBatch(allExercises);
+
+    return program;
+  }
+
+  /**
+   * Inserts workout_exercises in batches, gracefully stripping `is_warmup` if the database
+   * has not yet run migration `0040_workout_exercises_is_warmup.sql`.
+   */
+  async insertWorkoutExercisesBatch(
+    rows: Array<{
+      day_id: string;
+      exercise_id: string | null;
+      sets: number;
+      reps: string | null;
+      rest_seconds: number;
+      notes: string | null;
+      sort_order: number;
+      is_warmup?: boolean;
+    }>
+  ): Promise<void> {
+    const supabase = this.supabaseService.supabase;
     const BATCH_SIZE = 50;
-    for (let i = 0; i < allExercises.length; i += BATCH_SIZE) {
-      const batch = allExercises.slice(i, i + BATCH_SIZE);
-      const { error } = await supabase.from('workout_exercises').insert(batch);
+    let stripWarmup = this.supportsIsWarmupColumn === false;
+
+    for (let i = 0; i < rows.length; i += BATCH_SIZE) {
+      const slice = rows.slice(i, i + BATCH_SIZE);
+      const payload = stripWarmup ? this.omitIsWarmupColumn(slice) : slice;
+      const { error } = await supabase.from('workout_exercises').insert(payload);
+
+      if (!error && !stripWarmup && this.supportsIsWarmupColumn === null) {
+        this.supportsIsWarmupColumn = true;
+      }
+
+      if (error && !stripWarmup && /is_warmup/i.test(error.message)) {
+        stripWarmup = true;
+        this.supportsIsWarmupColumn = false;
+        const retry = await supabase.from('workout_exercises').insert(this.omitIsWarmupColumn(slice));
+        if (retry.error) {
+          throw new Error(`Failed to insert exercises: ${retry.error.message}`);
+        }
+        continue;
+      }
+
       if (error) {
         throw new Error(`Failed to insert exercises: ${error.message}`);
       }
     }
+  }
 
-    return program;
+  private omitIsWarmupColumn<T extends { is_warmup?: boolean; notes: string | null }>(rows: T[]) {
+    return rows.map(({ is_warmup, ...rest }) => ({
+      ...rest,
+      notes: is_warmup && !(rest.notes ?? '').toLowerCase().includes('warm-up')
+        ? (rest.notes ? `Warm-Up • ${rest.notes}` : 'Warm-Up')
+        : rest.notes,
+    }));
   }
 
   async updateProgram(id: string, data: Partial<NewProgramData>): Promise<DbWorkoutProgram> {
@@ -542,6 +670,7 @@ export class ProgramService {
       throw new Error(error.message);
     }
 
+    this.bumpMutationVersion();
     return program as DbWorkoutProgram;
   }
 
@@ -551,6 +680,7 @@ export class ProgramService {
     if (error) {
       throw new Error(error.message);
     }
+    this.bumpMutationVersion();
   }
 
   async addDay(programId: string, dayName: string, dayNotes?: string | null): Promise<DbWorkoutDay> {
@@ -581,6 +711,7 @@ export class ProgramService {
       throw new Error(error.message);
     }
 
+    this.bumpMutationVersion();
     return data as DbWorkoutDay;
   }
 
@@ -602,6 +733,7 @@ export class ProgramService {
         throw new Error(res.error.message);
       }
     }
+    this.bumpMutationVersion();
   }
 
   async deleteDay(dayId: string): Promise<void> {
@@ -610,6 +742,7 @@ export class ProgramService {
     if (error) {
       throw new Error(error.message);
     }
+    this.bumpMutationVersion();
   }
 
   async updateDay(dayId: string, data: { day_name?: string; day_notes?: string | null }): Promise<void> {
@@ -623,6 +756,7 @@ export class ProgramService {
     if (error) {
       throw new Error(error.message);
     }
+    this.bumpMutationVersion();
   }
 
   async addExercise(
@@ -659,12 +793,13 @@ export class ProgramService {
       throw new Error(error.message);
     }
 
+    this.bumpMutationVersion();
     return data as DbWorkoutExercise;
   }
 
   async updateExercise(
     exerciseId: string,
-    data: Partial<Pick<DbWorkoutExercise, 'exercise_id' | 'sets' | 'reps' | 'rest_seconds' | 'notes' | 'sort_order'>>
+    data: Partial<Pick<DbWorkoutExercise, 'exercise_id' | 'sets' | 'reps' | 'rest_seconds' | 'notes' | 'sort_order' | 'is_warmup'>>
   ): Promise<void> {
     const supabase = this.supabaseService.supabase;
 
@@ -675,15 +810,36 @@ export class ProgramService {
     if (data.rest_seconds !== undefined) updates['rest_seconds'] = data.rest_seconds;
     if (data.notes !== undefined) updates['notes'] = data.notes;
     if (data.sort_order !== undefined) updates['sort_order'] = data.sort_order;
+    if (data.is_warmup !== undefined && this.supportsIsWarmupColumn !== false) {
+      updates['is_warmup'] = data.is_warmup;
+    }
+
+    if (Object.keys(updates).length === 0) return;
 
     const { error } = await supabase
       .from('workout_exercises')
       .update(updates)
       .eq('id', exerciseId);
 
+    if (!error && updates['is_warmup'] !== undefined && this.supportsIsWarmupColumn === null) {
+      this.supportsIsWarmupColumn = true;
+    }
+
+    if (error && updates['is_warmup'] !== undefined && /is_warmup/i.test(error.message)) {
+      this.supportsIsWarmupColumn = false;
+      const { is_warmup: _ignored, ...fallbackUpdates } = updates;
+      if (Object.keys(fallbackUpdates).length > 0) {
+        const retry = await supabase.from('workout_exercises').update(fallbackUpdates).eq('id', exerciseId);
+        if (retry.error) throw new Error(retry.error.message);
+      }
+      this.bumpMutationVersion();
+      return;
+    }
+
     if (error) {
       throw new Error(error.message);
     }
+    this.bumpMutationVersion();
   }
 
   async reorderExercises(dayId: string, orderedIds: string[]): Promise<void> {
@@ -704,6 +860,7 @@ export class ProgramService {
         throw new Error(res.error.message);
       }
     }
+    this.bumpMutationVersion();
   }
 
   async removeExercise(exerciseId: string): Promise<void> {
@@ -712,6 +869,7 @@ export class ProgramService {
     if (error) {
       throw new Error(error.message);
     }
+    this.bumpMutationVersion();
   }
 
   async getExercisesByIds(ids: string[]): Promise<DbExercise[]> {
@@ -742,6 +900,8 @@ export class ProgramService {
         author_id: user.id,
         is_public: isPublic,
         generator_settings: source.generator_settings ?? null,
+        tags: modifications?.generator_settings?.program_tags ?? source.tags ?? [],
+        schedule_days: modifications?.generator_settings?.schedule_days ?? source.schedule_days ?? [],
       })
       .select()
       .single();
@@ -755,6 +915,7 @@ export class ProgramService {
     const daysToInsert = source.days.map((day) => ({
       program_id: prog.id,
       day_name: day.day_name,
+      day_notes: day.day_notes ?? null,
       day_order: day.day_order,
     }));
 
@@ -787,6 +948,7 @@ export class ProgramService {
       rest_seconds: number;
       notes: string | null;
       sort_order: number;
+      is_warmup: boolean;
     }[] = [];
 
     for (const originalDay of source.days) {
@@ -802,26 +964,33 @@ export class ProgramService {
           rest_seconds: ex.rest_seconds,
           notes: ex.notes,
           sort_order: ex.sort_order,
+          is_warmup: !!ex.is_warmup,
         });
       }
     }
 
-    // Insert in batches to stay within payload limits
-    const BATCH_SIZE = 50;
-    for (let i = 0; i < allExercises.length; i += BATCH_SIZE) {
-      const batch = allExercises.slice(i, i + BATCH_SIZE).map(({ program_id: _p, day_order: _d, ...rest }) => rest);
-      const { error: exError } = await supabase.from('workout_exercises').insert(batch);
-      if (exError) {
-        await supabase.from('workout_programs').delete().eq('id', prog.id);
-        throw new Error(exError.message);
+    try {
+      const strippedRows = allExercises.map(({ program_id: _p, day_order: _d, ...rest }) => rest);
+      await this.insertWorkoutExercisesBatch(strippedRows);
+    } catch (exError: any) {
+      await supabase.from('workout_programs').delete().eq('id', prog.id);
+      throw new Error(exError?.message || 'Failed to clone exercises.');
+    }
+
+    const { error: cloneErr } = await supabase.rpc('increment_program_clone_count', {
+      p_program_id: sourceId,
+    });
+    if (cloneErr) {
+      const { error: fallbackErr } = await supabase
+        .from('workout_programs')
+        .update({ clone_count: (source.clone_count ?? 0) + 1 })
+        .eq('id', sourceId);
+      if (fallbackErr) {
+        console.warn('Failed to increment clone_count:', fallbackErr.message);
       }
     }
 
-    await supabase
-      .from('workout_programs')
-      .update({ clone_count: (source.clone_count ?? 0) + 1 })
-      .eq('id', sourceId);
-
+    this.bumpMutationVersion();
     return prog;
   }
 
@@ -838,7 +1007,7 @@ export class ProgramService {
       .from('workout_programs')
       .select('title')
       .eq('author_id', userId)
-      .ilike('title', `${baseTitle}%`);
+      .ilike('title', `${this.escapeLike(baseTitle)}%`);
 
     if (!programs || programs.length === 0) {
       return `${baseTitle} 2`;
@@ -879,6 +1048,7 @@ export class ProgramService {
       throw new Error(error.message);
     }
 
+    this.bumpMutationVersion();
     return data as DbBookmark;
   }
 
@@ -896,6 +1066,7 @@ export class ProgramService {
     if (error) {
       throw new Error(error.message);
     }
+    this.bumpMutationVersion();
   }
 
   async isBookmarked(programId: string): Promise<boolean> {
@@ -913,6 +1084,108 @@ export class ProgramService {
     return count != null && count > 0;
   }
 
+  private async enrichProgramStats(programs: any[]): Promise<DbWorkoutProgramWithStats[]> {
+    if (!programs || programs.length === 0) return [];
+
+    const supabase = this.supabaseService.supabase;
+    const programIds = programs.map((p) => p.id);
+    const authorIds = [...new Set(programs.map((p) => p.author_id).filter(Boolean))];
+
+    const fetchAuthors = async () => {
+      if (authorIds.length === 0) return { data: [] as any[] };
+      const res = await supabase
+        .from('profiles')
+        .select('id, username, full_name, avatar_url, subscription_tier')
+        .in('id', authorIds);
+      if (res.error && res.error.message?.toLowerCase().includes('subscription_tier')) {
+        return await supabase
+          .from('profiles')
+          .select('id, username, full_name, avatar_url')
+          .in('id', authorIds);
+      }
+      return res;
+    };
+
+    const [daysRes, bookmarksRes, authorsRes] = await Promise.all([
+      supabase.from('workout_days').select('id, program_id').in('program_id', programIds),
+      supabase.from('bookmarks').select('program_id').in('program_id', programIds),
+      fetchAuthors(),
+    ]);
+
+    const dayCountMap = new Map<string, number>();
+    const dayToProg = new Map<string, string>();
+    const dayIdList: string[] = [];
+
+    (daysRes.data ?? []).forEach((d: any) => {
+      dayCountMap.set(d.program_id, (dayCountMap.get(d.program_id) ?? 0) + 1);
+      dayIdList.push(d.id);
+      dayToProg.set(d.id, d.program_id);
+    });
+
+    const exerciseCountMap = new Map<string, number>();
+    if (dayIdList.length > 0) {
+      const { data: exerciseCounts } = await supabase
+        .from('workout_exercises')
+        .select('day_id')
+        .in('day_id', dayIdList);
+
+      (exerciseCounts ?? []).forEach((e: any) => {
+        const pid = dayToProg.get(e.day_id);
+        if (pid) {
+          exerciseCountMap.set(pid, (exerciseCountMap.get(pid) ?? 0) + 1);
+        }
+      });
+    }
+
+    const bookmarkCountMap = new Map<string, number>();
+    (bookmarksRes.data ?? []).forEach((b: any) => {
+      bookmarkCountMap.set(b.program_id, (bookmarkCountMap.get(b.program_id) ?? 0) + 1);
+    });
+
+    const authorMap = new Map<string, { name: string | null; username: string | null; avatar_url: string | null; tier: string | null }>();
+    (authorsRes.data ?? []).forEach((a: any) => {
+      const cleanUser = a.username ? String(a.username).replace(/^@/, '') : null;
+      authorMap.set(a.id, {
+        name: cleanUser ? `@${cleanUser}` : (a.full_name || null),
+        username: cleanUser,
+        avatar_url: a.avatar_url || null,
+        tier: a.subscription_tier ?? null,
+      });
+    });
+
+    const currentUser = this.authService.user;
+    return programs.map((p: any) => {
+      let author = authorMap.get(p.author_id);
+      if (!author && currentUser && p.author_id === currentUser.id) {
+        const rawUser = (currentUser.user_metadata?.['username'] as string | undefined) || null;
+        const clean = rawUser ? rawUser.replace(/^@/, '') : null;
+        author = {
+          name: clean
+            ? `@${clean}`
+            : (currentUser.user_metadata?.['full_name'] as string | undefined) ||
+              currentUser.email?.split('@')[0] ||
+              'Athlete',
+          username: clean,
+          avatar_url:
+            this.authService.avatarUrl$.value ||
+            (currentUser.user_metadata?.['avatar_url'] as string | undefined) ||
+            null,
+          tier: null,
+        };
+      }
+      return {
+        ...p,
+        author_name: author?.name ?? null,
+        author_username: author?.username ?? null,
+        author_avatar: author?.avatar_url ?? null,
+        author_tier: author?.tier ?? null,
+        day_count: dayCountMap.get(p.id) ?? 0,
+        exercise_count: exerciseCountMap.get(p.id) ?? 0,
+        bookmark_count: bookmarkCountMap.get(p.id) ?? 0,
+      };
+    });
+  }
+
   async getSavedPrograms(): Promise<DbWorkoutProgramWithStats[]> {
     const user = this.authService.user;
     if (!user) {
@@ -922,7 +1195,7 @@ export class ProgramService {
     const supabase = this.supabaseService.supabase;
     const { data, error } = await supabase
       .from('bookmarks')
-      .select('program:workout_programs!inner(*)')
+      .select(`program:workout_programs!inner(${ProgramService.PROGRAM_CARD_SELECT})`)
       .eq('user_id', user.id)
       .order('created_at', { ascending: false });
 
@@ -930,88 +1203,8 @@ export class ProgramService {
       throw new Error(error.message);
     }
 
-    // Fetch author details for each program
     const programs = data?.map((row: any) => row.program).filter(Boolean) ?? [];
-    if (programs.length === 0) return [];
-
-    const programIds = programs.map((p: any) => p.id);
-    const authorIds = [...new Set(programs.map((p: any) => p.author_id).filter(Boolean))];
-
-    let authorMap = new Map<string, { name: string | null; username: string | null; avatar_url: string | null }>();
-    if (authorIds.length > 0) {
-      const { data: authors } = await supabase
-        .from('profiles')
-        .select('id, username, full_name, avatar_url')
-        .in('id', authorIds);
-      authorMap = new Map(
-        (authors ?? []).map((a: any) => {
-          const cleanUser = a.username ? a.username.replace(/^@/, '') : null;
-          return [
-            a.id,
-            {
-              name: cleanUser ? `@${cleanUser}` : (a.full_name || null),
-              username: cleanUser,
-              avatar_url: a.avatar_url || null,
-            },
-          ];
-        })
-      );
-    }
-
-    // Fetch day counts
-    const { data: dayCounts } = await supabase
-      .from('workout_days')
-      .select('program_id, id')
-      .in('program_id', programIds);
-
-    const dayCountMap = new Map<string, number>();
-    const dayIdList: string[] = [];
-    const dayToProg = new Map<string, string>();
-    dayCounts?.forEach((d: any) => {
-      dayCountMap.set(d.program_id, (dayCountMap.get(d.program_id) ?? 0) + 1);
-      dayIdList.push(d.id);
-      dayToProg.set(d.id, d.program_id);
-    });
-
-    // Fetch exercise counts
-    const exerciseCountMap = new Map<string, number>();
-    if (dayIdList.length > 0) {
-      const { data: exerciseCounts } = await supabase
-        .from('workout_exercises')
-        .select('day_id')
-        .in('day_id', dayIdList);
-
-      exerciseCounts?.forEach((e: any) => {
-        const pid = dayToProg.get(e.day_id);
-        if (pid) {
-          exerciseCountMap.set(pid, (exerciseCountMap.get(pid) ?? 0) + 1);
-        }
-      });
-    }
-
-    // Fetch bookmark counts
-    const { data: bookmarks } = await supabase
-      .from('bookmarks')
-      .select('program_id')
-      .in('program_id', programIds);
-
-    const bookmarkCountMap = new Map<string, number>();
-    bookmarks?.forEach((b: any) => {
-      bookmarkCountMap.set(b.program_id, (bookmarkCountMap.get(b.program_id) ?? 0) + 1);
-    });
-
-    return programs.map((p: any) => {
-      const author = authorMap.get(p.author_id);
-      return {
-        ...p,
-        author_name: author?.name ?? null,
-        author_username: author?.username ?? null,
-        author_avatar: author?.avatar_url ?? null,
-        day_count: dayCountMap.get(p.id) ?? 0,
-        exercise_count: exerciseCountMap.get(p.id) ?? 0,
-        bookmark_count: bookmarkCountMap.get(p.id) ?? 0,
-      };
-    });
+    return this.enrichProgramStats(programs);
   }
 
   async getUserPrograms(userId?: string): Promise<DbWorkoutProgramWithStats[]> {
@@ -1021,11 +1214,9 @@ export class ProgramService {
     }
 
     const supabase = this.supabaseService.supabase;
-
-    // 1. Fetch programs without author join first
     const { data: programs, error } = await supabase
       .from('workout_programs')
-      .select('*')
+      .select(ProgramService.PROGRAM_CARD_SELECT)
       .eq('author_id', targetId)
       .order('created_at', { ascending: false });
 
@@ -1033,195 +1224,11 @@ export class ProgramService {
       throw new Error(error.message);
     }
 
-    const programList = (programs as any[] ?? []);
-    if (programList.length === 0) return [];
-
-    // 2. Fetch day counts for all programs
-    const programIds = programList.map(p => p.id);
-    const { data: dayCounts } = await supabase
-      .from('workout_days')
-      .select('program_id, id')
-      .in('program_id', programIds);
-
-    const dayCountMap = new Map<string, number>();
-    dayCounts?.forEach((d: any) => {
-      dayCountMap.set(d.program_id, (dayCountMap.get(d.program_id) ?? 0) + 1);
-    });
-
-    // 3. Fetch exercise counts for all programs
-    const { data: dayIds } = await supabase
-      .from('workout_days')
-      .select('id, program_id')
-      .in('program_id', programIds);
-
-    const dayIdList = dayIds?.map((d: any) => d.id) ?? [];
-    let exerciseCountMap = new Map<string, number>();
-
-    if (dayIdList.length > 0) {
-      const { data: exerciseCounts } = await supabase
-        .from('workout_exercises')
-        .select('day_id')
-        .in('day_id', dayIdList);
-
-      exerciseCounts?.forEach((e: any) => {
-        const day = dayIds?.find((d: any) => d.id === e.day_id);
-        if (day) {
-          exerciseCountMap.set(day.program_id, (exerciseCountMap.get(day.program_id) ?? 0) + 1);
-        }
-      });
-    }
-
-    // 4. Fetch bookmark counts for all programs
-    const { data: bookmarks } = await supabase
-      .from('bookmarks')
-      .select('program_id')
-      .in('program_id', programIds);
-
-    const bookmarkCountMap = new Map<string, number>();
-    bookmarks?.forEach((b: any) => {
-      bookmarkCountMap.set(b.program_id, (bookmarkCountMap.get(b.program_id) ?? 0) + 1);
-    });
-
-    // 5. Fetch author profile details
-    let authorUsername: string | null = null;
-    let authorName: string | null = null;
-    let authorAvatar: string | null = null;
-
-    if (this.authService.user?.id === targetId) {
-      const user = this.authService.user;
-      const rawUser = (user.user_metadata?.['username'] as string | undefined) || null;
-      authorUsername = rawUser ? rawUser.replace(/^@/, '') : null;
-      authorName = authorUsername
-        ? `@${authorUsername}`
-        : (user.user_metadata?.['full_name'] as string | undefined) || user.email?.split('@')[0] || 'Athlete';
-      authorAvatar = this.authService.avatarUrl$.value || (user.user_metadata?.['avatar_url'] as string | undefined) || null;
-    }
-
-    try {
-      const { data: prof } = await supabase
-        .from('profiles')
-        .select('username, full_name, avatar_url')
-        .eq('id', targetId)
-        .maybeSingle();
-
-      if (prof) {
-        if (prof.username) {
-          authorUsername = prof.username.replace(/^@/, '');
-          authorName = `@${authorUsername}`;
-        } else if (!authorName && prof.full_name) {
-          authorName = prof.full_name;
-        }
-        if (prof.avatar_url) {
-          authorAvatar = prof.avatar_url;
-        }
-      }
-    } catch {}
-
-    return programList.map(p => ({
-      ...p,
-      author_name: authorName,
-      author_username: authorUsername,
-      author_avatar: authorAvatar,
-      day_count: dayCountMap.get(p.id) ?? 0,
-      exercise_count: exerciseCountMap.get(p.id) ?? 0,
-      bookmark_count: bookmarkCountMap.get(p.id) ?? 0,
-    }));
+    return this.enrichProgramStats((programs as any[]) ?? []);
   }
 
   async getBookmarkedPrograms(): Promise<DbWorkoutProgramWithStats[]> {
-    const user = this.authService.user;
-    if (!user) {
-      throw new Error('You must be signed in.');
-    }
-
-    const supabase = this.supabaseService.supabase;
-
-    // 1. Fetch bookmarks with program
-    const { data: bookmarks, error } = await supabase
-      .from('bookmarks')
-      .select(`
-        program:workout_programs!inner(*)
-      `)
-      .eq('user_id', user.id)
-      .order('created_at', { ascending: false });
-
-    if (error) {
-      throw new Error(error.message);
-    }
-
-    const programs = bookmarks?.map((b: any) => b.program).filter(Boolean) ?? [];
-    if (programs.length === 0) return [];
-
-    const programIds = programs.map(p => p.id);
-    const authorIds = [...new Set(programs.map((p: any) => p.author_id).filter(Boolean))];
-
-    // Fetch author details
-    let authorMap = new Map<string, { name: string | null; username: string | null; avatar_url: string | null }>();
-    if (authorIds.length > 0) {
-      const { data: authors } = await supabase
-        .from('profiles')
-        .select('id, username, full_name, avatar_url')
-        .in('id', authorIds);
-      authorMap = new Map(
-        (authors ?? []).map((a: any) => {
-          const cleanUser = a.username ? a.username.replace(/^@/, '') : null;
-          return [
-            a.id,
-            {
-              name: cleanUser ? `@${cleanUser}` : (a.full_name || null),
-              username: cleanUser,
-              avatar_url: a.avatar_url || null,
-            },
-          ];
-        })
-      );
-    }
-
-    // 2. Fetch day counts
-    const { data: dayCounts } = await supabase
-      .from('workout_days')
-      .select('program_id, id')
-      .in('program_id', programIds);
-
-    const dayCountMap = new Map<string, number>();
-    dayCounts?.forEach((d: any) => {
-      dayCountMap.set(d.program_id, (dayCountMap.get(d.program_id) ?? 0) + 1);
-    });
-
-    // 3. Fetch exercise counts
-    const { data: dayIds } = await supabase
-      .from('workout_days')
-      .select('id, program_id')
-      .in('program_id', programIds);
-
-    const dayIdList = dayIds?.map((d: any) => d.id) ?? [];
-    let exerciseCountMap = new Map<string, number>();
-
-    if (dayIdList.length > 0) {
-      const { data: exerciseCounts } = await supabase
-        .from('workout_exercises')
-        .select('day_id')
-        .in('day_id', dayIdList);
-
-      exerciseCounts?.forEach((e: any) => {
-        const day = dayIds?.find((d: any) => d.id === e.day_id);
-        if (day) {
-          exerciseCountMap.set(day.program_id, (exerciseCountMap.get(day.program_id) ?? 0) + 1);
-        }
-      });
-    }
-
-    return programs.map(p => {
-      const author = authorMap.get(p.author_id);
-      return {
-        ...p,
-        author_name: author?.name ?? null,
-        author_username: author?.username ?? null,
-        author_avatar: author?.avatar_url ?? null,
-        day_count: dayCountMap.get(p.id) ?? 0,
-        exercise_count: exerciseCountMap.get(p.id) ?? 0,
-      };
-    });
+    return this.getSavedPrograms();
   }
 
   async reportProgram(programId: string, reason: string): Promise<DbReport> {
@@ -1262,35 +1269,6 @@ export class ProgramService {
     }
 
     return data as DbReport;
-  }
-
-  private mapProgramCards(data: unknown[]): DbWorkoutProgramWithStats[] {
-    if (!Array.isArray(data)) return [];
-
-    return data
-      .map((row: any) => row.program)
-      .filter(Boolean)
-      .map((row: any) => ({
-        id: row.id,
-        title: row.title,
-        description: row.description,
-        cover_color: row.cover_color,
-        difficulty: row.difficulty,
-        goal_category: row.goal_category,
-        author_id: row.author?.id ?? row.author_id,
-        author_name: row.author?.name ?? null,
-        author_avatar: row.author?.avatar_url ?? null,
-        is_public: row.is_public,
-        clone_count: row.clone_count,
-        bookmark_count: row.bookmark_count,
-        day_count: row.day_count,
-        exercise_count: row.exercise_count,
-        generator_settings: row.generator_settings ?? null,
-        tags: row.tags ?? [],
-        schedule_days: row.schedule_days ?? [],
-        created_at: row.created_at,
-        updated_at: row.updated_at,
-      }));
   }
 
   calculateDayDuration(exercises: DbWorkoutExercise[]): number {

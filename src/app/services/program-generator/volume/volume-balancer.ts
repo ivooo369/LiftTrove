@@ -7,7 +7,6 @@ import {
   MUSCLE_GROUPS,
   ExercisePoolEntry,
   MovementCategory,
-  computeVolumeTargets,
   computeAdjustedVolumeTargets,
   VolumeTargets,
   DIFFICULTY_CAPS,
@@ -16,6 +15,11 @@ import {
   FALLBACK_ONLY_EQUIPMENT,
   exerciseFitsEquipment,
   normalizeToMuscleGroup,
+  calculateExerciseMuscleContributions,
+  isVerticalPullExercise,
+  isHorizontalRowExercise,
+  isAxialHingeExercise,
+  isSeatedCalfExercise,
 } from '../models/generator.types';
 import { DbExercise } from '../../../models/database.types';
 
@@ -35,6 +39,7 @@ export class VolumeBalancer {
     void weekIndex;
     let balanced = days.map((day) => ({ ...day, exercises: [...day.exercises] }));
     balanced = this.scaleToWeeklyTargets(balanced, settings, pool);
+    balanced = this.fillUnderfilledDays(balanced, settings, pool);
     balanced = this.capExercisesPerDay(balanced, settings);
     balanced = this.trimToSessionTime(balanced, settings);
     balanced = this.clampVolumeToSafeSpectrum(balanced, settings, pool);
@@ -55,9 +60,10 @@ export class VolumeBalancer {
       if (!target) continue;
 
       let actual = this.weeklyPrimarySets(result, muscle);
+      const desiredRatio = this.isFocusMuscle(muscle, settings) ? 0.92 : 0.75;
       if (actual > target * 1.2) {
         this.reduceSetsForMuscle(result, muscle, actual - target);
-      } else if (actual < target * 0.75) {
+      } else if (actual < target * desiredRatio) {
         this.addSetsForMuscle(result, muscle, target - actual, settings, pool);
       }
     }
@@ -69,10 +75,10 @@ export class VolumeBalancer {
     let total = 0;
     for (const day of days) {
       for (const ex of day.exercises) {
-        const primary = (ex.exercise.primary_muscles ?? []).some((m) => this.normalizeMuscleName(m) === muscle);
-        const secondary = (ex.exercise.secondary_muscles ?? []).some((m) => this.normalizeMuscleName(m) === muscle);
-        if (primary) total += ex.sets;
-        else if (secondary) total += ex.sets * 0.5;
+        const contrib = calculateExerciseMuscleContributions(ex.exercise)[muscle];
+        if (contrib) {
+          total += ex.sets * (contrib.direct + contrib.indirect);
+        }
       }
     }
     return total;
@@ -113,6 +119,24 @@ export class VolumeBalancer {
     }
   }
 
+  private getMaxSetsForExercise(ex: GeneratedProgramExercise, settings: GeneratorSettings): number {
+    const isCompound = ex.exercise.mechanic === 'compound';
+    if (!isCompound) {
+      return settings.volume_level === 'high' ? 4 : 3;
+    }
+
+    const goal = settings.goal_category?.[0] ?? 'hypertrophy';
+    const isStrengthOrPower = goal === 'strength' || goal === 'power';
+    const repStart = parseInt(String(ex.reps || '8'), 10);
+    const isLowRep = !isNaN(repStart) && repStart <= 6;
+
+    // 5 sets is reserved for low-rep strength/power compounds (or advanced heavy work)
+    if (isStrengthOrPower && isLowRep) {
+      return 5;
+    }
+    return 4;
+  }
+
   private addSetsForMuscle(
     days: GeneratedProgramDay[],
     muscle: string,
@@ -124,8 +148,9 @@ export class VolumeBalancer {
     const compounds = this.exercisesForMuscle(days, muscle, false);
     for (const item of compounds) {
       if (remaining <= 0) break;
-      if (item.ex.sets >= 5) continue;
-      const add = Math.round(Math.min(5 - item.ex.sets, remaining));
+      const cap = this.getMaxSetsForExercise(item.ex, settings);
+      if (item.ex.sets >= cap) continue;
+      const add = Math.round(Math.min(cap - item.ex.sets, remaining));
       item.ex.sets += add;
       remaining -= add;
     }
@@ -135,14 +160,22 @@ export class VolumeBalancer {
     const isolations = this.exercisesForMuscle(days, muscle, true);
     for (const item of isolations) {
       if (remaining <= 0) break;
-      if (item.ex.sets >= 4) continue;
-      const add = Math.round(Math.min(4 - item.ex.sets, remaining));
+      const cap = this.getMaxSetsForExercise(item.ex, settings);
+      if (item.ex.sets >= cap) continue;
+      const add = Math.round(Math.min(cap - item.ex.sets, remaining));
       item.ex.sets += add;
       remaining -= add;
     }
 
-    if (remaining >= 3) {
-      this.tryAddAccessory(days, muscle, settings, pool);
+    const isFocus = this.isFocusMuscle(muscle, settings);
+    const minAddThreshold = isFocus ? 1 : 2;
+    const maxAdditions = isFocus ? 2 : 1;
+    let added = 0;
+    while (remaining >= minAddThreshold && added < maxAdditions) {
+      const delta = this.tryAddAccessory(days, muscle, settings, pool, isFocus);
+      if (delta <= 0) break;
+      remaining -= delta;
+      added++;
     }
   }
 
@@ -152,10 +185,158 @@ export class VolumeBalancer {
     settings: GeneratorSettings,
     pool: Map<MovementCategory, ExercisePoolEntry[]>,
     forceSlot = false
-  ): void {
+  ): number {
     const cap = DIFFICULTY_CAPS[settings.difficulty];
     const category = this.categoryForMuscle(muscle);
     const candidates = pool.get(category) ?? [];
+    const used = new Set<string>();
+    const weekExercises: DbExercise[] = [];
+    for (const day of days) {
+      for (const ex of day.exercises) {
+        used.add(ex.exercise.id);
+        weekExercises.push(ex.exercise);
+      }
+    }
+
+    const maxLen = forceSlot ? cap + 1 : cap;
+    let eligibleDays = days
+      .map((day, idx) => ({
+        day,
+        idx,
+        maxSeconds: this.getTimeLimitForDay(settings, idx, day.day_name),
+        currentTime: this.calculateDayTime(day),
+      }))
+      .filter(({ day }) => {
+        if (day.exercises.length >= maxLen) return false;
+        const muscles = this.getMusclesForDayName(day.day_name);
+        return muscles.includes(muscle) || muscle === 'abs';
+      });
+    if (eligibleDays.length === 0) return 0;
+
+    // Keep abs on lower/leg/core/full-body days when the split has them so upper days don't bloat
+    if (muscle === 'abs') {
+      const nonUpperDays = eligibleDays.filter(({ day }) => {
+        const name = day.day_name.toLowerCase();
+        return name.includes('lower') || name.includes('leg') || name.includes('core') || name.includes('full');
+      });
+      if (nonUpperDays.length > 0) {
+        eligibleDays = nonUpperDays;
+      }
+    }
+
+    // Respect session time budget: prefer days with headroom, skip days already well over budget
+    const timeLimitMultiplier = forceSlot ? 1.12 : 1.02;
+    const withinBudget = eligibleDays.filter((d) => d.currentTime < d.maxSeconds * timeLimitMultiplier);
+    if (withinBudget.length === 0) return 0;
+    eligibleDays = withinBudget;
+
+    // Prefer days that don't already have a direct exercise for this muscle, then most time headroom
+    const withoutDirect = eligibleDays.filter(
+      ({ day }) => !day.exercises.some((ex) => (ex.exercise.primary_muscles ?? []).some((m) => this.normalizeMuscleName(m) === muscle))
+    );
+    const orderedDays = (withoutDirect.length > 0 ? withoutDirect : eligibleDays).sort((a, b) => {
+      const headroomA = a.maxSeconds - a.currentTime;
+      const headroomB = b.maxSeconds - b.currentTime;
+      if (Math.abs(headroomB - headroomA) > 120) return headroomB - headroomA;
+      return a.day.exercises.length - b.day.exercises.length;
+    });
+
+    const dayIndex = orderedDays[0].idx;
+    const host = days[dayIndex];
+
+    // Prevent piling a second isolation for the exact same muscle & equipment onto the same day (e.g. 2 standing calf raises)
+    const hostDirectForMuscle = host.exercises.filter((ex) =>
+      (ex.exercise.primary_muscles ?? []).some((m) => this.normalizeMuscleName(m) === muscle)
+    );
+    if (['calves', 'abs', 'biceps', 'triceps'].includes(muscle) && hostDirectForMuscle.length >= 2) {
+      return 0;
+    }
+
+    const hostEquipForMuscle = new Set(hostDirectForMuscle.map((ex) => ex.exercise.equipment).filter(Boolean));
+    const hostVariations = new Set(host.exercises.map((ex) => ex.exercise.variation_group).filter(Boolean));
+    const hostHasHinge = host.exercises.some((ex) => isAxialHingeExercise(ex.exercise));
+    const hostNameLower = host.day_name.toLowerCase();
+    const isPushOnlyDay = hostNameLower.includes('push') && !hostNameLower.includes('pull');
+    const isPullOnlyDay = hostNameLower.includes('pull') && !hostNameLower.includes('push');
+
+    const dayEquipment = settings.equipment ?? ['bodyweight'];
+    const equipmentSet = new Set(dayEquipment);
+
+    const validCandidates = candidates.filter((c) => {
+      if (used.has(c.exercise.id)) return false;
+      if (c.injury_risk === 'caution') return false;
+      const nameLower = (c.exercise.name_en ?? '').toLowerCase();
+      if (nameLower.includes('jefferson curl')) return false;
+      // Avoid static holds/carries (e.g. Flexed Arm Hang, Farmer's Walk) in dynamic hypertrophy/strength rep slots
+      if (muscle !== 'abs' && c.exercise.force_type === 'static') return false;
+      if (hostHasHinge && isAxialHingeExercise(c.exercise)) return false;
+      if (isPushOnlyDay && c.exercise.force_type === 'pull') return false;
+      if (isPullOnlyDay && c.exercise.force_type === 'push') return false;
+      if (c.exercise.variation_group && muscle !== 'calves' && hostVariations.has(c.exercise.variation_group)) return false;
+      if (c.exercise.mechanic === 'isolation' && c.exercise.equipment && hostEquipForMuscle.has(c.exercise.equipment)) {
+        return false;
+      }
+      if (!this.targetsMuscle(c.exercise, muscle)) return false;
+      return exerciseFitsEquipment(c.exercise.equipment, c.exercise.is_bodyweight, Array.from(equipmentSet));
+    });
+    if (validCandidates.length === 0) return 0;
+
+    // Prefer candidates where this muscle is primary, maintain pull/calf angle diversity
+    const weekHasHorizontal = muscle === 'back' && weekExercises.some((e) => isHorizontalRowExercise(e));
+    const weekHasVertical = muscle === 'back' && weekExercises.some((e) => isVerticalPullExercise(e));
+    const weekCalves = muscle === 'calves'
+      ? weekExercises.filter((e) => (e.primary_muscles ?? []).some((m) => this.normalizeMuscleName(m) === 'calves'))
+      : [];
+    const weekHasSeatedCalf = weekCalves.some((e) => isSeatedCalfExercise(e));
+    const weekHasStandingCalf = weekCalves.some((e) => !isSeatedCalfExercise(e));
+
+    const isPrimaryForMuscle = (ex: DbExercise) =>
+      (ex.primary_muscles ?? []).some((m) => this.normalizeMuscleName(m) === muscle) ? 1 : 0;
+    const angleComplementScore = (ex: DbExercise) => {
+      if (muscle === 'back') {
+        if (weekHasHorizontal && !weekHasVertical) return isVerticalPullExercise(ex) ? 1 : 0;
+        if (weekHasVertical && !weekHasHorizontal) return isHorizontalRowExercise(ex) ? 1 : 0;
+      } else if (muscle === 'calves' && weekCalves.length > 0) {
+        const seated = isSeatedCalfExercise(ex);
+        if (weekHasStandingCalf && !weekHasSeatedCalf) return seated ? 1 : 0;
+        if (weekHasSeatedCalf && !weekHasStandingCalf) return !seated ? 1 : 0;
+      }
+      return 0;
+    };
+
+    const scoredCandidates = [...validCandidates].sort((a, b) => {
+      const primaryDiff = isPrimaryForMuscle(b.exercise) - isPrimaryForMuscle(a.exercise);
+      if (primaryDiff !== 0) return primaryDiff;
+
+      const angleDiff = angleComplementScore(b.exercise) - angleComplementScore(a.exercise);
+      if (angleDiff !== 0) return angleDiff;
+
+      return (b.popularity ?? 0) - (a.popularity ?? 0);
+    });
+
+    const next = scoredCandidates[0];
+    const goal = resolveProgrammingGoal((settings.goal_category[0] as GoalType) ?? 'hypertrophy', host.day_name);
+    const rx = prescriptionFor(goal, next.exercise.mechanic, category, settings.volume_level, settings.difficulty);
+    const maxAccessorySets = this.isFocusMuscle(muscle, settings) && next.exercise.mechanic === 'compound' ? 4 : 3;
+    const sets = Math.max(2, Math.min(maxAccessorySets, rx.sets));
+    host.exercises.push({
+      exercise: next.exercise,
+      sets,
+      reps: rx.reps,
+      rest_seconds: rx.rest,
+      notes: '',
+    });
+    return sets;
+  }
+
+  private fillUnderfilledDays(
+    days: GeneratedProgramDay[],
+    settings: GeneratorSettings,
+    pool: Map<MovementCategory, ExercisePoolEntry[]>
+  ): GeneratedProgramDay[] {
+    const cap = DIFFICULTY_CAPS[settings.difficulty];
+    const minExercisesPerDay = Math.min(4, cap);
+    const equipList = settings.equipment ?? ['bodyweight'];
     const used = new Set<string>();
     for (const day of days) {
       for (const ex of day.exercises) {
@@ -163,36 +344,70 @@ export class VolumeBalancer {
       }
     }
 
-    const dayIndex = days.findIndex((day) => {
-      if (!forceSlot && day.exercises.length >= cap) return false;
-      if (forceSlot && day.exercises.length >= cap + 1) return false;
-      const muscles = this.getMusclesForDayName(day.day_name);
-      return muscles.includes(muscle) || (muscle === 'abs');
-    });
-    if (dayIndex === -1) return;
+    const targets = this.getMuscleTargets(settings);
 
-    const dayEquipment = settings.equipment ?? ['bodyweight'];
-    const equipmentSet = new Set(dayEquipment);
+    for (let i = 0; i < days.length; i++) {
+      const day = days[i];
+      const maxSeconds = this.getTimeLimitForDay(settings, i, day.day_name);
+      if (maxSeconds < 25 * 60) continue;
 
-    const next = candidates.find((c) => {
-      if (used.has(c.exercise.id)) return false;
-      // Avoid adding caution-flagged exercises solely to pad accessory volume
-      if (c.injury_risk === 'caution') return false;
-      if (!this.targetsMuscle(c.exercise, muscle)) return false;
-      return exerciseFitsEquipment(c.exercise.equipment, c.exercise.is_bodyweight, Array.from(equipmentSet));
-    });
-    if (!next) return;
+      const dayLower = day.day_name.toLowerCase();
+      const isPushDay = dayLower.includes('push') && !dayLower.includes('pull');
+      const isPullDay = dayLower.includes('pull') && !dayLower.includes('push');
 
-    const host = days[dayIndex];
-    const goal = resolveProgrammingGoal((settings.goal_category[0] as GoalType) ?? 'hypertrophy', host.day_name);
-    const rx = prescriptionFor(goal, next.exercise.mechanic, category, settings.volume_level, settings.difficulty);
-    host.exercises.push({
-      exercise: next.exercise,
-      sets: Math.min(3, rx.sets),
-      reps: rx.reps,
-      rest_seconds: rx.rest,
-      notes: '',
-    });
+      // Prioritize under-target muscles on this day and skip muscles already at >= 95% of target
+      const dayMuscles = this.getMusclesForDayName(day.day_name)
+        .filter((m) => m !== 'calves' && !(isPushDay && m === 'abs'))
+        .filter((m) => {
+          const t = targets[m as keyof VolumeTargets] ?? 0;
+          return t > 0 && this.weeklyPrimarySets(days, m) < t * 0.95;
+        })
+        .sort((a, b) => {
+          const ta = targets[a as keyof VolumeTargets] || 1;
+          const tb = targets[b as keyof VolumeTargets] || 1;
+          const deficitA = (ta - this.weeklyPrimarySets(days, a)) / ta;
+          const deficitB = (tb - this.weeklyPrimarySets(days, b)) / tb;
+          return deficitB - deficitA;
+        });
+      let attempts = 0;
+
+      while (
+        day.exercises.length < minExercisesPerDay &&
+        this.calculateDayTime(day) < maxSeconds * 0.72 &&
+        attempts < dayMuscles.length
+      ) {
+        const muscle = dayMuscles[attempts % dayMuscles.length];
+        attempts++;
+
+        const category = this.categoryForMuscle(muscle);
+        const candidates = pool.get(category) ?? [];
+        const hostVariations = new Set(day.exercises.map((ex) => ex.exercise.variation_group).filter(Boolean));
+
+        const next = candidates.find((c) => {
+          if (used.has(c.exercise.id)) return false;
+          if (c.injury_risk === 'caution') return false;
+          if (muscle !== 'abs' && c.exercise.force_type === 'static') return false;
+          if (isPushDay && c.exercise.force_type === 'pull') return false;
+          if (isPullDay && c.exercise.force_type === 'push') return false;
+          if (c.exercise.variation_group && muscle !== 'calves' && hostVariations.has(c.exercise.variation_group)) return false;
+          return exerciseFitsEquipment(c.exercise.equipment, c.exercise.is_bodyweight, equipList);
+        });
+
+        if (!next) continue;
+        used.add(next.exercise.id);
+        const goal = resolveProgrammingGoal((settings.goal_category[0] as GoalType) ?? 'hypertrophy', day.day_name);
+        const rx = prescriptionFor(goal, next.exercise.mechanic, category, settings.volume_level, settings.difficulty);
+        day.exercises.push({
+          exercise: next.exercise,
+          sets: Math.max(2, Math.min(3, rx.sets)),
+          reps: rx.reps,
+          rest_seconds: rx.rest,
+          notes: '',
+        });
+      }
+    }
+
+    return days;
   }
 
   private directExercisesForMuscle(
@@ -259,28 +474,138 @@ export class VolumeBalancer {
     pool: Map<MovementCategory, ExercisePoolEntry[]>
   ): GeneratedProgramDay[] {
     const targets = this.getMuscleTargets(settings);
-    // Hard ceiling: 145% of target ensures all volume strictly stays below the 160% Red Zone threshold
-    const MAX_ALLOWED_RATIO = 1.45;
-    // Lower floor: 75% of target ensures all muscles reach at least Moderate/Optimal stimulation
+    // Keep weekly volume within the 70-125% Moderate/Optimal band
+    const MAX_ALLOWED_RATIO = 1.25;
     const MIN_DESIRED_RATIO = 0.75;
 
-    // PASS 1: Upper Ceiling Enforcement (strictly prevent any muscle from ever entering Red Zone)
+    // PASS 1: Upper Ceiling Enforcement
+    this.enforceUpperCeiling(days, targets, MAX_ALLOWED_RATIO);
+
+    // PASS 2: Lower Floor Enforcement (ensure no muscle is left in deep blue <70%, and focus muscles reach ~90%+)
     for (const muscle of MUSCLE_GROUPS) {
       const target = targets[muscle];
       if (!target || target <= 0) continue;
 
+      const isFocus = this.isFocusMuscle(muscle, settings);
       let actual = this.weeklyPrimarySets(days, muscle);
-      const maxAllowedSets = Math.floor(target * MAX_ALLOWED_RATIO);
+      const minDesiredSets = Math.ceil(target * (isFocus ? 0.9 : MIN_DESIRED_RATIO));
+
+      if (actual < minDesiredSets) {
+        let deficit = minDesiredSets - actual;
+
+        // Increase sets on existing direct exercises up to realistic per-exercise caps
+        for (const day of days) {
+          for (const ex of day.exercises) {
+            if (deficit <= 0) break;
+            const isDirect = (calculateExerciseMuscleContributions(ex.exercise)[muscle]?.direct ?? 0) > 0;
+            const cap = this.getMaxSetsForExercise(ex, settings);
+            if (isDirect && ex.sets < cap) {
+              const add = Math.min(cap - ex.sets, Math.ceil(deficit));
+              ex.sets += add;
+              deficit -= add;
+            }
+          }
+        }
+
+        // If still in deficit, add an accessory exercise (and allow 1 more pass for focus muscles)
+        const minThreshold = isFocus ? 1 : 2;
+        if (deficit >= minThreshold) {
+          this.tryAddAccessory(days, muscle, settings, pool, true);
+        }
+      }
+    }
+
+    // PASS 3: Re-enforce ceiling & guarantee no muscle crosses the 160% Recovery Watch threshold
+    this.enforceUpperCeiling(days, targets, MAX_ALLOWED_RATIO);
+    this.preventRecoveryWatch(days, targets, 1.6);
+
+    return days;
+  }
+
+  private preventRecoveryWatch(
+    days: GeneratedProgramDay[],
+    targets: VolumeTargets,
+    hardRatio: number
+  ): void {
+    for (const muscle of MUSCLE_GROUPS) {
+      const target = targets[muscle];
+      if (!target || target <= 0) continue;
+
+      // Floor to nearest 0.5 so rounded secondary sets never cross >160% in MetricsCalculator
+      const hardCap = Math.floor(target * hardRatio * 2) / 2;
+      let actual = this.weeklyPrimarySets(days, muscle);
+      if (actual <= hardCap) continue;
+
+      // Pass A: Trim sets down to 2 on exercises hitting this muscle (isolations & secondary contributors first)
+      const contributors: {
+        day: GeneratedProgramDay;
+        ex: GeneratedProgramExercise;
+        weight: number;
+        isIso: boolean;
+      }[] = [];
+
+      for (const day of days) {
+        for (const ex of day.exercises) {
+          const c = calculateExerciseMuscleContributions(ex.exercise)[muscle];
+          if (!c) continue;
+          const weight = c.direct > 0 ? c.direct : c.indirect;
+          const isIso = ex.exercise.mechanic === 'isolation';
+          contributors.push({ day, ex, weight, isIso });
+        }
+      }
+
+      // Prefer trimming secondary contributors and isolations before primary compounds
+      contributors.sort((a, b) => {
+        if (a.isIso !== b.isIso) return a.isIso ? -1 : 1;
+        return a.weight - b.weight;
+      });
+
+      for (const item of contributors) {
+        if (actual <= hardCap) break;
+        while (item.ex.sets > 2 && actual > hardCap) {
+          item.ex.sets -= 1;
+          actual = this.weeklyPrimarySets(days, muscle);
+        }
+      }
+
+      // Pass B: If still >155% even at 2 sets each, drop a redundant 3rd+ exercise on a day (preferring non-protected isolations/accessories)
+      for (const item of contributors) {
+        if (actual <= hardCap) break;
+        if (item.day.exercises.length <= 3) continue;
+        const p = item.ex.exercise.primary_muscles ?? [];
+        const n = (item.ex.exercise.name_en ?? '').toLowerCase();
+        const isProtected = p.includes('lateral_deltoid') || n.includes('leg curl') || n.includes('leg extension');
+        if (isProtected) continue;
+        const idx = item.day.exercises.indexOf(item.ex);
+        if (idx !== -1) {
+          item.day.exercises.splice(idx, 1);
+          actual = this.weeklyPrimarySets(days, muscle);
+        }
+      }
+    }
+  }
+
+  private enforceUpperCeiling(
+    days: GeneratedProgramDay[],
+    targets: VolumeTargets,
+    maxAllowedRatio: number
+  ): void {
+    for (const muscle of MUSCLE_GROUPS) {
+      const target = targets[muscle];
+      if (!target || target <= 0) continue;
+
+      const actual = this.weeklyPrimarySets(days, muscle);
+      const maxAllowedSets = Math.floor(target * maxAllowedRatio);
 
       if (actual > maxAllowedSets) {
         let excess = actual - maxAllowedSets;
 
-        // Find exercises where this muscle is a DIRECT PRIMARY target
+        // Find exercises where this muscle receives DIRECT hypertrophy credit (1.0x)
         const directList: { day: GeneratedProgramDay; ex: GeneratedProgramExercise; isIso: boolean }[] = [];
         for (const day of days) {
           for (const ex of day.exercises) {
-            const isPrimary = (ex.exercise.primary_muscles ?? []).some((m) => this.normalizeMuscleName(m) === muscle);
-            if (isPrimary) {
+            const isDirect = (calculateExerciseMuscleContributions(ex.exercise)[muscle]?.direct ?? 0) > 0;
+            if (isDirect) {
               const isCompound = ex.exercise.mechanic === 'compound';
               const isIso = ex.exercise.mechanic === 'isolation' || (!isCompound && ['triceps', 'biceps', 'calves', 'abs'].includes(muscle));
               directList.push({ day, ex, isIso });
@@ -291,72 +616,39 @@ export class VolumeBalancer {
         // Sort isolation exercises first so main compounds are preserved
         directList.sort((a, b) => (b.isIso ? 1 : 0) - (a.isIso ? 1 : 0));
 
-        // Step 1: Reduce direct sets down towards 2
+        // Step 1: Reduce isolations towards 2 sets first, and keep compound lifts at >= 3 sets
         for (const item of directList) {
           if (excess <= 0) break;
-          if (item.ex.sets > 2) {
-            const drop = Math.min(item.ex.sets - 2, Math.ceil(excess));
+          const floor = item.isIso ? 2 : 3;
+          if (item.ex.sets > floor) {
+            const drop = Math.min(item.ex.sets - floor, Math.ceil(excess));
             item.ex.sets -= drop;
             excess -= drop;
           }
         }
 
-        // Step 2: If still exceeding and we have multiple direct exercises, remove redundant direct isolation
-        if (excess >= 2 && directList.length > 1) {
+        // Step 2: Only drop a redundant isolation if that day keeps another direct lift for this muscle
+        // and never drop key single-joint region exercises (lateral raises, leg curls, leg extensions)
+        const protectedIso = directList[0]
+          ? (() => {
+              const p = directList[0].ex.exercise.primary_muscles ?? [];
+              const n = (directList[0].ex.exercise.name_en ?? '').toLowerCase();
+              return p.includes('lateral_deltoid') || n.includes('leg curl') || n.includes('leg extension');
+            })()
+          : false;
+        if (excess >= 2 && directList.length > 1 && directList[0].isIso && !protectedIso) {
           const redundant = directList[0];
-          const idx = redundant.day.exercises.indexOf(redundant.ex);
-          if (idx !== -1) {
-            excess -= redundant.ex.sets;
-            redundant.day.exercises.splice(idx, 1);
-          }
-        }
-
-        // Step 3: If still exceeding, allow reducing direct exercise down to 1 set
-        if (excess > 0) {
-          for (const item of directList) {
-            if (excess <= 0) break;
-            if (item.ex.sets > 1) {
-              const drop = Math.min(item.ex.sets - 1, Math.ceil(excess));
-              item.ex.sets -= drop;
-              excess -= drop;
+          const sameDayCount = directList.filter((d) => d.day === redundant.day).length;
+          if (sameDayCount > 1) {
+            const idx = redundant.day.exercises.indexOf(redundant.ex);
+            if (idx !== -1) {
+              excess -= redundant.ex.sets;
+              redundant.day.exercises.splice(idx, 1);
             }
           }
         }
       }
     }
-
-    // PASS 2: Lower Floor Enforcement (ensure no muscle is left in deep blue <70%)
-    for (const muscle of MUSCLE_GROUPS) {
-      const target = targets[muscle];
-      if (!target || target <= 0) continue;
-
-      let actual = this.weeklyPrimarySets(days, muscle);
-      const minDesiredSets = Math.ceil(target * MIN_DESIRED_RATIO);
-
-      if (actual < minDesiredSets) {
-        let deficit = minDesiredSets - actual;
-
-        // Try to increase sets on existing direct exercises up to 4 sets
-        for (const day of days) {
-          for (const ex of day.exercises) {
-            if (deficit <= 0) break;
-            const isPrimary = (ex.exercise.primary_muscles ?? []).some((m) => this.normalizeMuscleName(m) === muscle);
-            if (isPrimary && ex.sets < 4) {
-              const add = Math.min(4 - ex.sets, Math.ceil(deficit));
-              ex.sets += add;
-              deficit -= add;
-            }
-          }
-        }
-
-        // If still in deficit (e.g. Abs has 3 sets, needs 6+), add an accessory exercise
-        if (deficit >= 2) {
-          this.tryAddAccessory(days, muscle, settings, pool, true);
-        }
-      }
-    }
-
-    return days;
   }
 
   private targetsMuscle(exercise: DbExercise, muscle: string): boolean {
@@ -402,35 +694,44 @@ export class VolumeBalancer {
       if (this.calculateDayTime(day) <= maxSeconds) return day;
 
       const exercises = this.orderByRole([...day.exercises]);
+
+      // Stage 1: Trim inflated set counts (4+ -> 3) on non-focus lifts before deleting finishers like calves/abs
+      while (this.calculateDayTime({ ...day, exercises }) > maxSeconds) {
+        const excessCompound = [...exercises].reverse().find((e) => {
+          const norm = this.normalizeMuscleName((e.exercise.primary_muscles ?? [])[0] ?? '');
+          return e.sets > 3 && !this.isFocusMuscle(norm, settings);
+        }) ?? [...exercises].reverse().find((e) => e.sets > 3);
+        if (!excessCompound) break;
+        excessCompound.sets -= 1;
+      }
+
+      // Stage 2: Trim lowest-priority finishers (abs/calves -> isolations -> trailing exercises) when still over budget
       while (exercises.length > 3 && this.calculateDayTime({ ...day, exercises }) > maxSeconds) {
-        const isoIndex = [...exercises].map((e, i) => ({ e, i })).reverse().find((x) => {
+        const finisherIdx = [...exercises].map((e, i) => ({ e, i })).reverse().find((x) => {
           const m = (x.e.exercise.primary_muscles ?? [])[0];
           const norm = m ? this.normalizeMuscleName(m) : '';
-          if (norm === 'abs' || norm === 'calves') return false;
+          return norm === 'abs' || norm === 'calves';
+        });
+        const isoIdx = finisherIdx ?? [...exercises].map((e, i) => ({ e, i })).reverse().find((x) => {
+          const m = (x.e.exercise.primary_muscles ?? [])[0];
+          const norm = m ? this.normalizeMuscleName(m) : '';
+          if (this.isFocusMuscle(norm, settings)) return false;
+          return x.e.exercise.mechanic === 'isolation' || (!x.e.exercise.mechanic && ['triceps', 'biceps'].includes(norm));
+        }) ?? [...exercises].map((e, i) => ({ e, i })).reverse().find((x) => {
+          const m = (x.e.exercise.primary_muscles ?? [])[0];
+          const norm = m ? this.normalizeMuscleName(m) : '';
           return x.e.exercise.mechanic === 'isolation' || (!x.e.exercise.mechanic && ['triceps', 'biceps'].includes(norm));
         });
-        if (isoIndex) {
-          exercises.splice(isoIndex.i, 1);
+        if (isoIdx) {
+          exercises.splice(isoIdx.i, 1);
         } else {
-          const nonCore = [...exercises].map((e, i) => ({ e, i })).reverse().find((x) => {
-            const m = (x.e.exercise.primary_muscles ?? [])[0];
-            return m && this.normalizeMuscleName(m) !== 'abs';
-          });
-          if (nonCore) {
-            exercises.splice(nonCore.i, 1);
-          } else {
-            exercises.pop();
-          }
+          exercises.pop();
         }
       }
 
+      // Stage 3: Final set trim down to 2 sets if still over budget
       while (this.calculateDayTime({ ...day, exercises }) > maxSeconds) {
-        const adjustable = [...exercises].reverse().find((e) => {
-          const m = (e.exercise.primary_muscles ?? [])[0];
-          const norm = m ? this.normalizeMuscleName(m) : '';
-          if (norm === 'abs' && e.sets <= 3) return false;
-          return e.sets > 2;
-        });
+        const adjustable = [...exercises].reverse().find((e) => e.sets > 2);
         if (!adjustable) break;
         adjustable.sets -= 1;
       }
@@ -515,8 +816,19 @@ export class VolumeBalancer {
   }
 
   private musclesOverlap(ex1: DbExercise, ex2: DbExercise): boolean {
-    const a = new Set((ex1.primary_muscles ?? []).map((m) => m.toLowerCase()));
-    return (ex2.primary_muscles ?? []).some((m) => a.has(m.toLowerCase()));
+    const muscles1 = new Set(
+      [...(ex1.primary_muscles ?? []), ...(ex1.secondary_muscles ?? [])].map((m) => m.toLowerCase())
+    );
+    const hasOverlap = [...(ex2.primary_muscles ?? []), ...(ex2.secondary_muscles ?? [])].some((m) =>
+      muscles1.has(m.toLowerCase())
+    );
+    if (hasOverlap) return true;
+
+    const name1 = (ex1.name_en ?? '').toLowerCase();
+    const name2 = (ex2.name_en ?? '').toLowerCase();
+    const isHeavyAxial1 = name1.includes('squat') || name1.includes('deadlift');
+    const isHeavyAxial2 = name2.includes('squat') || name2.includes('deadlift');
+    return isHeavyAxial1 && isHeavyAxial2;
   }
 
   private getMuscleTargets(settings: GeneratorSettings): VolumeTargets {
@@ -549,6 +861,11 @@ export class VolumeBalancer {
     return ['chest', 'back', 'shoulders', 'biceps', 'triceps', 'quads', 'hamstrings', 'glutes', 'calves', 'abs'];
   }
 
+  private isFocusMuscle(muscle: string, settings: GeneratorSettings): boolean {
+    const focus = settings.focus_muscles ?? [];
+    return focus.some((m) => normalizeToMuscleGroup(m) === muscle);
+  }
+
   private normalizeMuscleName(m: string): string {
     return normalizeToMuscleGroup(m);
   }
@@ -576,9 +893,12 @@ export class VolumeBalancer {
 
   private getTimeLimitForDay(settings: GeneratorSettings, dayIndex: number, dayName: string): number {
     const sessionTime = settings.session_time_minutes ?? 60;
-    if (typeof sessionTime === 'number') return sessionTime * 60;
-    const dayKey = String(dayIndex);
-    const nameKey = dayName.split(':').pop()?.trim() ?? dayName;
-    return (sessionTime[dayKey] ?? sessionTime[nameKey] ?? 60) * 60;
+    const rawMinutes =
+      typeof sessionTime === 'number'
+        ? sessionTime
+        : (sessionTime[String(dayIndex)] ?? sessionTime[dayName.split(':').pop()?.trim() ?? dayName] ?? 60);
+    // Reserve ~6 minutes for the 3-drill warm-up sequence when include_warmup is enabled
+    const workingMinutes = settings.include_warmup ? Math.max(12, rawMinutes - 6) : rawMinutes;
+    return workingMinutes * 60;
   }
 }

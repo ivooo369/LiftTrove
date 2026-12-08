@@ -16,28 +16,8 @@ export class ProfileService {
     return this.supabaseService.supabase;
   }
 
-  /**
-   * Fetch full public profile with stats, clone counts, follower counts, and follow status.
-   */
-  async getProfileWithStats(userId: string): Promise<DbProfileWithStats | null> {
-    if (!userId) return null;
-
-    const currentUserId = this.authService.user?.id;
-    const isOwner = currentUserId === userId;
-
-    // 1. Fetch profile record
-    const { data: profile, error } = await this.supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', userId)
-      .maybeSingle();
-
-    if (error) {
-      console.warn('Error fetching profile:', error.message);
-    }
-
-    // Fallback if profile row is not yet initialized
-    const resolvedProfile: DbProfile = profile || {
+  private buildFallbackProfile(userId: string, isOwner: boolean): DbProfile {
+    return {
       id: userId,
       username: isOwner
         ? (this.authService.user?.user_metadata?.['username'] as string) || null
@@ -60,8 +40,36 @@ export class ProfileService {
         : null,
       equipment: ['bodyweight'],
     };
+  }
 
-    // 2. Fetch total clone count and program count
+  /**
+   * Fetch basic profile fields for settings/editor screens without follower or program counts.
+   */
+  async getProfileById(userId: string): Promise<DbProfile | null> {
+    if (!userId) return null;
+    const isOwner = this.authService.user?.id === userId;
+    const { data, error } = await this.supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', userId)
+      .maybeSingle();
+
+    if (error) {
+      console.warn('Error fetching profile:', error.message);
+    }
+
+    return (data as DbProfile | null) || this.buildFallbackProfile(userId, isOwner);
+  }
+
+  /**
+   * Fetch full public profile with stats, clone counts, follower counts, and follow status.
+   */
+  async getProfileWithStats(userId: string): Promise<DbProfileWithStats | null> {
+    if (!userId) return null;
+
+    const currentUserId = this.authService.user?.id;
+    const isOwner = currentUserId === userId;
+
     let programQuery = this.supabase
       .from('workout_programs')
       .select('id, clone_count, is_public')
@@ -71,46 +79,51 @@ export class ProfileService {
       programQuery = programQuery.eq('is_public', true);
     }
 
-    const { data: programs } = await programQuery;
+    const [profileRes, programsRes, followersRes, followingRes, followRecordRes] = await Promise.all([
+      this.supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', userId)
+        .maybeSingle(),
+      programQuery,
+      this.supabase
+        .from('follows')
+        .select('*', { count: 'exact', head: true })
+        .eq('following_id', userId),
+      this.supabase
+        .from('follows')
+        .select('*', { count: 'exact', head: true })
+        .eq('follower_id', userId),
+      currentUserId && !isOwner
+        ? this.supabase
+            .from('follows')
+            .select('follower_id')
+            .eq('follower_id', currentUserId)
+            .eq('following_id', userId)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+    ]);
 
-    const totalClones = (programs || []).reduce(
+    if (profileRes.error) {
+      console.warn('Error fetching profile:', profileRes.error.message);
+    }
+
+    const resolvedProfile: DbProfile =
+      (profileRes.data as DbProfile | null) || this.buildFallbackProfile(userId, isOwner);
+
+    const programs = programsRes.data || [];
+    const totalClones = programs.reduce(
       (sum, p) => sum + (Number(p.clone_count) || 0),
       0
     );
-    const programsCount = (programs || []).length;
-
-    // 3. Fetch followers count
-    const { count: followersCount } = await this.supabase
-      .from('follows')
-      .select('*', { count: 'exact', head: true })
-      .eq('following_id', userId);
-
-    // 4. Fetch following count
-    const { count: followingCount } = await this.supabase
-      .from('follows')
-      .select('*', { count: 'exact', head: true })
-      .eq('follower_id', userId);
-
-    // 5. Check if current user is following this athlete
-    let isFollowing = false;
-    if (currentUserId && !isOwner) {
-      const { data: followRecord } = await this.supabase
-        .from('follows')
-        .select('follower_id')
-        .eq('follower_id', currentUserId)
-        .eq('following_id', userId)
-        .maybeSingle();
-
-      isFollowing = !!followRecord;
-    }
 
     return {
       ...resolvedProfile,
-      followers_count: followersCount || 0,
-      following_count: followingCount || 0,
-      programs_count: programsCount,
+      followers_count: followersRes.count || 0,
+      following_count: followingRes.count || 0,
+      programs_count: programs.length,
       total_clone_count: totalClones,
-      is_following: isFollowing,
+      is_following: !!followRecordRes.data,
     };
   }
 
@@ -138,10 +151,11 @@ export class ProfileService {
       // 1. If username changed, ensure it's not taken by another user
       if (updates.username) {
         const cleanUsername = updates.username.trim().toLowerCase();
+        const escapedUsername = cleanUsername.replace(/[\\%_]/g, '\\$&');
         const { data: existingUser } = await this.supabase
           .from('profiles')
           .select('id')
-          .ilike('username', cleanUsername)
+          .ilike('username', escapedUsername)
           .neq('id', user.id)
           .maybeSingle();
 
@@ -170,7 +184,7 @@ export class ProfileService {
         .upsert({ id: user.id, ...profilePayload });
 
       if (profileError) {
-        console.warn('Profile upsert warning:', profileError.message);
+        return { error: new Error(profileError.message || 'Failed to update profile.') };
       }
 
       // 3. Update auth user metadata so session & AuthService remain completely synced

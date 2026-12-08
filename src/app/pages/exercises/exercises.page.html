@@ -3,7 +3,7 @@
     <div class="page-footer-shell__body library">
       <div class="search-row">
         <ion-searchbar class="library-search" placeholder="Search exercises by name..." [value]="search()"
-          (ionInput)="onSearchChange($event.detail.value)" [debounce]="300" animated>
+          (ionInput)="onSearchChange($event.detail.value)" (ionClear)="onSearchChange('')" [debounce]="0" animated>
         </ion-searchbar>
       </div>
 
@@ -568,8 +568,6 @@
       }
     </div>
 
-    @if (!loading() && exercises().length > 0) {
     <app-footer></app-footer>
-    }
   </div>
 </ion-content>

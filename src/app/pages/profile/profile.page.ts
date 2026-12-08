@@ -1,4 +1,5 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { NavController, AlertController } from '@ionic/angular';
 import { Subscription } from 'rxjs';
 import { AuthService } from '../../services/auth.service';
@@ -6,6 +7,7 @@ import { ProfileService } from '../../services/profile.service';
 import { SupabaseService } from '../../services/supabase.service';
 import { ToastService } from '../../services/toast.service';
 import { AiService } from '../../services/ai.service';
+import { AchievementsService } from '../../services/achievements.service';
 import {
   REPDB_EQUIPMENT_CATEGORIES,
   equipmentIcon,
@@ -46,7 +48,8 @@ export class ProfilePage implements OnInit, OnDestroy {
   isDatePickerOpen = false;
   tempBirthDate = '';
   readonly maxBirthDate = new Date().toISOString().split('T')[0];
-  equipment: string[] = ['bodyweight'];
+  equipment: string[] = [];
+  subscriptionTier: string | null = null;
 
   currentPassword = '';
   newPassword = '';
@@ -84,9 +87,12 @@ export class ProfilePage implements OnInit, OnDestroy {
 
   readonly equipmentCategories = REPDB_EQUIPMENT_CATEGORIES;
 
-  expandedCategories = new Set<string>(['Essentials', 'Common Additions']);
+  expandedCategories = new Set<string>(['My Equipment']);
 
   private avatarSub?: Subscription;
+  private querySub?: Subscription;
+  private skipNextEnterReload = false;
+  private initialLoadPromise: Promise<void> | null = null;
   private loaded: {
     first: string;
     last: string;
@@ -122,13 +128,15 @@ export class ProfilePage implements OnInit, OnDestroy {
   };
 
   constructor(
+    private route: ActivatedRoute,
     private authService: AuthService,
     private profileService: ProfileService,
     private supabaseService: SupabaseService,
     private navCtrl: NavController,
     private alertCtrl: AlertController,
     private toastService: ToastService,
-    public aiService: AiService
+    public aiService: AiService,
+    public achievementsService: AchievementsService
   ) {}
 
   async ngOnInit() {
@@ -136,16 +144,39 @@ export class ProfilePage implements OnInit, OnDestroy {
     this.avatarSub = this.authService.avatarUrl$.subscribe((url) => {
       this.avatarUrl = url;
     });
-    await this.handleAuthUrlParams();
-    await this.loadProfile();
+    this.querySub = this.route.queryParamMap.subscribe((params) => {
+      const tab = params.get('tab');
+      if (tab === 'profile' || tab === 'science' || tab === 'equipment' || tab === 'security') {
+        this.activeTab = tab;
+      }
+    });
+    this.initialLoadPromise = this.initOrRefreshProfile(true);
+    await this.initialLoadPromise;
   }
 
   async ionViewWillEnter() {
-    await this.handleAuthUrlParams();
-    await this.loadProfile();
+    if (this.skipNextEnterReload) {
+      this.skipNextEnterReload = false;
+      if (this.initialLoadPromise) {
+        await this.initialLoadPromise;
+      }
+      return;
+    }
+    await this.initOrRefreshProfile(false);
   }
 
-  async handleAuthUrlParams() {
+  private async initOrRefreshProfile(fromInit: boolean): Promise<void> {
+    if (fromInit) {
+      this.skipNextEnterReload = true;
+    }
+    const handledAuthParams = await this.handleAuthUrlParams();
+    if (!fromInit && !handledAuthParams && (this.busy !== null || this.profileDirty)) {
+      return;
+    }
+    await this.loadProfile(handledAuthParams);
+  }
+
+  async handleAuthUrlParams(): Promise<boolean> {
     const search = window.location.search;
     const hash = window.location.hash;
 
@@ -191,11 +222,13 @@ export class ProfilePage implements OnInit, OnDestroy {
       window.history.replaceState({}, document.title, window.location.origin + window.location.pathname);
       await this.toastService.success('Email confirmation processed!');
     }
+    return handled;
   }
 
   ngOnDestroy() {
     document.removeEventListener('click', this.onDocClick);
     this.avatarSub?.unsubscribe();
+    this.querySub?.unsubscribe();
   }
 
   get user() {
@@ -389,18 +422,20 @@ export class ProfilePage implements OnInit, OnDestroy {
       this.loaded.last !== this.lastName.trim() ||
       this.loaded.username !== this.username.trim() ||
       this.loaded.email !== this.emailInput.trim() ||
-      this.loaded.bio !== this.bio.trim() ||
+      this.loaded.bio !== (this.bio || '').trim() ||
       this.loaded.units !== this.units ||
       this.loaded.gender !== this.gender ||
       this.loaded.birthDate !== (this.birthDate || '') ||
       this.loaded.height !== (this.height != null && !isNaN(Number(this.height)) ? Number(this.height) : null) ||
       this.loaded.weight !== (this.weight != null && !isNaN(Number(this.weight)) ? Number(this.weight) : null) ||
-      JSON.stringify(this.loaded.equipment.sort()) !== JSON.stringify(this.equipment.sort())
+      JSON.stringify([...this.loaded.equipment].sort()) !== JSON.stringify([...this.equipment].sort())
     );
   }
 
-  async loadProfile() {
-    await this.authService.refreshSession();
+  async loadProfile(forceSessionRefresh = false) {
+    if (forceSessionRefresh || !this.authService.session) {
+      await this.authService.refreshSession();
+    }
 
     const meta = (this.user?.user_metadata ?? {}) as Record<string, unknown>;
     const fullName = String(meta?.['full_name'] ?? '');
@@ -419,20 +454,26 @@ export class ProfilePage implements OnInit, OnDestroy {
     this.height = meta?.['height'] != null && !isNaN(Number(meta['height'])) ? Number(meta['height']) : null;
     this.weight = meta?.['weight'] != null && !isNaN(Number(meta['weight'])) ? Number(meta['weight']) : null;
     const savedEq = meta?.['equipment'];
-    this.equipment = Array.isArray(savedEq) && savedEq.length > 0 ? (savedEq as string[]) : ['bodyweight'];
+    this.equipment = Array.isArray(savedEq)
+      ? (savedEq as string[]).filter((e) => e !== 'bodyweight')
+      : [];
 
     // Also load freshest profile from database
     const userId = this.user?.id;
     if (userId) {
-      void this.aiService.loadCredits(userId);
       try {
-        const prof = await this.profileService.getProfileWithStats(userId);
+        const [prof] = await Promise.all([
+          this.profileService.getProfileById(userId),
+          this.aiService.loadCredits(userId),
+          this.achievementsService.refreshContextStats(),
+        ]);
         if (prof) {
           if (prof.username) this.username = prof.username;
           if (prof.bio) this.bio = prof.bio;
           if (prof.birth_date) this.birthDate = prof.birth_date;
           if (prof.height != null) this.height = Number(prof.height);
           if (prof.weight != null) this.weight = Number(prof.weight);
+          this.subscriptionTier = prof.subscription_tier ?? null;
         }
       } catch (err) {
         console.warn('Could not fetch DB profile:', err);
@@ -440,10 +481,12 @@ export class ProfilePage implements OnInit, OnDestroy {
     }
 
     // If user has no username set yet, provide a clean handle suggestion from email prefix
+    let hasUnsavedSuggestion = false;
     if (!this.username && this.email) {
       const suggested = this.email.split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g, '');
       if (suggested && suggested.length >= 3) {
         this.username = suggested;
+        hasUnsavedSuggestion = true;
       }
     }
 
@@ -458,7 +501,7 @@ export class ProfilePage implements OnInit, OnDestroy {
     this.loaded = {
       first,
       last,
-      username: this.username,
+      username: hasUnsavedSuggestion ? '' : this.username,
       email: this.email,
       bio: this.bio,
       units: this.units,
@@ -552,21 +595,34 @@ export class ProfilePage implements OnInit, OnDestroy {
     }
   }
 
-  onHeightImperialChange() {
-    let ft = Number(this.heightFeet);
-    let inch = Number(this.heightInches);
+  onHeightImperialChange(field?: 'ft' | 'in', rawValue?: string | number | null) {
+    if (field === 'ft') {
+      this.heightFeet = rawValue === '' || rawValue == null ? null : Number(rawValue);
+    } else if (field === 'in') {
+      this.heightInches = rawValue === '' || rawValue == null ? null : Number(rawValue);
+    }
+
+    let ft = Math.max(0, Number(this.heightFeet) || 0);
+    let inch = Math.max(0, Number(this.heightInches) || 0);
 
     // If athlete typed e.g. 5.9 into the feet input
     if (this.heightFeet != null && String(this.heightFeet).includes('.')) {
       const parts = String(this.heightFeet).split('.');
-      ft = Number(parts[0]) || 0;
-      inch = Number(parts[1]) || 0;
+      ft = Math.max(0, Number(parts[0]) || 0);
+      inch = Math.max(0, Number(parts[1]) || 0);
       this.heightFeet = ft;
-      this.heightInches = inch;
+    }
+
+    if (inch > 11) {
+      inch = 11;
+      this.heightInches = 11;
+    } else if (this.heightInches != null && Number(this.heightInches) < 0) {
+      inch = 0;
+      this.heightInches = 0;
     }
 
     if (ft > 0 || inch > 0) {
-      this.height = (ft * 12) + (inch || 0);
+      this.height = (ft * 12) + inch;
     } else {
       this.height = null;
     }
@@ -594,12 +650,24 @@ export class ProfilePage implements OnInit, OnDestroy {
   }
 
   onEquipmentToggle(item: string): void {
-    if (item === 'bodyweight') return;
     if (this.equipment.includes(item)) {
       this.equipment = this.equipment.filter(i => i !== item);
     } else {
       this.equipment = [...this.equipment, item];
     }
+  }
+
+  get allEquipmentItems(): string[] {
+    return this.equipmentCategories.reduce<string[]>((acc, c) => acc.concat(c.items), []);
+  }
+
+  areAllEquipmentSelected(): boolean {
+    const all = this.allEquipmentItems;
+    return all.length > 0 && all.every((item) => this.equipment.includes(item));
+  }
+
+  toggleAllEquipment(): void {
+    this.equipment = this.areAllEquipmentSelected() ? [] : [...this.allEquipmentItems];
   }
 
   formatEquipmentName(name: string): string {
@@ -666,7 +734,7 @@ export class ProfilePage implements OnInit, OnDestroy {
       const { error } = await this.profileService.updateProfile({
         full_name: fullName,
         username: cleanUsername,
-        bio: this.bio.trim(),
+        bio: (this.bio || '').trim(),
         units: this.units,
         gender: this.gender || undefined,
         birth_date: this.birthDate ? this.birthDate : null,
@@ -688,6 +756,7 @@ export class ProfilePage implements OnInit, OnDestroy {
   }
 
   async checkEmailStatus() {
+    if (this.busy) return;
     this.busy = 'save';
     try {
       await this.authService.refreshSession();
@@ -705,22 +774,29 @@ export class ProfilePage implements OnInit, OnDestroy {
   }
 
   async cancelPendingEmail() {
-    if (!this.pendingEmail) return;
+    if (this.busy || !this.pendingEmail) return;
     const alert = await this.alertCtrl.create({
       header: 'Cancel Email Change?',
       message: `Cancel the pending request to change your email to "${this.pendingEmail}"? Your email will stay "${this.email}".`,
+      cssClass: 'custom-alert',
       buttons: [
         { text: 'Keep Pending', role: 'cancel' },
         {
           text: 'Yes, Cancel Change',
           role: 'destructive',
+          cssClass: 'alert-danger',
           handler: async () => {
-            const { error } = await this.authService.cancelEmailChange();
-            if (error) {
-              await this.toastService.error(error.message);
-            } else {
-              await this.toastService.success('Email change request cancelled.');
-              await this.loadProfile();
+            this.busy = 'save';
+            try {
+              const { error } = await this.authService.cancelEmailChange();
+              if (error) {
+                await this.toastService.error(error.message);
+              } else {
+                await this.toastService.success('Email change request cancelled.');
+                await this.loadProfile();
+              }
+            } finally {
+              this.busy = null;
             }
           },
         },

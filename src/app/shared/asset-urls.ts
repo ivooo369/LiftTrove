@@ -104,7 +104,23 @@ const REPDB_MUSCLE_SET = new Set([
 ]);
 
 const MUSCLE_IMAGE_MAP: Record<string, string> = {
+  chest: 'pectoralis-major',
+  back: 'latissimus-dorsi',
+  lats: 'latissimus-dorsi',
+  traps: 'trapezius',
+  'lower-back': 'erector-spinae',
+  lower_back: 'erector-spinae',
+  shoulders: 'lateral-deltoid',
+  delts: 'lateral-deltoid',
+  deltoids: 'lateral-deltoid',
+  biceps: 'biceps-brachii',
+  triceps: 'triceps-brachii',
   forearms: 'forearm-flexors',
+  abs: 'rectus-abdominis',
+  core: 'rectus-abdominis',
+  glutes: 'gluteus-maximus',
+  quads: 'quadriceps',
+  calves: 'gastrocnemius',
   quadratus_lumborum: 'erector-spinae',
   'quadratus-lumborum': 'erector-spinae',
 };

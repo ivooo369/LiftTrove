@@ -24,11 +24,8 @@ const routes: Routes = [
       },
       {
         path: 'my-programs',
-        loadChildren: () =>
-          import('../my-programs/my-programs.module').then(
-            (m) => m.MyProgramsPageModule
-          ),
-        canActivate: [AuthGuard],
+        redirectTo: 'discovery',
+        pathMatch: 'full',
       },
       {
         path: 'history',
@@ -36,6 +33,15 @@ const routes: Routes = [
           import('../workout-history/workout-history.module').then(
             (m) => m.WorkoutHistoryPageModule
           ),
+        canActivate: [AuthGuard],
+      },
+      {
+        path: 'achievements',
+        loadComponent: () =>
+          import('../achievements/achievements.page').then(
+            (m) => m.AchievementsPage
+          ),
+        canActivate: [AuthGuard],
       },
       {
         path: 'profile',
@@ -45,6 +51,7 @@ const routes: Routes = [
           ),
       },
       { path: '', redirectTo: 'discovery', pathMatch: 'full' },
+      { path: '**', redirectTo: 'discovery' },
     ],
   },
 ];

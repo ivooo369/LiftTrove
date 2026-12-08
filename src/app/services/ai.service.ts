@@ -1,6 +1,8 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, effect, inject, signal, untracked } from '@angular/core';
 import { SupabaseService } from './supabase.service';
+import { AuthService } from './auth.service';
 import { ToastService } from './toast.service';
+import { AchievementsService } from './achievements.service';
 import type { AiProgramCritique, AiPolishedMetadata, AiExerciseSwapRecommendation, AiParsedPrompt, AiImportedExercise, AiImportedDay, AiImportedRoutine } from '../models/interfaces';
 export type { AiProgramCritique, AiPolishedMetadata, AiExerciseSwapRecommendation, AiParsedPrompt, AiImportedExercise, AiImportedDay, AiImportedRoutine } from '../models/interfaces';
 
@@ -10,12 +12,320 @@ export type { AiProgramCritique, AiPolishedMetadata, AiExerciseSwapRecommendatio
 })
 export class AiService {
   private supabase = inject(SupabaseService).supabase;
+  private authService = inject(AuthService);
   private toast = inject(ToastService);
+  private achievementsService = inject(AchievementsService);
 
   readonly loading = signal<boolean>(false);
   readonly creditsRemaining = signal<number>(5);
   readonly resetAt = signal<string | null>(null);
+  readonly subscriptionTier = signal<string | null>(null);
+  readonly lastInvokeError = signal<string | null>(null);
   readonly totalCredits = 5;
+  private lastUserId: string | null = null;
+
+  constructor() {
+    effect(() => {
+      const uid = this.authService.currentUserId();
+      untracked(() => {
+        if (uid !== this.lastUserId) {
+          this.lastUserId = uid;
+          this.creditsRemaining.set(this.totalCredits);
+          this.resetAt.set(null);
+          this.subscriptionTier.set(null);
+          if (uid) {
+            void this.loadCredits(uid);
+          }
+        }
+      });
+    });
+  }
+
+  private recordSuccessfulAiResponse(data: any): void {
+    if (typeof data?.creditsRemaining === 'number') {
+      this.creditsRemaining.set(data.creditsRemaining);
+    }
+    if (data?.resetAt) {
+      this.resetAt.set(data.resetAt);
+    }
+    if (typeof data?.subscriptionTier === 'string') {
+      this.subscriptionTier.set(data.subscriptionTier);
+    } else if (typeof data?.isPro === 'boolean') {
+      if (data.isPro) {
+        if (this.subscriptionTier() !== 'lifetime') {
+          this.subscriptionTier.set('pro');
+        }
+      } else {
+        this.subscriptionTier.set('free');
+      }
+    }
+    this.achievementsService.markAiFeatureUsed();
+  }
+
+  private formatCountdownSeconds(seconds: number): string {
+    const s = Math.max(1, Math.round(seconds));
+    if (s < 60) return `${s}s`;
+    if (s < 3600) {
+      const mins = Math.floor(s / 60);
+      const rem = s % 60;
+      return rem > 0 ? `${mins}m ${rem}s` : `${mins}m`;
+    }
+    const hrs = Math.floor(s / 3600);
+    const mins = Math.ceil((s % 3600) / 60);
+    return mins > 0 ? `${hrs}h ${mins}m` : `${hrs}h`;
+  }
+
+  private async extractInvokeErrorPayload(error: any, data: any): Promise<any> {
+    if (data && typeof data === 'object' && data.error) {
+      return data;
+    }
+    const ctx = error?.context;
+    if (ctx && typeof ctx.json === 'function') {
+      try {
+        return await ctx.json();
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  private async invokeAiCoach<T>(
+    body: Record<string, unknown>,
+    fallbackError: string,
+    allowCachedCritique = false
+  ): Promise<T | null> {
+    this.loading.set(true);
+    this.lastInvokeError.set(null);
+    try {
+      const { data, error } = await this.supabase.functions.invoke('ai-coach', { body });
+      const errPayload = await this.extractInvokeErrorPayload(error, data);
+
+      if (errPayload?.error === 'OUT_OF_CREDITS') {
+        this.creditsRemaining.set(0);
+        if (errPayload.resetAt) this.resetAt.set(errPayload.resetAt);
+        const msg =
+          errPayload.message || `You have reached your daily AI limit (${this.totalCredits}/day).`;
+        this.lastInvokeError.set(msg);
+        await this.toast.error(msg);
+        return null;
+      }
+
+      if (errPayload?.error === 'RATE_LIMITED') {
+        const countdown =
+          typeof errPayload.retryAfterSeconds === 'number'
+            ? this.formatCountdownSeconds(errPayload.retryAfterSeconds)
+            : '';
+        const msg =
+          errPayload.message ||
+          (countdown
+            ? `Fair-use rate limit reached. Try again in ${countdown}.`
+            : 'Rate limit reached. Please try again shortly.');
+        this.lastInvokeError.set(msg);
+        await this.toast.error(msg);
+        return null;
+      }
+
+      if (error) {
+        throw new Error(errPayload?.error || errPayload?.message || error.message || fallbackError);
+      }
+
+      if (allowCachedCritique && data?.cached) {
+        return data.critique as T;
+      }
+
+      if (data?.success && data?.data) {
+        this.recordSuccessfulAiResponse(data);
+        return data.data as T;
+      }
+
+      throw new Error(data?.error || fallbackError);
+    } catch (err: unknown) {
+      void this.loadCredits();
+      const msg = err instanceof Error ? err.message : fallbackError;
+      this.lastInvokeError.set(msg);
+      await this.toast.error(msg);
+      return null;
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  /**
+   * Check whether the user can spend a Spark without deducting it upfront.
+   * Falls back to reserve_ai_quota if check_ai_quota is not yet migrated.
+   */
+  async preflightSpark(action: string, userId?: string): Promise<{ allowed: boolean; usedLegacyReserve: boolean }> {
+    let uid = userId;
+    if (!uid) {
+      const { data: { user } } = await this.supabase.auth.getUser();
+      uid = user?.id;
+    }
+    if (!uid) {
+      await this.toast.error('Please sign in to use Sparks.');
+      return { allowed: false, usedLegacyReserve: false };
+    }
+
+    this.loading.set(true);
+    try {
+      let usedLegacyReserve = false;
+      let { data, error } = await this.supabase.rpc('check_ai_quota', {
+        p_user_uuid: uid,
+        p_action: action,
+      });
+
+      if (error && /check_ai_quota|could not find|does not exist/i.test(error.message || '')) {
+        usedLegacyReserve = true;
+        const legacyRes = await this.supabase.rpc('reserve_ai_quota', {
+          p_user_uuid: uid,
+          p_action: action,
+        });
+        data = legacyRes.data;
+        error = legacyRes.error;
+      }
+
+      if (error) {
+        await this.toast.error(error.message || 'Failed to verify Sparks balance. Please try again.');
+        return { allowed: false, usedLegacyReserve: false };
+      }
+
+      if (!data?.allowed) {
+        if (data?.error === 'OUT_OF_CREDITS') {
+          this.creditsRemaining.set(0);
+          if (data.reset_at) this.resetAt.set(data.reset_at);
+          await this.toast.error(
+            `You have reached your daily AI limit (${this.totalCredits}/day).`
+          );
+          return { allowed: false, usedLegacyReserve: false };
+        }
+
+        if (data?.error === 'RATE_LIMITED') {
+          const countdown =
+            typeof data.retry_after_seconds === 'number'
+              ? this.formatCountdownSeconds(data.retry_after_seconds)
+              : '';
+          await this.toast.error(
+            countdown
+              ? `Fair-use rate limit reached. Try again in ${countdown}.`
+              : 'Rate limit reached. Please try again shortly.'
+          );
+          return { allowed: false, usedLegacyReserve: false };
+        }
+
+        await this.toast.error(data?.error || 'Could not verify Sparks balance. Please try again.');
+        return { allowed: false, usedLegacyReserve: false };
+      }
+
+      if (usedLegacyReserve) {
+        this.recordSuccessfulAiResponse({
+          creditsRemaining: data.credits_remaining,
+          resetAt: data.reset_at,
+          isPro: data.is_pro,
+          subscriptionTier: data.subscription_tier,
+        });
+      }
+      return { allowed: true, usedLegacyReserve };
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to verify Sparks balance.';
+      await this.toast.error(msg);
+      return { allowed: false, usedLegacyReserve: false };
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  /** Commit 1 Spark deduction only after generation succeeds. */
+  async commitSpark(userId?: string): Promise<void> {
+    let uid = userId;
+    if (!uid) {
+      const { data: { user } } = await this.supabase.auth.getUser();
+      uid = user?.id;
+    }
+    if (!uid) return;
+
+    const { data, error } = await this.supabase.rpc('commit_ai_credit', {
+      p_user_uuid: uid,
+    });
+    if (!error && data) {
+      this.recordSuccessfulAiResponse({
+        creditsRemaining: data.credits_remaining,
+        resetAt: data.reset_at,
+        isPro: data.is_pro,
+        subscriptionTier: data.subscription_tier,
+      });
+    } else {
+      void this.loadCredits(uid);
+    }
+  }
+
+  /**
+   * Atomically reserve/consume 1 Spark for client-side generator actions (free tier)
+   * using the server-side reserve_ai_quota RPC. Pro users pass with 0 Sparks deducted.
+   */
+  async consumeSpark(action: string, userId?: string): Promise<boolean> {
+    let uid = userId;
+    if (!uid) {
+      const { data: { user } } = await this.supabase.auth.getUser();
+      uid = user?.id;
+    }
+    if (!uid) {
+      await this.toast.error('Please sign in to use Sparks.');
+      return false;
+    }
+
+    this.loading.set(true);
+    try {
+      const { data, error } = await this.supabase.rpc('reserve_ai_quota', {
+        p_user_uuid: uid,
+        p_action: action,
+      });
+
+      if (error) {
+        await this.toast.error(error.message || 'Failed to verify Sparks balance. Please try again.');
+        return false;
+      }
+
+      if (!data?.allowed) {
+        if (data?.error === 'OUT_OF_CREDITS') {
+          this.creditsRemaining.set(0);
+          if (data.reset_at) this.resetAt.set(data.reset_at);
+          await this.toast.error(
+            `You have reached your daily AI limit (${this.totalCredits}/day).`
+          );
+          return false;
+        }
+
+        if (data?.error === 'RATE_LIMITED') {
+          const countdown =
+            typeof data.retry_after_seconds === 'number'
+              ? this.formatCountdownSeconds(data.retry_after_seconds)
+              : '';
+          await this.toast.error(
+            countdown
+              ? `Fair-use rate limit reached. Try again in ${countdown}.`
+              : 'Rate limit reached. Please try again shortly.'
+          );
+          return false;
+        }
+
+        await this.toast.error(data?.error || 'Could not consume a Spark. Please try again.');
+        return false;
+      }
+
+      this.recordSuccessfulAiResponse({
+        creditsRemaining: data.credits_remaining,
+        resetAt: data.reset_at,
+        isPro: data.is_pro,
+      });
+      return true;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to verify Sparks balance.';
+      await this.toast.error(msg);
+      return false;
+    } finally {
+      this.loading.set(false);
+    }
+  }
 
   /**
    * Load the user's current daily Sparks balance & next refill timestamp from profiles.
@@ -30,16 +340,29 @@ export class AiService {
     if (!uid) {
       this.creditsRemaining.set(this.totalCredits);
       this.resetAt.set(null);
+      this.subscriptionTier.set(null);
       return;
     }
 
-    const { data, error } = await this.supabase
+    let { data, error } = await this.supabase
       .from('profiles')
-      .select('ai_credits_remaining, ai_credits_reset_at')
+      .select('ai_credits_remaining, ai_credits_reset_at, subscription_tier')
       .eq('id', uid)
       .single();
 
+    if (error && error.message?.toLowerCase().includes('subscription_tier')) {
+      const fallback = await this.supabase
+        .from('profiles')
+        .select('ai_credits_remaining, ai_credits_reset_at')
+        .eq('id', uid)
+        .single();
+      data = fallback.data as any;
+      error = fallback.error;
+    }
+
     if (error || !data) return;
+
+    this.subscriptionTier.set(((data as any).subscription_tier as string | null) ?? null);
 
     const resetIso = (data as any).ai_credits_reset_at as string | null;
     let remaining = typeof (data as any).ai_credits_remaining === 'number'
@@ -83,63 +406,62 @@ export class AiService {
       title: string;
       difficulty: string;
       goalCategory: string[];
+      multiWeek?: {
+        durationWeeks: number;
+        periodizationModel?: string;
+        progressionModel?: string;
+        deloadCadence?: string;
+        volumeRamp?: string;
+        rotateAccessoriesPerBlock?: boolean;
+        mesocycleBlocksCount?: number;
+        progressionSummary?: Array<{
+          week: number;
+          block?: number;
+          phase: string;
+          volumePct: number;
+          targetRpe?: number;
+          loadChangePct?: number;
+        }>;
+        blockSummary?: Array<{
+          block: number;
+          label: string;
+          phase: string;
+          weekStart: number;
+          weekEnd: number;
+          swappedExercises?: Array<{ day: string; from: string; to: string }>;
+        }>;
+      };
       days: Array<{
         name: string;
+        dayOfWeek?: string;
         exercises: Array<{
+          id?: string;
           name: string;
           sets: number;
           reps: string;
+          restSeconds?: number;
+          isWarmup?: boolean;
           targetMuscles?: string[];
+          secondaryMuscles?: string[];
+          mechanic?: string | null;
+          forceType?: string | null;
+          equipment?: string | null;
         }>;
       }>;
     },
     programId?: string,
     forceRefresh = false
   ): Promise<AiProgramCritique | null> {
-    this.loading.set(true);
-    try {
-      const { data, error } = await this.supabase.functions.invoke('ai-coach', {
-        body: {
-          action: 'critique_program',
-          programId,
-          programData,
-          forceRefresh,
-        },
-      });
-
-      if (error) {
-        throw error;
-      }
-
-      if (data?.error === 'OUT_OF_CREDITS') {
-        this.creditsRemaining.set(0);
-        if (data.resetAt) this.resetAt.set(data.resetAt);
-        await this.toast.error(data.message || `You have reached your daily AI limit (${this.totalCredits}/day).`);
-        return null;
-      }
-
-      if (data?.cached) {
-        return data.critique as AiProgramCritique;
-      }
-
-      if (data?.success && data?.data) {
-        if (data.creditsRemaining !== undefined) {
-          this.creditsRemaining.set(data.creditsRemaining);
-        }
-        if (data.resetAt) {
-          this.resetAt.set(data.resetAt);
-        }
-        return data.data as AiProgramCritique;
-      }
-
-      throw new Error(data?.error || 'Failed to generate critique.');
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'AI service unavailable';
-      await this.toast.error(msg);
-      return null;
-    } finally {
-      this.loading.set(false);
-    }
+    return this.invokeAiCoach<AiProgramCritique>(
+      {
+        action: 'critique_program',
+        programId,
+        programData,
+        forceRefresh,
+      },
+      'AI service unavailable',
+      true
+    );
   }
 
   /**
@@ -147,6 +469,10 @@ export class AiService {
    * difficulty rating, and goal tags based on the routine's exercises, volume, and builder criteria.
    */
   async polishMetadata(programData: {
+    durationWeeks?: number;
+    periodizationModel?: string;
+    progressionModel?: string;
+    deloadCadence?: string;
     days: Array<{
       name: string;
       exercises: Array<{
@@ -166,44 +492,13 @@ export class AiService {
     tempo?: boolean;
     splitType?: string;
   }): Promise<AiPolishedMetadata | null> {
-    this.loading.set(true);
-    try {
-      const { data, error } = await this.supabase.functions.invoke('ai-coach', {
-        body: {
-          action: 'polish_metadata',
-          programData,
-        },
-      });
-
-      if (error) {
-        throw error;
-      }
-
-      if (data?.error === 'OUT_OF_CREDITS') {
-        this.creditsRemaining.set(0);
-        if (data.resetAt) this.resetAt.set(data.resetAt);
-        await this.toast.error(data.message || `You have reached your daily AI limit (${this.totalCredits}/day).`);
-        return null;
-      }
-
-      if (data?.success && data?.data) {
-        if (data.creditsRemaining !== undefined) {
-          this.creditsRemaining.set(data.creditsRemaining);
-        }
-        if (data.resetAt) {
-          this.resetAt.set(data.resetAt);
-        }
-        return data.data as AiPolishedMetadata;
-      }
-
-      throw new Error(data?.error || 'Failed to polish metadata.');
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'AI service unavailable';
-      await this.toast.error(msg);
-      return null;
-    } finally {
-      this.loading.set(false);
-    }
+    return this.invokeAiCoach<AiPolishedMetadata>(
+      {
+        action: 'polish_metadata',
+        programData,
+      },
+      'AI service unavailable'
+    );
   }
 
   /**
@@ -229,44 +524,13 @@ export class AiService {
     injuryAreas?: string[];
     equipmentFilter?: string;
   }): Promise<AiExerciseSwapRecommendation | null> {
-    this.loading.set(true);
-    try {
-      const { data, error } = await this.supabase.functions.invoke('ai-coach', {
-        body: {
-          action: 'recommend_exercise_swap',
-          ...payload,
-        },
-      });
-
-      if (error) {
-        throw error;
-      }
-
-      if (data?.error === 'OUT_OF_CREDITS') {
-        this.creditsRemaining.set(0);
-        if (data.resetAt) this.resetAt.set(data.resetAt);
-        await this.toast.error(data.message || `You have reached your daily AI limit (${this.totalCredits}/day).`);
-        return null;
-      }
-
-      if (data?.success && data?.data) {
-        if (data.creditsRemaining !== undefined) {
-          this.creditsRemaining.set(data.creditsRemaining);
-        }
-        if (data.resetAt) {
-          this.resetAt.set(data.resetAt);
-        }
-        return data.data as AiExerciseSwapRecommendation;
-      }
-
-      throw new Error(data?.error || 'Failed to get recommendation.');
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'AI Coach unavailable';
-      await this.toast.error(msg);
-      return null;
-    } finally {
-      this.loading.set(false);
-    }
+    return this.invokeAiCoach<AiExerciseSwapRecommendation>(
+      {
+        action: 'recommend_exercise_swap',
+        ...payload,
+      },
+      'AI Coach unavailable'
+    );
   }
 
   /**
@@ -279,44 +543,13 @@ export class AiService {
       return null;
     }
 
-    this.loading.set(true);
-    try {
-      const { data, error } = await this.supabase.functions.invoke('ai-coach', {
-        body: {
-          action: 'parse_prompt_to_program',
-          prompt: prompt.trim(),
-        },
-      });
-
-      if (error) {
-        throw error;
-      }
-
-      if (data?.error === 'OUT_OF_CREDITS') {
-        this.creditsRemaining.set(0);
-        if (data.resetAt) this.resetAt.set(data.resetAt);
-        await this.toast.error(data.message || `You have reached your daily AI limit (${this.totalCredits}/day).`);
-        return null;
-      }
-
-      if (data?.success && data?.data) {
-        if (data.creditsRemaining !== undefined) {
-          this.creditsRemaining.set(data.creditsRemaining);
-        }
-        if (data.resetAt) {
-          this.resetAt.set(data.resetAt);
-        }
-        return data.data as AiParsedPrompt;
-      }
-
-      throw new Error(data?.error || 'Failed to interpret prompt.');
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'AI Prompt Parser unavailable';
-      await this.toast.error(msg);
-      return null;
-    } finally {
-      this.loading.set(false);
-    }
+    return this.invokeAiCoach<AiParsedPrompt>(
+      {
+        action: 'parse_prompt_to_program',
+        prompt: prompt.trim(),
+      },
+      'AI Prompt Parser unavailable'
+    );
   }
 
   /**
@@ -333,45 +566,14 @@ export class AiService {
       return null;
     }
 
-    this.loading.set(true);
-    try {
-      const { data, error } = await this.supabase.functions.invoke('ai-coach', {
-        body: {
-          action: 'import_routine',
-          rawText: payload.rawText?.trim() || undefined,
-          imageBase64: payload.imageBase64 || undefined,
-          mimeType: payload.mimeType || 'image/jpeg',
-        },
-      });
-
-      if (error) {
-        throw error;
-      }
-
-      if (data?.error === 'OUT_OF_CREDITS') {
-        this.creditsRemaining.set(0);
-        if (data.resetAt) this.resetAt.set(data.resetAt);
-        await this.toast.error(data.message || `You have reached your daily AI limit (${this.totalCredits}/day).`);
-        return null;
-      }
-
-      if (data?.success && data?.data) {
-        if (data.creditsRemaining !== undefined) {
-          this.creditsRemaining.set(data.creditsRemaining);
-        }
-        if (data.resetAt) {
-          this.resetAt.set(data.resetAt);
-        }
-        return data.data as AiImportedRoutine;
-      }
-
-      throw new Error(data?.error || 'Failed to extract routine.');
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'AI routine parser unavailable';
-      await this.toast.error(msg);
-      return null;
-    } finally {
-      this.loading.set(false);
-    }
+    return this.invokeAiCoach<AiImportedRoutine>(
+      {
+        action: 'import_routine',
+        rawText: payload.rawText?.trim() || undefined,
+        imageBase64: payload.imageBase64 || undefined,
+        mimeType: payload.mimeType || 'image/jpeg',
+      },
+      'AI routine parser unavailable'
+    );
   }
 }

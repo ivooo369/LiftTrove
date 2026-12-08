@@ -11,7 +11,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { IonicModule, ModalController } from '@ionic/angular';
-import { Subject, Subscription, debounceTime, distinctUntilChanged } from 'rxjs';
+import { Subject, Subscription, debounceTime } from 'rxjs';
 import { DbExercise, ExerciseFilterOptions, getExerciseThumb } from '../../models/database.types';
 import { formatMuscleList } from '../../shared/muscle-map';
 import { formatEquipmentName } from '../../shared/equipment-icons';
@@ -120,7 +120,7 @@ export class ExercisePickerModalComponent implements OnInit, OnDestroy {
   private readonly visibleTotalCount = signal(0);
   private readonly fetchedRawCount = signal(0);
 
-  private readonly search$ = new Subject<string>();
+  private readonly search$ = new Subject<{ query: string; reload: boolean }>();
   private searchSub?: Subscription;
   private loadRequestId = 0;
 
@@ -137,9 +137,9 @@ export class ExercisePickerModalComponent implements OnInit, OnDestroy {
   ngOnInit() {
     this.activeInjuries.set(normalizeInjuryExclusions(this.excludedMovements));
     this.searchSub = this.search$
-      .pipe(debounceTime(300), distinctUntilChanged())
-      .subscribe((value) => {
-        this.search.set(value);
+      .pipe(debounceTime(300))
+      .subscribe(({ query, reload }) => {
+        if (!reload || query !== this.search()) return;
         void this.load(1);
       });
     void this.loadFilterOptions();
@@ -163,11 +163,15 @@ export class ExercisePickerModalComponent implements OnInit, OnDestroy {
   }
 
   onSearch(value: string | null | undefined) {
-    this.search$.next(value ?? '');
+    const next = value ?? '';
+    if (next === this.search()) return;
+    this.search.set(next);
+    this.search$.next({ query: next, reload: true });
   }
 
   clearSearch() {
     this.search.set('');
+    this.search$.next({ query: '', reload: false });
     void this.load(1);
   }
 
@@ -194,6 +198,7 @@ export class ExercisePickerModalComponent implements OnInit, OnDestroy {
 
   clearAllFilters() {
     this.search.set('');
+    this.search$.next({ query: '', reload: false });
     this.selectedMuscle.set(null);
     this.selectedEquipment.set(null);
     this.openMenu.set(null);

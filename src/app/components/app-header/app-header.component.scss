@@ -81,12 +81,50 @@ ion-toolbar {
   display: none;
 }
 
-/* Mobile hamburger - visible on narrow screens */
-.mobile-hamburger {
+/* Mobile utility actions - visible on narrow screens */
+.mobile-actions {
   display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-right: 0.25rem;
 }
 
-/* Show desktop nav + auth on screens wider than 48rem (768px), hide hamburger */
+.mobile-pro-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: 62.375rem;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(240, 240, 245, 0.88);
+  font-size: 0.8125rem;
+  font-weight: 800;
+  line-height: 1.2;
+  text-decoration: none;
+  transition: all 0.18s ease;
+
+  ion-icon {
+    font-size: 0.9375rem;
+    color: #e5b13a;
+  }
+
+  &.is-active,
+  &:hover {
+    background: rgba(229, 177, 58, 0.16);
+    border-color: rgba(229, 177, 58, 0.45);
+    color: #e5b13a;
+  }
+}
+
+.mobile-signin-btn {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  --padding-start: 0.5rem;
+  --padding-end: 0.5rem;
+}
+
+/* Show desktop nav + auth on screens wider than 48rem (768px), hide mobile utility strip */
 @media (min-width: 48rem) {
   .desktop-nav {
     display: flex;
@@ -99,8 +137,32 @@ ion-toolbar {
     margin-right: 0.5rem;
   }
 
-  .mobile-hamburger {
+  .mobile-actions {
     display: none;
+  }
+}
+
+/* Tablet tightening (768px - 1088px) so all links + auth controls fit cleanly */
+@media (min-width: 48rem) and (max-width: 68rem) {
+  .desktop-nav ion-button {
+    --padding-start: 0.375rem;
+    --padding-end: 0.375rem;
+    font-size: 0.75rem;
+    letter-spacing: 0.02em;
+  }
+
+  .desktop-auth ion-button {
+    --padding-start: 0.425rem;
+    --padding-end: 0.425rem;
+    font-size: 0.75rem;
+  }
+
+  .user-chip {
+    padding: 0.25rem 0.375rem;
+
+    .user-name {
+      display: none;
+    }
   }
 }
 
@@ -149,7 +211,7 @@ ion-item.active {
   pointer-events: none;
 }
 
-/* Logged-in user chip: avatar/icon + name (links to profile) */
+/* Logged-in user chip: avatar/icon + name (opens profile menu) */
 .user-chip {
   display: flex;
   align-items: center;
@@ -157,6 +219,9 @@ ion-item.active {
   margin-right: 0.375rem;
   padding: 0.375rem 0.625rem;
   border-radius: 0.5rem;
+  border: none;
+  background: transparent;
+  font-family: inherit;
   text-decoration: none;
   cursor: pointer;
   transition: background-color 0.15s ease;
@@ -173,15 +238,23 @@ ion-item.active {
     object-fit: cover;
   }
 
+  .user-avatar--pro {
+    border: 1.5px solid #e5b13a;
+    box-shadow: 0 0 0.5rem rgba(229, 177, 58, 0.35);
+  }
+
   .user-avatar-fallback {
     font-size: 1.875rem;
     color: #E5B13A;
   }
 
   .user-name {
+    display: block;
     color: #f0f0f5;
     font-weight: 600;
     font-size: 0.875rem;
+    line-height: 1.25;
+    padding: 0.125rem 0 0.03125rem 0.0625rem;
     max-width: 8.75rem;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -225,6 +298,7 @@ ion-item.active {
   color: #e5b13a;
   font-size: 0.8125rem;
   font-weight: 800;
+  line-height: 1.2;
   text-decoration: none;
   margin-right: 0.375rem;
   transition: all 0.18s ease;
@@ -242,4 +316,8 @@ ion-item.active {
   &.ai-header-chip--mobile {
     margin-right: 0.25rem;
   }
+}
+
+.create-program-btn {
+  margin-right: 0.375rem;
 }

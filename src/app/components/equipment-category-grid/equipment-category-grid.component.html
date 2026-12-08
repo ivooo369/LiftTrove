@@ -14,7 +14,7 @@
 
   @if (expanded) {
     <div class="equip-grid expanded">
-      @for (item of items; track item) {
+      @for (item of sortedItems; track item) {
         <button
           type="button"
           class="equip-item"
@@ -39,7 +39,7 @@
             </span>
           }
 
-          <span class="equip-name">{{ formatName(item) }}</span>
+          <span class="equip-name">{{ formatName(item) }}@if (getCount(item) > 0) {<span class="equip-count">({{ getCount(item) }})</span>}</span>
         </button>
       }
     </div>

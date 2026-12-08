@@ -1,4 +1,4 @@
-import { Injectable, signal, computed, inject } from '@angular/core';
+import { Injectable, signal, computed, inject, effect, untracked } from '@angular/core';
 import { SupabaseService } from './supabase.service';
 import { AuthService } from './auth.service';
 import { ProfileService } from './profile.service';
@@ -7,7 +7,8 @@ import type { DbBodyweightLog } from '../models/interfaces';
 export type { DbBodyweightLog } from '../models/interfaces';
 
 
-const LOCAL_BW_KEY = 'lifttrove_bodyweight_logs';
+const LOCAL_BW_PREFIX = 'lifttrove_bodyweight_logs_';
+const CLOUD_UNAVAILABLE_KEY = 'lifttrove_bw_cloud_unavailable';
 
 @Injectable({
   providedIn: 'root',
@@ -73,22 +74,63 @@ export class BodyweightService {
   });
 
   constructor() {
-    this.initFromLocalStorage();
-    void this.loadLogs();
+    effect(() => {
+      const uid = this.authService.currentUserId();
+      untracked(() => {
+        this.logs.set([]);
+        this.initFromLocalStorage();
+        if (uid) {
+          void this.loadLogs();
+        }
+      });
+    });
+  }
+
+  private getStorageKey(): string {
+    const uid = this.authService.user?.id || 'guest_user';
+    return `${LOCAL_BW_PREFIX}${uid}`;
   }
 
   private initFromLocalStorage(): void {
     try {
-      const raw = localStorage.getItem(LOCAL_BW_KEY);
+      const raw = localStorage.getItem(this.getStorageKey());
       if (raw) {
         this.logs.set(JSON.parse(raw));
       }
     } catch {}
   }
 
-  async loadLogs(): Promise<void> {
+  private isMissingTableError(error: { code?: string; message?: string } | null | undefined): boolean {
+    if (!error) return false;
+    return (
+      error.code === 'PGRST205' ||
+      error.code === '42P01' ||
+      /not found|does not exist|schema cache/i.test(error.message || '')
+    );
+  }
+
+  private isCloudTableMarkedUnavailable(): boolean {
+    try {
+      return localStorage.getItem(CLOUD_UNAVAILABLE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  private setCloudTableUnavailable(unavailable: boolean): void {
+    try {
+      if (unavailable) {
+        localStorage.setItem(CLOUD_UNAVAILABLE_KEY, '1');
+      } else {
+        localStorage.removeItem(CLOUD_UNAVAILABLE_KEY);
+      }
+    } catch {}
+  }
+
+  async loadLogs(forceCloudRetry = false): Promise<void> {
     const user = this.authService.user;
     if (!user) return;
+    if (!forceCloudRetry && this.isCloudTableMarkedUnavailable()) return;
 
     this.loading.set(true);
     try {
@@ -99,9 +141,17 @@ export class BodyweightService {
         .order('logged_at', { ascending: false })
         .limit(100);
 
-      if (!error && data) {
+      if (error) {
+        if (this.isMissingTableError(error)) {
+          this.setCloudTableUnavailable(true);
+        }
+        return;
+      }
+
+      this.setCloudTableUnavailable(false);
+      if (data && this.authService.user?.id === user.id) {
         this.logs.set(data as DbBodyweightLog[]);
-        localStorage.setItem(LOCAL_BW_KEY, JSON.stringify(data));
+        localStorage.setItem(this.getStorageKey(), JSON.stringify(data));
       }
     } catch {
       // Offline fallback: continue with local storage
@@ -134,15 +184,24 @@ export class BodyweightService {
     );
 
     this.logs.set(updated);
-    localStorage.setItem(LOCAL_BW_KEY, JSON.stringify(updated));
+    localStorage.setItem(this.getStorageKey(), JSON.stringify(updated));
 
     // Also update athlete's current profile weight
     if (user) {
       void this.profileService.updateProfile({ weight: newEntry.weight });
-      // Sync log entry to Supabase table (gracefully fails if table not created yet)
-      try {
-        await this.supabase.from('user_bodyweight_logs').insert(newEntry);
-      } catch {}
+      // Sync log entry to Supabase table (gracefully skips if table not created yet)
+      if (!this.isCloudTableMarkedUnavailable()) {
+        try {
+          const { error } = await this.supabase.from('user_bodyweight_logs').insert(newEntry);
+          if (error) {
+            if (this.isMissingTableError(error)) {
+              this.setCloudTableUnavailable(true);
+            } else {
+              console.warn('Failed to sync bodyweight entry:', error.message);
+            }
+          }
+        } catch {}
+      }
     }
 
     void this.toastService.success(`Logged ${newEntry.weight} ${unit}!`);
@@ -151,12 +210,19 @@ export class BodyweightService {
   async deleteLog(id: string): Promise<void> {
     const updated = this.logs().filter((l) => l.id !== id);
     this.logs.set(updated);
-    localStorage.setItem(LOCAL_BW_KEY, JSON.stringify(updated));
+    localStorage.setItem(this.getStorageKey(), JSON.stringify(updated));
 
     const user = this.authService.user;
-    if (user) {
+    if (user && !this.isCloudTableMarkedUnavailable()) {
       try {
-        await this.supabase.from('user_bodyweight_logs').delete().eq('id', id);
+        const { error } = await this.supabase.from('user_bodyweight_logs').delete().eq('id', id);
+        if (error) {
+          if (this.isMissingTableError(error)) {
+            this.setCloudTableUnavailable(true);
+          } else {
+            console.warn('Failed to delete bodyweight entry in cloud:', error.message);
+          }
+        }
       } catch {}
     }
     void this.toastService.info('Weight entry deleted.');

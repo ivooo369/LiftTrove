@@ -21,16 +21,18 @@ export class ActiveWorkoutBarComponent {
   async openFullWorkout(): Promise<void> {
     if (this.isModalOpen) return;
     this.isModalOpen = true;
+    try {
+      const modal = await this.modalCtrl.create({
+        component: ActiveWorkoutModalComponent,
+        cssClass: 'active-workout-modal-fullscreen',
+        backdropDismiss: false,
+      });
 
-    const modal = await this.modalCtrl.create({
-      component: ActiveWorkoutModalComponent,
-      cssClass: 'active-workout-modal-fullscreen',
-      backdropDismiss: false,
-    });
-
-    await modal.present();
-    await modal.onWillDismiss();
-    this.isModalOpen = false;
+      await modal.present();
+      await modal.onWillDismiss();
+    } finally {
+      this.isModalOpen = false;
+    }
   }
 
   formatRestTime(seconds: number | null): string {

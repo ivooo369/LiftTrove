@@ -7,10 +7,6 @@
 
         <!-- Top Navigation Strip -->
         <div class="top-nav-row">
-          <button class="back-btn" (click)="back()" aria-label="Go back" title="Go back">
-            <ion-icon name="arrow-back-outline"></ion-icon>
-            <span>Back</span>
-          </button>
           <span class="nav-brand-title">ATHLETE PROFILE</span>
         </div>
 
@@ -25,7 +21,7 @@
             <h3>Unable to load profile</h3>
             <p>{{ error() }}</p>
             <ion-button fill="outline" color="tertiary" (click)="back()">
-              Return to Discovery
+              Return to Discover
             </ion-button>
           </div>
         } @else if (profile(); as prof) {
@@ -44,6 +40,7 @@
                   @if (prof.username) {
                     <span class="username-pill">@{{ prof.username }}</span>
                   }
+                  <app-pro-badge size="md" [tier]="prof.subscription_tier"></app-pro-badge>
                 </div>
 
                 <div class="badge-row">
@@ -69,12 +66,13 @@
                 <!-- Action Button -->
                 <div class="athlete-actions-row">
                   @if (isOwner()) {
-                    <button class="action-profile-btn action-profile-btn--edit" (click)="editSettings()">
+                    <button type="button" class="action-profile-btn action-profile-btn--edit" (click)="editSettings()">
                       <ion-icon name="settings-outline"></ion-icon>
                       <span>Edit Account & Profile</span>
                     </button>
                   } @else {
                     <button
+                      type="button"
                       class="action-profile-btn"
                       [class.following]="prof.is_following"
                       [disabled]="followBusy()"
@@ -130,6 +128,42 @@
                 </div>
               </div>
             </div>
+
+            <!-- Athlete Achievement Showcase -->
+            @if (showcaseBadges().length > 0) {
+              <div class="athlete-showcase">
+                <div class="showcase-header">
+                  <div class="showcase-title">
+                    <ion-icon name="ribbon-outline"></ion-icon>
+                    <span>FEATURED MEDALLIONS</span>
+                    <span class="showcase-total">{{ unlockedBadgesCount() }} / 16</span>
+                  </div>
+                  @if (isOwner()) {
+                    <button type="button" class="showcase-manage-btn" (click)="openAchievements()">
+                      <span>Manage</span>
+                      <ion-icon name="chevron-forward-outline"></ion-icon>
+                    </button>
+                  }
+                </div>
+                <div class="showcase-grid">
+                  @for (badge of showcaseBadges(); track badge.definition.id) {
+                    <div class="showcase-badge-chip" [class]="'showcase-badge-chip tier-border-' + badge.tier">
+                      <app-achievement-medal
+                        [frame]="badge.definition.frame"
+                        [palette]="badge.definition.palette"
+                        [emblem]="badge.definition.emblem"
+                        [tier]="badge.tier"
+                        [size]="42"
+                      ></app-achievement-medal>
+                      <div class="showcase-badge-meta">
+                        <span class="showcase-badge-name">{{ badge.definition.name }}</span>
+                        <span class="showcase-badge-tier" [class]="'tier-text-' + badge.tier">{{ tierLabel(badge.tier) }}</span>
+                      </div>
+                    </div>
+                  }
+                </div>
+              </div>
+            }
           </div>
 
           <!-- Programs Section with 3 Tabs -->
@@ -137,9 +171,10 @@
             <div class="profile-tabs-header">
               <div class="profile-tab-pills">
                 <button
+                  type="button"
                   class="profile-tab-pill"
                   [class.active]="activeTab() === 'published'"
-                  (click)="activeTab.set('published')"
+                  (click)="setTab('published')"
                 >
                   <ion-icon name="globe-outline"></ion-icon>
                   <span>Published Programs</span>
@@ -148,9 +183,10 @@
 
                 @if (isOwner()) {
                   <button
+                    type="button"
                     class="profile-tab-pill"
                     [class.active]="activeTab() === 'saved'"
-                    (click)="activeTab.set('saved')"
+                    (click)="setTab('saved')"
                   >
                     <ion-icon name="folder-outline"></ion-icon>
                     <span>Saved Programs</span>
@@ -158,9 +194,10 @@
                   </button>
 
                   <button
+                    type="button"
                     class="profile-tab-pill"
                     [class.active]="activeTab() === 'bookmarked'"
-                    (click)="activeTab.set('bookmarked')"
+                    (click)="setTab('bookmarked')"
                   >
                     <ion-icon name="bookmark-outline"></ion-icon>
                     <span>Bookmarked</span>
@@ -180,14 +217,18 @@
                 </div>
               } @else {
                 <div class="programs-grid">
-                  @for (program of publishedPrograms(); track program.id) {
+                  @for (program of pagedPrograms(); track program.id) {
                     <div class="program-col">
                       <app-program-card
                         [program]="program"
                         [isOwner]="isOwner()"
+                        [isBookmarked]="isBookmarked(program.id)"
                         (open)="openProgram($event)"
                         (duplicate)="duplicateProgram($event)"
+                        (delete)="deleteProgram($event)"
+                        (togglePublic)="toggleProgramVisibility($event)"
                         (bookmark)="bookmarkProgram($event)"
+                        (unbookmark)="unbookmarkProgram($event)"
                       ></app-program-card>
                     </div>
                   }
@@ -205,13 +246,15 @@
                 </div>
               } @else {
                 <div class="programs-grid">
-                  @for (program of savedPrograms(); track program.id) {
+                  @for (program of pagedPrograms(); track program.id) {
                     <div class="program-col">
                       <app-program-card
                         [program]="program"
                         [isOwner]="true"
                         (open)="openProgram($event)"
                         (duplicate)="duplicateProgram($event)"
+                        (delete)="deleteProgram($event)"
+                        (togglePublic)="toggleProgramVisibility($event)"
                       ></app-program-card>
                     </div>
                   }
@@ -229,7 +272,7 @@
                 </div>
               } @else {
                 <div class="programs-grid">
-                  @for (program of bookmarkedPrograms(); track program.id) {
+                  @for (program of pagedPrograms(); track program.id) {
                     <div class="program-col">
                       <app-program-card
                         [program]="program"
@@ -243,6 +286,41 @@
                   }
                 </div>
               }
+            }
+
+            @if (totalPages() > 1) {
+              <div class="pagination">
+                <ion-button fill="clear" size="small" [disabled]="page() === 1" (click)="setPage(1)" aria-label="First page">
+                  <ion-icon name="play-back"></ion-icon>
+                </ion-button>
+                <ion-button fill="clear" size="small" [disabled]="page() === 1" (click)="setPage(page() - 1)">
+                  <ion-icon slot="start" name="chevron-back"></ion-icon>
+                  Prev
+                </ion-button>
+                @for (item of paginationItems(); track item.key) {
+                  @if (item.type === 'page') {
+                    <ion-button fill="clear" size="small" [class.page-active]="item.page === page()" (click)="setPage(item.page)">
+                      {{ item.page }}
+                    </ion-button>
+                  } @else {
+                    <ion-button fill="clear" size="small" class="page-ellipsis" (click)="openJumpPrompt(item.suggestedPage)"
+                      title="Go to page..." aria-label="Go to page">
+                      ...
+                    </ion-button>
+                  }
+                }
+                <ion-button fill="clear" size="small" [disabled]="page() === totalPages()" (click)="setPage(page() + 1)">
+                  Next
+                  <ion-icon slot="end" name="chevron-forward"></ion-icon>
+                </ion-button>
+                <ion-button fill="clear" size="small" [disabled]="page() === totalPages()" (click)="setPage(totalPages())"
+                  aria-label="Last page">
+                  <ion-icon name="play-forward"></ion-icon>
+                </ion-button>
+              </div>
+              <p class="page-info">
+                Showing {{ rangeStart() }}-{{ rangeEnd() }} of {{ activeTabPrograms().length }} programs
+              </p>
             }
           </div>
         }
@@ -258,7 +336,7 @@
       <div class="social-modal-shell">
         <div class="social-modal-header">
           <h3>{{ socialModalType() === 'followers' ? 'Followers' : 'Following' }}</h3>
-          <button class="modal-close-btn" (click)="closeSocialModal()" aria-label="Close">
+          <button type="button" class="modal-close-btn" (click)="closeSocialModal()" aria-label="Close">
             <ion-icon name="close-outline"></ion-icon>
           </button>
         </div>
@@ -285,7 +363,10 @@
                     />
                   </div>
                   <div class="item-meta">
-                    <span class="item-name">{{ athlete.full_name || athlete.username || 'Athlete' }}</span>
+                    <div class="item-name-row">
+                      <span class="item-name">{{ athlete.full_name || athlete.username || 'Athlete' }}</span>
+                      <app-pro-badge size="xs" [tier]="athlete.subscription_tier"></app-pro-badge>
+                    </div>
                     @if (athlete.username) {
                       <span class="item-username">@{{ athlete.username }}</span>
                     }

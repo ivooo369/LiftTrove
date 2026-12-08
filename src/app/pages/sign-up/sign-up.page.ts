@@ -27,7 +27,7 @@ export class SignUpPage implements OnInit, OnDestroy {
   isDatePickerOpen = false;
   tempBirthDate = '';
   readonly maxBirthDate = new Date().toISOString().split('T')[0];
-  equipment: string[] = ['bodyweight'];
+  equipment: string[] = [];
   verifyNotice = '';
   accountExists = false;
   showPassword = false;
@@ -120,21 +120,34 @@ private onDocClick = (event: Event) => {
     }
   }
 
-  onHeightImperialChange() {
-    let ft = Number(this.heightFeet);
-    let inch = Number(this.heightInches);
+  onHeightImperialChange(field?: 'ft' | 'in', rawValue?: string | number | null) {
+    if (field === 'ft') {
+      this.heightFeet = rawValue === '' || rawValue == null ? null : Number(rawValue);
+    } else if (field === 'in') {
+      this.heightInches = rawValue === '' || rawValue == null ? null : Number(rawValue);
+    }
+
+    let ft = Math.max(0, Number(this.heightFeet) || 0);
+    let inch = Math.max(0, Number(this.heightInches) || 0);
 
     // If athlete typed e.g. 5.9 into the feet input
     if (this.heightFeet != null && String(this.heightFeet).includes('.')) {
       const parts = String(this.heightFeet).split('.');
-      ft = Number(parts[0]) || 0;
-      inch = Number(parts[1]) || 0;
+      ft = Math.max(0, Number(parts[0]) || 0);
+      inch = Math.max(0, Number(parts[1]) || 0);
       this.heightFeet = ft;
-      this.heightInches = inch;
+    }
+
+    if (inch > 11) {
+      inch = 11;
+      this.heightInches = 11;
+    } else if (this.heightInches != null && Number(this.heightInches) < 0) {
+      inch = 0;
+      this.heightInches = 0;
     }
 
     if (ft > 0 || inch > 0) {
-      this.height = (ft * 12) + (inch || 0);
+      this.height = (ft * 12) + inch;
     } else {
       this.height = null;
     }
@@ -169,12 +182,24 @@ private onDocClick = (event: Event) => {
   }
 
   onEquipmentToggle(item: string): void {
-    if (item === 'bodyweight') return;
     if (this.equipment.includes(item)) {
       this.equipment = this.equipment.filter(i => i !== item);
     } else {
       this.equipment = [...this.equipment, item];
     }
+  }
+
+  get allEquipmentItems(): string[] {
+    return this.equipmentCategories.reduce<string[]>((acc, c) => acc.concat(c.items), []);
+  }
+
+  areAllEquipmentSelected(): boolean {
+    const all = this.allEquipmentItems;
+    return all.length > 0 && all.every((item) => this.equipment.includes(item));
+  }
+
+  toggleAllEquipment(): void {
+    this.equipment = this.areAllEquipmentSelected() ? [] : [...this.allEquipmentItems];
   }
 
   formatEquipmentName(name: string): string {
@@ -273,6 +298,9 @@ private onDocClick = (event: Event) => {
     if (index === 1) {
       return !!(this.height || this.weight || this.birthDate);
     }
+    if (index === 2) {
+      return this.equipment.length > 0;
+    }
     return false;
   }
 
@@ -288,12 +316,8 @@ private onDocClick = (event: Event) => {
       await this.toastService.error('First name must contain a letter.');
       return false;
     }
-    if (last.length < 2) {
+    if (last && (last.length < 2 || !/\p{L}/u.test(last))) {
       await this.toastService.error('Last name must be at least 2 characters.');
-      return false;
-    }
-    if (!/\p{L}/u.test(last)) {
-      await this.toastService.error('Last name must contain a letter.');
       return false;
     }
 
@@ -350,6 +374,10 @@ private onDocClick = (event: Event) => {
   }
 
   async nextStep(): Promise<void> {
+    if (this.currentStep === 0) {
+      const ok = await this.validateStep0();
+      if (!ok) return;
+    }
     if (this.currentStep < this.steps.length - 1) {
       this.currentStep++;
       return;
@@ -363,10 +391,13 @@ private onDocClick = (event: Event) => {
     }
   }
 
-  goToStep(index: number): void {
-    if (index >= 0 && index < this.steps.length) {
-      this.currentStep = index;
+  async goToStep(index: number): Promise<void> {
+    if (index < 0 || index >= this.steps.length) return;
+    if (this.currentStep === 0 && index > 0) {
+      const ok = await this.validateStep0();
+      if (!ok) return;
     }
+    this.currentStep = index;
   }
 
   async signUp() {
@@ -381,14 +412,15 @@ private onDocClick = (event: Event) => {
 
     const first = this.firstName.trim();
     const last = this.lastName.trim();
+    const cleanEmail = this.email.trim().toLowerCase();
     const cleanUsername = this.username.trim().toLowerCase().replace(/^@/, '');
-    const fullName = `${first} ${last}`;
+    const fullName = last ? `${first} ${last}` : first;
 
     this.busy = 'signup';
     try {
       const { data, error, accountExists } =
         await this.authService.signUp(
-          this.email,
+          cleanEmail,
           this.password,
           fullName,
           this.units,
@@ -421,7 +453,7 @@ private onDocClick = (event: Event) => {
         if (this.avatarImage) {
           this.authService.savePendingAvatar(this.avatarImage.dataUrl);
         }
-        this.verifyNotice = this.email;
+        this.verifyNotice = cleanEmail;
         return;
       }
 

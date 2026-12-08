@@ -16,7 +16,10 @@ import { ExerciseService } from '../../services/exercise.service';
 import { equipmentIcon, formatEquipmentName, getAuxiliaryEquipment, registerCustomEquipmentIcons } from '../../shared/equipment-icons';
 import { getEquipmentImageUrl, getMuscleImageUrl } from '../../shared/asset-urls';
 import { formatMuscleName } from '../../shared/muscle-map';
+import { getOrderedTargetMuscles } from '../../services/program-generator/models/generator.types';
 import { MuscleHeatmapComponent } from '../muscle-heatmap/muscle-heatmap.component';
+import { MuscleBreakdownComponent } from '../muscle-breakdown/muscle-breakdown.component';
+import { ExerciseInsightsComponent } from '../exercise-insights/exercise-insights.component';
 import { HoverAnimDirective } from '../hover-anim/hover-anim.directive';
 import { addIcons } from 'ionicons';
 import { CommonModule } from '@angular/common';
@@ -27,7 +30,7 @@ import { CommonModule } from '@angular/common';
   styleUrls: ['./exercise-detail-modal.component.scss'],
   changeDetection: ChangeDetectionStrategy.Default,
   standalone: true,
-  imports: [IonicModule, CommonModule, MuscleHeatmapComponent, HoverAnimDirective],
+  imports: [IonicModule, CommonModule, MuscleHeatmapComponent, MuscleBreakdownComponent, ExerciseInsightsComponent, HoverAnimDirective],
 })
 export class ExerciseDetailModalComponent implements OnInit, OnChanges {
   @Input() exerciseId!: string;
@@ -38,6 +41,7 @@ export class ExerciseDetailModalComponent implements OnInit, OnChanges {
   readonly exercise = signal<DbExercise | null>(null);
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
+  private loadRequestId = 0;
 
   constructor(
     private exerciseService: ExerciseService,
@@ -54,26 +58,33 @@ export class ExerciseDetailModalComponent implements OnInit, OnChanges {
   }
 
   ngOnChanges(changes: SimpleChanges) {
-    if (changes['isOpen'] && this.isOpen && this.exerciseId) {
+    if ((changes['isOpen'] || changes['exerciseId']) && this.isOpen && this.exerciseId) {
       void this.loadExercise(this.exerciseId);
-    }
-    if (changes['exerciseId'] && this.isOpen && this.exerciseId) {
-      void this.loadExercise(this.exerciseId);
+    } else if (changes['isOpen'] && !this.isOpen) {
+      this.loadRequestId++;
+      this.exercise.set(null);
+      this.error.set(null);
+      this.loading.set(false);
     }
   }
 
   async loadExercise(id: string) {
+    const requestId = ++this.loadRequestId;
     this.loading.set(true);
     this.error.set(null);
     try {
       const exercise = await this.exerciseService.getExerciseById(id);
+      if (requestId !== this.loadRequestId) return;
       this.exercise.set(exercise);
     } catch (err) {
+      if (requestId !== this.loadRequestId) return;
       this.error.set(
         err instanceof Error ? err.message : 'Failed to load the exercise'
       );
     } finally {
-      this.loading.set(false);
+      if (requestId === this.loadRequestId) {
+        this.loading.set(false);
+      }
     }
   }
 
@@ -127,6 +138,10 @@ export class ExerciseDetailModalComponent implements OnInit, OnChanges {
 
   formatMuscle(muscle: string): string {
     return formatMuscleName(muscle);
+  }
+
+  orderedMuscles(ex: DbExercise, role: 'primary' | 'secondary'): string[] {
+    return getOrderedTargetMuscles(ex, role);
   }
 
   dismiss() {

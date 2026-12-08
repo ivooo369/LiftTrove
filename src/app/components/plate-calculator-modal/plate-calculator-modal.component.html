@@ -7,7 +7,7 @@
       </div>
     </ion-title>
     <ion-buttons slot="end">
-      <button class="close-btn" (click)="dismiss()" aria-label="Close calculator" title="Close calculator">
+      <button type="button" class="close-btn" (click)="dismiss()" aria-label="Close calculator" title="Close calculator">
         <ion-icon name="close-outline"></ion-icon>
       </button>
     </ion-buttons>
@@ -70,7 +70,7 @@
           <input
             type="number"
             class="weight-input"
-            [value]="targetWeight()"
+            [value]="weightInputText()"
             (input)="onWeightInput($event)"
             step="1"
             min="0"

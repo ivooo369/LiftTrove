@@ -1,0 +1,260 @@
+<app-header></app-header>
+
+<ion-content class="home-content">
+  <div class="page-footer-shell">
+    <div class="page-footer-shell__body">
+
+      <!-- HERO SECTION -->
+      <section class="home-hero">
+        <div class="hero-copy">
+          <div class="hero-eyebrow">
+            <ion-icon name="flash" class="eyebrow-icon"></ion-icon>
+            <span>SMART TRAINING &bull; AI PROGRAMS &bull; LIVE LOGBOOK</span>
+          </div>
+
+          <h1 class="hero-title">
+            Build Smarter Splits.<br />
+            <span class="gradient-text">Track Every Rep &amp; PR.</span>
+          </h1>
+
+          <p class="hero-subtitle">
+            LiftTrove combines an AI &amp; science-driven program architect, day-aware warm-ups,
+            700+ RepDB movement guides, and a fast workout logbook - all in one distraction-free gym hub.
+          </p>
+
+          <div class="hero-actions">
+            @if (isLoggedIn()) {
+            <a routerLink="/programs/new" class="cta-btn cta-primary">
+              <ion-icon name="add-circle-outline"></ion-icon>
+              <span>Create Program</span>
+            </a>
+            } @else {
+            <a routerLink="/auth/sign-up" class="cta-btn cta-primary">
+              <ion-icon name="rocket-outline"></ion-icon>
+              <span>Get Started Free</span>
+            </a>
+            }
+            <a routerLink="/tabs/discovery" class="cta-btn cta-secondary">
+              <ion-icon name="compass-outline"></ion-icon>
+              <span>Explore Programs</span>
+            </a>
+          </div>
+
+          <div class="hero-trust-row">
+            <span><ion-icon name="checkmark-circle"></ion-icon> No cluttered feeds</span>
+            <span><ion-icon name="checkmark-circle"></ion-icon> Free core tracking</span>
+            <span><ion-icon name="checkmark-circle"></ion-icon> Web &amp; mobile ready</span>
+          </div>
+        </div>
+
+        <!-- LIVE SESSION PREVIEW MOCKUP -->
+        <div class="hero-preview" aria-label="LiftTrove Workout Preview">
+          <div class="preview-glow"></div>
+          <div class="preview-shell">
+            <div class="preview-topbar">
+              <div class="preview-title-group">
+                <span class="preview-day-pill">MON &bull; PUSH DAY</span>
+                <h3>Upper Push Hypertrophy</h3>
+              </div>
+              <span class="preview-time-chip">
+                <ion-icon name="time-outline"></ion-icon> ~52 min
+              </span>
+            </div>
+
+            <div class="preview-block preview-warmup">
+              <div class="block-label">
+                <ion-icon name="flame-outline"></ion-icon>
+                <span>SMART WARM-UP</span>
+                <span class="block-count">2 drills</span>
+              </div>
+              <div class="preview-row">
+                <span class="row-name">Thread the Needle Flow</span>
+                <span class="row-rx">2 &times; 8 / side</span>
+              </div>
+              <div class="preview-row">
+                <span class="row-name">Band Pull Apart</span>
+                <span class="row-rx">2 &times; 15</span>
+              </div>
+            </div>
+
+            <div class="preview-block preview-main">
+              <div class="block-label main-label">
+                <ion-icon name="barbell-outline"></ion-icon>
+                <span>MAIN WORKOUT</span>
+                <span class="pr-chip">PR READY</span>
+              </div>
+              <div class="preview-row logged">
+                <span class="check-dot"><ion-icon name="checkmark"></ion-icon></span>
+                <span class="row-name">Barbell Bench Press</span>
+                <span class="row-rx">4 &times; 6-8 &bull; RPE 8</span>
+              </div>
+              <div class="preview-row logged">
+                <span class="check-dot"><ion-icon name="checkmark"></ion-icon></span>
+                <span class="row-name">Incline Dumbbell Press</span>
+                <span class="row-rx">3 &times; 8-12</span>
+              </div>
+              <div class="preview-row">
+                <span class="check-dot pending"></span>
+                <span class="row-name">Cable Lateral Raise</span>
+                <span class="row-rx">3 &times; 12-15</span>
+              </div>
+            </div>
+
+            <div class="preview-volume-strip">
+              <div class="vol-head">
+                <span>Weekly Volume Spectrum</span>
+                <span class="vol-status">OPTIMAL 70-125%</span>
+              </div>
+              <div class="vol-bars">
+                <div class="vol-bar-item">
+                  <span>Chest</span>
+                  <div class="bar-track">
+                    <div class="bar-fill" style="width: 84%"></div>
+                  </div>
+                  <span>105%</span>
+                </div>
+                <div class="vol-bar-item">
+                  <span>Shoulders</span>
+                  <div class="bar-track">
+                    <div class="bar-fill cyan" style="width: 78%"></div>
+                  </div>
+                  <span>96%</span>
+                </div>
+                <div class="vol-bar-item">
+                  <span>Triceps</span>
+                  <div class="bar-track">
+                    <div class="bar-fill purple" style="width: 72%"></div>
+                  </div>
+                  <span>88%</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STATS STRIP -->
+      <section class="stats-strip" aria-label="Platform highlights">
+        @for (stat of stats; track stat.label) {
+        <div class="stat-card">
+          <strong class="stat-value">{{ stat.value }}</strong>
+          <span class="stat-label">{{ stat.label }}</span>
+        </div>
+        }
+      </section>
+
+      <!-- CORE FEATURES BENTO -->
+      <section class="section-block">
+        <header class="section-header">
+          <span class="section-eyebrow">BUILT FOR SERIOUS LIFTERS</span>
+          <h2>Everything You Need to Plan, Train &amp; Progress</h2>
+          <p>Inspired by the cleanest tracking workflows, supercharged with automated volume &amp; warm-up intelligence.
+          </p>
+        </header>
+
+        <div class="features-grid">
+          @for (feat of features; track feat.title) {
+          <article class="feature-card" [attr.data-accent]="feat.accent">
+            <div class="feature-top">
+              <div class="feature-icon-box">
+                <ion-icon [name]="feat.icon"></ion-icon>
+              </div>
+              <span class="feature-badge">{{ feat.badge }}</span>
+            </div>
+
+            <h3>{{ feat.title }}</h3>
+            <p class="feature-desc">{{ feat.description }}</p>
+
+            <ul class="feature-list">
+              @for (item of feat.highlights; track item) {
+              <li>
+                <ion-icon name="checkmark-outline"></ion-icon>
+                <span>{{ item }}</span>
+              </li>
+              }
+            </ul>
+
+            <a [routerLink]="feat.route" class="feature-link">
+              <span>{{ feat.ctaLabel }}</span>
+              <ion-icon name="arrow-forward-outline"></ion-icon>
+            </a>
+          </article>
+          }
+        </div>
+      </section>
+
+      <!-- BUILDER MODES -->
+      <section class="section-block">
+        <header class="section-header">
+          <span class="section-eyebrow">THREE WAYS TO CREATE</span>
+          <h2>Choose How You Design Your Routine</h2>
+          <p>Whether you want a 10-second AI prompt or granular set-by-set control, every builder shares the same RepDB
+            catalog.</p>
+        </header>
+
+        <div class="modes-grid">
+          @for (mode of builderModes; track mode.title) {
+          <a [routerLink]="mode.route" class="mode-card">
+            <div class="mode-head">
+              <span class="mode-icon"><ion-icon [name]="mode.icon"></ion-icon></span>
+              <span class="mode-tag">{{ mode.tag }}</span>
+            </div>
+            <h3>{{ mode.title }}</h3>
+            <p>{{ mode.description }}</p>
+            <span class="mode-arrow">
+              <span>Launch</span>
+              <ion-icon name="chevron-forward-outline"></ion-icon>
+            </span>
+          </a>
+          }
+        </div>
+      </section>
+
+      <!-- HOW IT WORKS -->
+      <section class="section-block">
+        <header class="section-header">
+          <span class="section-eyebrow">SIMPLE WORKFLOW</span>
+          <h2>From Equipment Setup to New PRs in 3 Steps</h2>
+        </header>
+
+        <div class="steps-grid">
+          @for (step of steps; track step.number) {
+          <div class="step-card">
+            <span class="step-num">{{ step.number }}</span>
+            <h3>{{ step.title }}</h3>
+            <p>{{ step.description }}</p>
+          </div>
+          }
+        </div>
+      </section>
+
+      <!-- BOTTOM CTA BANNER -->
+      <section class="bottom-cta">
+        <div class="bottom-cta-content">
+          <h2>Ready to Upgrade Your Training Structure?</h2>
+          <p>Build your first custom split, browse 700+ RepDB exercises, or explore community routines right now.</p>
+          <div class="hero-actions centered">
+            @if (isLoggedIn()) {
+            <a routerLink="/programs/new" class="cta-btn cta-primary">
+              <ion-icon name="sparkles-outline"></ion-icon>
+              <span>Build a Program Now</span>
+            </a>
+            } @else {
+            <a routerLink="/auth/sign-up" class="cta-btn cta-primary">
+              <ion-icon name="person-add-outline"></ion-icon>
+              <span>Create Free Account</span>
+            </a>
+            }
+            <a routerLink="/tabs/exercises" class="cta-btn cta-secondary">
+              <ion-icon name="barbell-outline"></ion-icon>
+              <span>Browse Exercise Library</span>
+            </a>
+          </div>
+        </div>
+      </section>
+
+    </div>
+
+    <app-footer></app-footer>
+  </div>
+</ion-content>
