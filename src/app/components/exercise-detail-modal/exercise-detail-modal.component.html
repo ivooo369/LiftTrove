@@ -38,14 +38,16 @@
               <!-- Media -->
               <div class="media-card" [appHoverAnim]="getImages(ex)" [autoplay]="true" [autoplayInterval]="1000">
                 <div class="exercise-media">
+                  <div class="exercise-frames">
+                    <img class="frame frame-0" [src]="getThumb(ex)" loading="eager" fetchpriority="high" decoding="sync"
+                      alt="{{ ex.name_en }}" />
+                    @if (ex.images.flat?.peak; as peak) {
+                      <img class="frame frame-1" [src]="peak" loading="eager" decoding="sync"
+                        alt="" aria-hidden="true" />
+                    }
+                  </div>
                   @if (ex.difficulty) {
                     <span class="level-badge level-{{ ex.difficulty }}">{{ ex.difficulty }}</span>
-                  }
-                  <img class="frame frame-0" [src]="getThumb(ex)" loading="eager" fetchpriority="high" decoding="async"
-                    alt="{{ ex.name_en }}" />
-                  @if (ex.images.flat?.peak; as peak) {
-                    <img class="frame frame-1" [src]="peak" loading="eager" decoding="async"
-                      alt="" aria-hidden="true" />
                   }
                 </div>
               </div>

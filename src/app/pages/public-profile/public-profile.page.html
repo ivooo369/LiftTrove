@@ -81,6 +81,15 @@
                       <ion-icon [name]="prof.is_following ? 'checkmark-circle-outline' : 'person-add-outline'"></ion-icon>
                       <span>{{ prof.is_following ? 'Following' : 'Follow Athlete' }}</span>
                     </button>
+                    <button
+                      type="button"
+                      class="action-profile-btn action-profile-btn--report"
+                      (click)="reportProfile()"
+                      title="Report inappropriate profile"
+                    >
+                      <ion-icon name="flag-outline"></ion-icon>
+                      <span>Report</span>
+                    </button>
                   }
                 </div>
               </div>

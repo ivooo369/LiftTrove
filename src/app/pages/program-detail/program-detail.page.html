@@ -24,6 +24,9 @@
                 <button type="button" class="action-btn" (click)="exportPdf()" aria-label="Export as PDF" title="Export as PDF">
                   <ion-icon name="document-text-outline"></ion-icon>
                 </button>
+                <button type="button" class="action-btn" (click)="shareProgram()" aria-label="Share program" title="Share program">
+                  <ion-icon name="share-social-outline"></ion-icon>
+                </button>
                 <button type="button" class="action-btn" [class.bookmarked]="isBookmarked()" (click)="toggleBookmark()"
                   [disabled]="!isSignedIn || busyBookmark()" [attr.aria-label]="isBookmarked() ? 'Remove bookmark' : 'Bookmark program'"
                   [title]="isBookmarked() ? 'Remove bookmark' : 'Bookmark program'">
@@ -58,6 +61,10 @@
                           <ion-icon name="document-text-outline"></ion-icon>
                           <span>Export as PDF</span>
                         </button>
+                        <button type="button" class="context-menu-item" (click)="shareProgram(); actionsPopover.dismiss()">
+                          <ion-icon name="share-social-outline"></ion-icon>
+                          <span>Share Program</span>
+                        </button>
                         <div class="context-menu-divider"></div>
                         @if (isOwner()) {
                           <button type="button" class="context-menu-item danger" (click)="deleteProgram(); actionsPopover.dismiss()">
@@ -90,13 +97,13 @@
 
                   @if (!aiCritique() && !aiLoading()) {
                     <button type="button" class="ai-analyze-btn" (click)="generateAiCritique()">
-                      <ion-icon name="sparkles-outline"></ion-icon>
-                      <span>Analyze Program</span>
+                      <ion-icon [name]="(!aiService.isProMember() && aiService.creditsRemaining() <= 0 && aiService.canWatchRewardedAd()) ? 'play-circle-outline' : 'sparkles-outline'"></ion-icon>
+                      <span>{{ (!aiService.isProMember() && aiService.creditsRemaining() <= 0 && aiService.canWatchRewardedAd()) ? (aiService.adCooldownSecondsLeft() > 0 ? 'Watch Video (' + aiService.adCooldownSecondsLeft() + 's)' : 'Watch Video to Analyze (+1 Spark)') : 'Analyze Program' }}</span>
                     </button>
                   } @else if (aiCritique() && !aiLoading()) {
                     <button type="button" class="ai-reanalyze-btn" (click)="generateAiCritique(true)" title="Re-run AI Analysis">
-                      <ion-icon name="refresh-outline"></ion-icon>
-                      <span>Re-analyze</span>
+                      <ion-icon [name]="(!aiService.isProMember() && aiService.creditsRemaining() <= 0 && aiService.canWatchRewardedAd()) ? 'play-circle-outline' : 'refresh-outline'"></ion-icon>
+                      <span>{{ (!aiService.isProMember() && aiService.creditsRemaining() <= 0 && aiService.canWatchRewardedAd()) ? (aiService.adCooldownSecondsLeft() > 0 ? 'Watch Video (' + aiService.adCooldownSecondsLeft() + 's)' : 'Watch Video to Re-analyze (+1 Spark)') : 'Re-analyze' }}</span>
                     </button>
                   }
                 </div>

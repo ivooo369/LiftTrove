@@ -1,4 +1,5 @@
 import { Component } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { NavController } from '@ionic/angular';
 import { AuthService } from '../../services/auth.service';
 import { ToastService } from '../../services/toast.service';
@@ -13,17 +14,28 @@ export class SignInPage {
   email = '';
   password = '';
   showPassword = false;
-busy: 'email' | 'google' | null = null;
+  busy: 'email' | 'google' | null = null;
 
   constructor(
     private authService: AuthService,
     private navCtrl: NavController,
+    private route: ActivatedRoute,
     private toastService: ToastService
   ) {
     // If already signed in, skip this page
     if (authService.session) {
-      this.navCtrl.navigateRoot('/tabs/discovery');
+      this.navCtrl.navigateRoot(this.resolveReturnUrl());
     }
+  }
+
+  private resolveReturnUrl(): string {
+    const raw = this.route.snapshot.queryParamMap.get('returnUrl') || '';
+    return raw.startsWith('/') && !raw.startsWith('//') ? raw : '/tabs/discovery';
+  }
+
+  get signUpQueryParams(): Record<string, string> | null {
+    const raw = this.route.snapshot.queryParamMap.get('returnUrl') || '';
+    return raw.startsWith('/') && !raw.startsWith('//') ? { returnUrl: raw } : null;
   }
 
   async signIn() {
@@ -58,7 +70,7 @@ busy: 'email' | 'google' | null = null;
         await this.toastService.error(error.message);
         return;
       }
-      this.navCtrl.navigateRoot('/tabs/discovery');
+      this.navCtrl.navigateRoot(this.resolveReturnUrl());
     } finally {
       this.busy = null;
     }
@@ -70,7 +82,10 @@ busy: 'email' | 'google' | null = null;
     }
     this.busy = 'google';
     try {
-      const { error } = await this.authService.signInWithGoogle();
+      const returnUrl = this.resolveReturnUrl();
+      const { error } = await this.authService.signInWithGoogle(
+        returnUrl !== '/tabs/discovery' ? returnUrl : undefined
+      );
       if (error) {
         await this.toastService.error(error.message);
       }

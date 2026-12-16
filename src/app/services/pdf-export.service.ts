@@ -1,4 +1,5 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
+import { LoadingController } from '@ionic/angular';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import {
@@ -18,16 +19,32 @@ export type { ExportableExercise, ExportableDay, ExportableProgram } from '../mo
   providedIn: 'root',
 })
 export class PdfExportService {
+  private loadingCtrl = inject(LoadingController);
+
+  private async withLoadingOverlay(fn: () => void): Promise<void> {
+    const loading = await this.loadingCtrl.create({
+      message: 'Preparing your gym sheet...',
+      spinner: 'crescent',
+    });
+    await loading.present();
+    await new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 40)));
+    try {
+      fn();
+    } finally {
+      await loading.dismiss().catch(() => {});
+    }
+  }
+
   /**
    * Export a program loaded on ProgramDetailPage.
    */
-  exportProgramDetail(
+  async exportProgramDetail(
     program: DbWorkoutProgram & {
       days: DbDayWithExercises[];
       author_name?: string | null;
       author_avatar?: string | null;
     }
-  ): void {
+  ): Promise<void> {
     const assignedWeekdays = this.resolveAssignedWeekdays(
       (program.days || []).map((d) => d.day_name),
       program.schedule_days,
@@ -58,13 +75,13 @@ export class PdfExportService {
       })),
     };
 
-    this.generatePdf(exportable);
+    await this.withLoadingOverlay(() => this.generatePdf(exportable));
   }
 
   /**
    * Export a program from the Smart Program Generator preview modal.
    */
-  exportGeneratedProgram(program: GeneratedProgram, authorName = 'Athlete'): void {
+  async exportGeneratedProgram(program: GeneratedProgram, authorName = 'Athlete'): Promise<void> {
     const settings = program.generator_settings;
     const splitType =
       this.formatSplitType(settings?.split_type) ||
@@ -108,7 +125,7 @@ export class PdfExportService {
       })),
     };
 
-    this.generatePdf(exportable);
+    await this.withLoadingOverlay(() => this.generatePdf(exportable));
   }
 
   /**
@@ -756,7 +773,7 @@ export class PdfExportService {
   /**
    * Export athlete workout history and PRs as a clean printable PDF report.
    */
-  exportWorkoutHistoryReport(
+  async exportWorkoutHistoryReport(
     athleteName: string,
     summary: {
       totalWorkouts: number;
@@ -768,8 +785,9 @@ export class PdfExportService {
     prs: DbUserExercisePr[],
     workouts: DbWorkoutLog[],
     unit: 'kg' | 'lbs' = 'kg'
-  ): void {
-    const doc = new jsPDF({
+  ): Promise<void> {
+    await this.withLoadingOverlay(() => {
+      const doc = new jsPDF({
       orientation: 'portrait',
       unit: 'mm',
       format: 'a4',
@@ -847,7 +865,7 @@ export class PdfExportService {
         const dateLabel =
           dt && !Number.isNaN(dt.getTime())
             ? dt.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
-            : '—';
+            : '-';
         return [
           pr.exercise_name,
           `${pr.best_weight} ${pr.unit} (${pr.best_weight_reps} reps)`,
@@ -951,5 +969,6 @@ export class PdfExportService {
     }
 
     doc.save(`lifttrove_progress_report_${new Date().toISOString().slice(0, 10)}.pdf`);
+    });
   }
 }

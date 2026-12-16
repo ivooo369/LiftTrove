@@ -28,6 +28,8 @@ export class HoverAnimDirective implements OnInit, OnChanges, OnDestroy {
   private cachedFrame: HTMLImageElement | null = null;
   private hoverListenersAttached = false;
   private lastImages: string[] = [];
+  private decodedFrame1Src = '';
+  private decodingFrame1 = false;
 
   constructor(
     private el: ElementRef<HTMLElement>,
@@ -64,6 +66,8 @@ export class HoverAnimDirective implements OnInit, OnChanges, OnDestroy {
         this.lastImages = [...next];
         this.cachedFrame0 = null;
         this.cachedFrame = null;
+        this.decodedFrame1Src = '';
+        this.decodingFrame1 = false;
       }
     }
     if (
@@ -95,7 +99,9 @@ export class HoverAnimDirective implements OnInit, OnChanges, OnDestroy {
         ([entry]) => {
           this.isIntersecting = entry.isIntersecting;
           if (entry.isIntersecting) {
-            this.start(mode.interval);
+            if (!this.timer) {
+              this.start(mode.interval);
+            }
           } else {
             this.stop();
           }
@@ -137,12 +143,33 @@ export class HoverAnimDirective implements OnInit, OnChanges, OnDestroy {
     const frame =
       this.cachedFrame ?? this.el.nativeElement.querySelector<HTMLImageElement>('.frame-1');
     this.cachedFrame = frame;
-    if (frame && !frame.complete && frame.loading === 'lazy') {
-      frame.loading = 'eager';
-    }
-    if (frame && typeof frame.decode === 'function') {
-      frame.decode().catch(() => {});
-    }
+    const ensureFrame1Decoded = (img: HTMLImageElement | null) => {
+      if (!img) return;
+      if (!img.complete && img.loading === 'lazy') {
+        img.loading = 'eager';
+      }
+      const src = img.currentSrc || img.src || '';
+      if (!src || this.decodedFrame1Src === src || this.decodingFrame1) {
+        return;
+      }
+      if (typeof img.decode === 'function') {
+        this.decodingFrame1 = true;
+        img.decode().then(
+          () => {
+            this.decodedFrame1Src = src;
+            this.decodingFrame1 = false;
+          },
+          () => {
+            this.decodedFrame1Src = src;
+            this.decodingFrame1 = false;
+          }
+        );
+      } else {
+        this.decodedFrame1Src = src;
+      }
+    };
+
+    ensureFrame1Decoded(frame);
 
     this.ngZone.runOutsideAngular(() => {
       this.timer = setInterval(() => {
@@ -155,8 +182,14 @@ export class HoverAnimDirective implements OnInit, OnChanges, OnDestroy {
         }
         this.cachedFrame0 = f0;
         this.cachedFrame = f;
+        ensureFrame1Decoded(f);
+        const fSrc = f.currentSrc || f.src || '';
         const baseReady = !f0 || (f0.complete && f0.naturalWidth !== 0);
-        if (baseReady && f.complete && f.naturalWidth !== 0) {
+        const frame1Ready =
+          f.complete &&
+          f.naturalWidth !== 0 &&
+          (!this.decodingFrame1 || this.decodedFrame1Src === fSrc);
+        if (baseReady && frame1Ready) {
           this.on = !this.on;
           this.el.nativeElement.classList.toggle('swap', this.on);
         }

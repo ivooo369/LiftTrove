@@ -21,6 +21,10 @@ ion-content {
 
   @media (min-width: 52rem) {
     grid-template-columns: minmax(18rem, 1fr) minmax(20rem, 1.15fr);
+
+    &.profile-hero-section--single {
+      grid-template-columns: 1fr;
+    }
   }
 }
 
@@ -164,6 +168,34 @@ ion-content {
 
 .hero-sparks-action-row {
   margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.hero-sparks-ad-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.625rem 0.875rem;
+  border-radius: 0.625rem;
+  background: linear-gradient(135deg, rgba(46, 204, 113, 0.2), rgba(46, 204, 113, 0.08));
+  border: 1px solid rgba(46, 204, 113, 0.42);
+  color: #5eead4;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: rgba(46, 204, 113, 0.28);
+  }
+
+  &:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+  }
 }
 
 .hero-sparks-pro-btn {
@@ -1053,6 +1085,44 @@ ion-input[type="date"] {
   margin-top: 0.25rem;
 }
 
+/* Moderation Notice Card */
+.moderation-notice-card {
+  background: rgba(255, 118, 117, 0.08);
+  border: 1px solid rgba(255, 118, 117, 0.35);
+  border-radius: 0.875rem;
+  padding: 0.9rem 1.125rem;
+  margin-bottom: 1.25rem;
+  animation: fadeUp 0.25s ease both;
+
+  .moderation-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.0625rem;
+    color: #ff7675;
+    margin-bottom: 0.375rem;
+
+    ion-icon {
+      font-size: 1rem;
+    }
+  }
+
+  .moderation-msg {
+    color: #f0f0f5;
+    font-size: 0.875rem;
+    line-height: 1.45;
+    margin: 0;
+  }
+}
+
+.field.field-disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
 /* Pending Email Card */
 .pending-email-card {
   background: rgba(229, 177, 58, 0.08);
@@ -1154,6 +1224,67 @@ ion-input[type="date"] {
       }
     }
   }
+}
+
+/* Billing Card */
+.billing-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 1rem;
+}
+
+.billing-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.58rem 1rem;
+  border-radius: 0.625rem;
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: all 0.16s ease;
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  &--gold {
+    background: linear-gradient(135deg, #e5b13a 0%, #ca9c33 100%);
+    color: #14141d;
+  }
+
+  &--outline {
+    background: rgba(255, 255, 255, 0.05);
+    border-color: rgba(255, 255, 255, 0.14);
+    color: #f0f0f5;
+
+    &:hover:not(:disabled) {
+      border-color: rgba(229, 177, 58, 0.5);
+      color: #ffd56b;
+    }
+  }
+
+  &--danger {
+    background: rgba(235, 77, 75, 0.12);
+    border-color: rgba(235, 77, 75, 0.4);
+    color: #ff7675;
+
+    &:hover:not(:disabled) {
+      background: rgba(235, 77, 75, 0.22);
+    }
+  }
+}
+
+.billing-hint-note {
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: rgba(240, 240, 245, 0.7);
 }
 
 /* Danger Zone */

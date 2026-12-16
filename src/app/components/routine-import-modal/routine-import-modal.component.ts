@@ -44,7 +44,7 @@ export class RoutineImportModalComponent implements OnDestroy {
   @ViewChild('fileInput') fileInputRef?: ElementRef<HTMLInputElement>;
 
   private routineImporter = inject(RoutineImporterService);
-  private aiService = inject(AiService);
+  readonly aiService = inject(AiService);
   private toastService = inject(ToastService);
   private authService = inject(AuthService);
   private cdr = inject(ChangeDetectorRef);

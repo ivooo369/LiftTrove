@@ -1,4 +1,5 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { NavController } from '@ionic/angular';
 import { AuthService } from '../../services/auth.service';
@@ -26,6 +27,7 @@ export class ResetPasswordPage implements OnInit, OnDestroy {
   constructor(
     private authService: AuthService,
     private navCtrl: NavController,
+    private route: ActivatedRoute,
     private toastService: ToastService
   ) {}
 
@@ -48,9 +50,9 @@ export class ResetPasswordPage implements OnInit, OnDestroy {
   }
 
   private async tryTokenHash() {
-    const tokenHash = new URLSearchParams(window.location.search).get(
-      'token_hash'
-    );
+    const tokenHash =
+      this.route.snapshot.queryParamMap.get('token_hash') ||
+      new URLSearchParams(window.location.search).get('token_hash');
     if (!tokenHash) {
       return;
     }

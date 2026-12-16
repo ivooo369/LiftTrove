@@ -8,12 +8,14 @@ import { SupabaseService } from '../../services/supabase.service';
 import { ToastService } from '../../services/toast.service';
 import { AiService } from '../../services/ai.service';
 import { AchievementsService } from '../../services/achievements.service';
+import { BillingService } from '../../services/billing.service';
 import {
   REPDB_EQUIPMENT_CATEGORIES,
   equipmentIcon,
   formatEquipmentName,
 } from '../../shared/equipment-icons';
 import { getEquipmentImageUrl } from '../../shared/asset-urls';
+import { validateCleanText } from '../../shared/content-moderation';
 
 @Component({
   selector: 'app-profile',
@@ -50,6 +52,27 @@ export class ProfilePage implements OnInit, OnDestroy {
   readonly maxBirthDate = new Date().toISOString().split('T')[0];
   equipment: string[] = [];
   subscriptionTier: string | null = null;
+  avatarLocked = false;
+  usernameLocked = false;
+  strikeCount = 0;
+  bannedUntil: string | null = null;
+
+  get isSuspended(): boolean {
+    return !!this.bannedUntil && new Date(this.bannedUntil).getTime() > Date.now();
+  }
+
+  get suspendedUntilLabel(): string {
+    if (!this.bannedUntil) return '';
+    try {
+      return new Intl.DateTimeFormat('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      }).format(new Date(this.bannedUntil));
+    } catch {
+      return this.bannedUntil.slice(0, 10);
+    }
+  }
 
   currentPassword = '';
   newPassword = '';
@@ -136,7 +159,8 @@ export class ProfilePage implements OnInit, OnDestroy {
     private alertCtrl: AlertController,
     private toastService: ToastService,
     public aiService: AiService,
-    public achievementsService: AchievementsService
+    public achievementsService: AchievementsService,
+    public billingService: BillingService
   ) {}
 
   async ngOnInit() {
@@ -181,9 +205,9 @@ export class ProfilePage implements OnInit, OnDestroy {
     const hash = window.location.hash;
 
     const params = new URLSearchParams(search);
-    const code = params.get('code');
-    const tokenHash = params.get('token_hash');
-    const type = params.get('type');
+    const code = this.route.snapshot.queryParamMap.get('code') || params.get('code');
+    const tokenHash = this.route.snapshot.queryParamMap.get('token_hash') || params.get('token_hash');
+    const type = this.route.snapshot.queryParamMap.get('type') || params.get('type');
 
     let handled = false;
 
@@ -466,14 +490,22 @@ export class ProfilePage implements OnInit, OnDestroy {
           this.profileService.getProfileById(userId),
           this.aiService.loadCredits(userId),
           this.achievementsService.refreshContextStats(),
+          this.billingService.refreshSubscriptionState(),
         ]);
         if (prof) {
-          if (prof.username) this.username = prof.username;
-          if (prof.bio) this.bio = prof.bio;
+          this.username = prof.username ?? '';
+          this.bio = prof.bio ?? '';
           if (prof.birth_date) this.birthDate = prof.birth_date;
           if (prof.height != null) this.height = Number(prof.height);
           if (prof.weight != null) this.weight = Number(prof.weight);
           this.subscriptionTier = prof.subscription_tier ?? null;
+          this.avatarLocked = !!prof.avatar_locked;
+          this.usernameLocked = !!prof.username_locked;
+          this.strikeCount = Number(prof.strike_count ?? 0);
+          this.bannedUntil = prof.banned_until ?? null;
+          if (this.avatarLocked) {
+            this.avatarUrl = '';
+          }
         }
       } catch (err) {
         console.warn('Could not fetch DB profile:', err);
@@ -482,7 +514,7 @@ export class ProfilePage implements OnInit, OnDestroy {
 
     // If user has no username set yet, provide a clean handle suggestion from email prefix
     let hasUnsavedSuggestion = false;
-    if (!this.username && this.email) {
+    if (!this.username && this.email && !this.usernameLocked) {
       const suggested = this.email.split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g, '');
       if (suggested && suggested.length >= 3) {
         this.username = suggested;
@@ -696,6 +728,16 @@ export class ProfilePage implements OnInit, OnDestroy {
       return;
     }
 
+    const nameModErr = validateCleanText(last ? `${first} ${last}` : first, {
+      fieldLabel: 'Name',
+      maxLength: 80,
+      blockLinks: true,
+    });
+    if (nameModErr) {
+      await this.toastService.error(nameModErr);
+      return;
+    }
+
     const cleanUsername = this.username.trim();
     if (cleanUsername) {
       if (cleanUsername.length < 3) {
@@ -706,6 +748,25 @@ export class ProfilePage implements OnInit, OnDestroy {
         await this.toastService.error('Username can only contain letters, numbers, and underscores.');
         return;
       }
+      const userModErr = validateCleanText(cleanUsername, {
+        fieldLabel: 'Username',
+        maxLength: 30,
+        blockLinks: true,
+        isUsername: true,
+      });
+      if (userModErr) {
+        await this.toastService.error(userModErr);
+        return;
+      }
+    }
+
+    const bioModErr = validateCleanText((this.bio || '').trim(), {
+      fieldLabel: 'Bio',
+      maxLength: 500,
+    });
+    if (bioModErr) {
+      await this.toastService.error(bioModErr);
+      return;
     }
 
     const cleanEmail = this.emailInput.trim().toLowerCase();
@@ -733,7 +794,7 @@ export class ProfilePage implements OnInit, OnDestroy {
       const fullName = last ? `${first} ${last}` : first;
       const { error } = await this.profileService.updateProfile({
         full_name: fullName,
-        username: cleanUsername,
+        ...(this.usernameLocked ? {} : { username: cleanUsername }),
         bio: (this.bio || '').trim(),
         units: this.units,
         gender: this.gender || undefined,
@@ -808,11 +869,27 @@ export class ProfilePage implements OnInit, OnDestroy {
   async confirmDeleteAccount() {
     if (this.busy) return;
 
+    let extraWarning = '';
+    const currentTier = this.billingService.effectiveTier();
+    if (currentTier === 'lifetime') {
+      extraWarning = ' Your Lifetime Pro access will also be permanently lost.';
+    } else if (currentTier === 'pro') {
+      if (this.billingService.activeProvider() === 'paddle') {
+        extraWarning = ' Your active Web Pro subscription will also be canceled immediately.';
+      } else if (
+        this.billingService.activeProvider() === 'revenuecat' &&
+        !this.billingService.subscription()?.cancel_at_period_end
+      ) {
+        extraWarning =
+          ' If your Pro plan is billed through Google Play, make sure to cancel it in Google Play as well so you are not billed again.';
+      }
+    }
+
     const alert = await this.alertCtrl.create({
       header: 'Delete Account Permanently?',
       subHeader: 'Warning: This cannot be undone',
       message:
-        'Your profile, published workout programs, and all associated community data will be permanently deleted.',
+        `Your profile, published workout programs, and all associated community data will be permanently deleted.${extraWarning}`,
       cssClass: 'custom-alert',
       buttons: [
         {
@@ -832,7 +909,67 @@ export class ProfilePage implements OnInit, OnDestroy {
     await alert.present();
   }
 
-  private async doDeleteAccount() {
+  get isProOrLifetime(): boolean {
+    const t =
+      this.billingService.effectiveTier() !== 'free'
+        ? this.billingService.effectiveTier()
+        : this.subscriptionTier ?? this.aiService.subscriptionTier();
+    return t === 'pro' || t === 'lifetime';
+  }
+
+  get subscriptionPlanLabel(): string {
+    const tier = this.billingService.effectiveTier();
+    if (tier === 'lifetime') return 'Lifetime Pro';
+    const sub = this.billingService.subscription();
+    if (tier === 'pro') {
+      return sub?.plan_key === 'annual' ? 'Annual Pro' : 'Monthly Pro';
+    }
+    return 'Free Athlete';
+  }
+
+  get subscriptionSourceLabel(): string {
+    const sub = this.billingService.subscription();
+    if (!sub || this.billingService.effectiveTier() === 'free') return '';
+    if (sub.provider === 'paddle') return 'Web (Paddle)';
+    return 'Android (Google Play)';
+  }
+
+  get subscriptionPeriodDate(): string {
+    const iso = this.billingService.subscription()?.current_period_end;
+    if (!iso) return '';
+    try {
+      return new Intl.DateTimeFormat('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      }).format(new Date(iso));
+    } catch {
+      return iso.slice(0, 10);
+    }
+  }
+
+  async confirmCancelSubscription() {
+    const alert = await this.alertCtrl.create({
+      header: 'Cancel Pro Subscription?',
+      message: this.subscriptionPeriodDate
+        ? `Your Pro access stays active until ${this.subscriptionPeriodDate}. You won't be billed again after that date.`
+        : 'Your Pro access stays active until the end of your current billing period.',
+      cssClass: 'custom-alert',
+      buttons: [
+        { text: 'Keep Pro', role: 'cancel' },
+        {
+          text: 'Cancel at Period End',
+          cssClass: 'alert-danger',
+          handler: () => {
+            void this.billingService.cancelPaddleSubscription();
+          },
+        },
+      ],
+    });
+    await alert.present();
+  }
+
+  async doDeleteAccount() {
     this.busy = 'delete';
     try {
       await this.profileService.deleteAccount();

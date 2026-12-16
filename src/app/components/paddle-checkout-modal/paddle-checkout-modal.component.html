@@ -1,0 +1,89 @@
+<div class="checkout-modal-card">
+  <!-- Header -->
+  <div class="modal-header">
+    <div class="modal-title-wrap">
+      <ion-icon name="lock-closed-outline" class="title-icon"></ion-icon>
+      <span class="title-text">LIFTTROVE CHECKOUT</span>
+      <span class="badge-pill">PRO</span>
+    </div>
+    <button type="button" class="close-btn" (click)="dismiss()" aria-label="Close" title="Close">
+      <ion-icon name="close-outline"></ion-icon>
+    </button>
+  </div>
+
+  <!-- Two-Column Body: Order Summary + Paddle Inline Checkout -->
+  <div class="modal-body">
+    <aside class="summary-pane">
+      <div class="summary-kicker">Order summary</div>
+      <div class="summary-headline">
+        <span class="headline-price">{{ displaySummary().totalFormatted }}</span>
+        <span class="headline-note">
+          {{ displaySummary().hasLiveTotals ? 'due today inc. tax' : 'due today' }}
+        </span>
+      </div>
+
+      <div class="plan-line-card">
+        <div class="plan-line-top">
+          <span class="plan-name">{{ displaySummary().planName }}</span>
+          <span class="plan-price">
+            {{ displaySummary().totalFormatted }}
+            <span class="plan-period">{{ displaySummary().periodLabel }}</span>
+          </span>
+        </div>
+        <div class="plan-line-sub">
+          <span>Qty: {{ displaySummary().quantity }}</span>
+          <span>&bull;</span>
+          <span>{{ displaySummary().recurringNote }}</span>
+        </div>
+      </div>
+
+      <div class="totals-breakdown">
+        <div class="total-row">
+          <span>Subtotal</span>
+          <span>{{ displaySummary().subtotalFormatted }}</span>
+        </div>
+        @if (displaySummary().hasDiscount) {
+        <div class="total-row discount">
+          <span>Discount</span>
+          <span>-{{ displaySummary().discountFormatted }}</span>
+        </div>
+        }
+        <div class="total-row">
+          <span>Tax / VAT</span>
+          <span>{{ displaySummary().hasLiveTotals ? displaySummary().taxFormatted : 'Calculated below' }}</span>
+        </div>
+        <div class="total-row grand-total">
+          <span>Due today</span>
+          <span>{{ displaySummary().totalFormatted }}</span>
+        </div>
+      </div>
+
+      <div class="trust-note">
+        <ion-icon name="shield-checkmark-outline"></ion-icon>
+        <span>Secured &amp; tax-handled by Paddle</span>
+      </div>
+    </aside>
+
+    <section class="payment-pane">
+      @if (!frameReady() && !mountFailed()) {
+      <div class="frame-loading">
+        <ion-spinner name="crescent"></ion-spinner>
+        <span>Loading secure payment form...</span>
+      </div>
+      }
+
+      @if (mountFailed()) {
+      <div class="frame-fallback">
+        <p>Could not render the embedded checkout frame in this browser.</p>
+        @if (fallbackCheckoutUrl) {
+        <button type="button" class="fallback-btn" (click)="openHostedFallback()">
+          Continue in Secure Checkout Tab
+        </button>
+        }
+      </div>
+      }
+
+      <div [ngClass]="frameClassName" class="paddle-inline-host" [class.is-hidden]="mountFailed()"></div>
+    </section>
+  </div>
+</div>

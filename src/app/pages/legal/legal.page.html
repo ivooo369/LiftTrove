@@ -1,0 +1,50 @@
+<app-header></app-header>
+
+<ion-content class="legal-content">
+  <div class="page-footer-shell">
+    <div class="page-footer-shell__body">
+      @if (docType$ | async; as activeType) {
+        @let doc = getDoc(activeType);
+        <section class="legal-hero">
+          <div class="hero-eyebrow-pill">
+            <span>{{ doc.eyebrow }}</span>
+          </div>
+          <h1 class="legal-headline">{{ doc.title }}</h1>
+          <p class="legal-updated">{{ doc.updated }}</p>
+
+          <nav class="legal-nav" aria-label="Legal documents">
+            <a routerLink="/terms" class="legal-tab" [class.active]="activeType === 'terms'">Terms of Service</a>
+            <a routerLink="/privacy" class="legal-tab" [class.active]="activeType === 'privacy'">Privacy Policy</a>
+            <a routerLink="/refunds" class="legal-tab" [class.active]="activeType === 'refunds'">Refund Policy</a>
+          </nav>
+        </section>
+
+        <article class="legal-card">
+          <p class="legal-intro">{{ doc.intro }}</p>
+
+          @for (section of doc.sections; track section.heading) {
+          <section class="legal-section">
+            <h2>{{ section.heading }}</h2>
+            @for (para of section.paragraphs; track para) {
+            <p>{{ para }}</p>
+            }
+          </section>
+          }
+
+          <div class="legal-footer-cta">
+            <a routerLink="/pricing" class="cta-btn">
+              <ion-icon name="sparkles-outline"></ion-icon>
+              <span>View Pricing</span>
+            </a>
+            <a routerLink="/contact" class="cta-btn cta-btn--secondary">
+              <ion-icon name="mail-outline"></ion-icon>
+              <span>Contact Support</span>
+            </a>
+          </div>
+        </article>
+      }
+    </div>
+
+    <app-footer></app-footer>
+  </div>
+</ion-content>

@@ -1,8 +1,9 @@
-import { Component, OnInit, signal, inject } from '@angular/core';
+import { Component, OnInit, computed, inject } from '@angular/core';
 import { Router } from '@angular/router';
+import { AlertController } from '@ionic/angular';
 import { AuthService } from '../../services/auth.service';
+import { BillingPlanKey, BillingService } from '../../services/billing.service';
 import { ToastService } from '../../services/toast.service';
-import { SupabaseService } from '../../services/supabase.service';
 import type { PricingPlan } from '../../models/interfaces';
 export type { PricingPlan } from '../../models/interfaces';
 
@@ -16,12 +17,30 @@ export type { PricingPlan } from '../../models/interfaces';
 export class PricingPage implements OnInit {
   private router = inject(Router);
   readonly authService = inject(AuthService);
+  readonly billingService = inject(BillingService);
+  private alertCtrl = inject(AlertController);
   private toast = inject(ToastService);
-  private supabase = inject(SupabaseService).supabase;
 
-  readonly expandedFaq = signal<number | null>(null);
-  readonly userTier = signal<'free' | 'pro' | 'lifetime'>('free');
-  readonly isProcessing = signal<boolean>(false);
+  expandedFaq: number | null = null;
+  readonly userTier = this.billingService.effectiveTier;
+  readonly subscription = this.billingService.subscription;
+  readonly activeProvider = this.billingService.activeProvider;
+  readonly activePlanKey = this.billingService.activePlanKey;
+  readonly isProcessing = computed(() => this.billingService.busyAction() !== null);
+
+  readonly renewalDateLabel = computed(() => {
+    const end = this.subscription()?.current_period_end;
+    if (!end) return '';
+    try {
+      return new Intl.DateTimeFormat('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      }).format(new Date(end));
+    } catch {
+      return end.slice(0, 10);
+    }
+  });
 
   readonly plans: PricingPlan[] = [
     {
@@ -37,7 +56,7 @@ export class PricingPage implements OnInit {
       ctaText: 'Select Monthly Plan',
     },
     {
-      id: 'yearly',
+      id: 'annual',
       name: 'Annual Pro',
       badge: 'ANNUAL BILLING',
       tagline: 'Full Pro access billed once per year.',
@@ -50,7 +69,7 @@ export class PricingPage implements OnInit {
     },
     {
       id: 'lifetime',
-      name: 'Lifetime Pass',
+      name: 'Lifetime Pro',
       badge: 'ONE-TIME PAYMENT',
       tagline: 'Full Pro access forever with a single payment.',
       priceDisplay: '$59.99',
@@ -123,8 +142,8 @@ export class PricingPage implements OnInit {
       a: 'Free users receive 5 complimentary sparks every day. If you need more, you can watch a quick 15-30s rewarded video ad to receive +1 permanent banked spark. There is a 60-second cooldown between videos. Pro subscribers bypass all ads and cooldowns completely.',
     },
     {
-      q: 'How does the Lifetime Pass work?',
-      a: 'The Lifetime Pass is a single, one-time payment of $59.99. You will never be billed again. You get immediate, permanent access to all current Pro features and all future updates and additions across Android and Web.',
+      q: 'How does Lifetime Pro work?',
+      a: 'Lifetime Pro is a single, one-time payment of $59.99. You will never be billed again. You get immediate, permanent access to all current Pro features and all future updates and additions across Android and Web.',
     },
     {
       q: 'Can I upgrade from Monthly to Annual or Lifetime later?',
@@ -133,41 +152,74 @@ export class PricingPage implements OnInit {
   ];
 
   async ngOnInit() {
-    await this.checkCurrentTier();
+    await Promise.all([
+      this.billingService.refreshSubscriptionState(),
+      this.billingService.loadMobileStorePrices(),
+    ]);
   }
 
-  async checkCurrentTier() {
-    const user = this.authService.user;
-    if (!user) {
-      this.userTier.set('free');
-      return;
-    }
+  async ionViewWillEnter() {
+    await Promise.all([
+      this.billingService.refreshSubscriptionState(),
+      this.billingService.loadMobileStorePrices(),
+    ]);
+  }
 
-    try {
-      const { data } = await this.supabase
-        .from('profiles')
-        .select('subscription_tier')
-        .eq('id', user.id)
-        .maybeSingle();
-
-      if (data && (data as any).subscription_tier) {
-        this.userTier.set((data as any).subscription_tier);
-      }
-    } catch {
-      this.userTier.set('free');
-    }
+  storePrice(planKey: PricingPlan['id']): string | null {
+    return this.billingService.storePrices()[planKey as BillingPlanKey] ?? null;
   }
 
   toggleFaq(index: number) {
-    if (this.expandedFaq() === index) {
-      this.expandedFaq.set(null);
-    } else {
-      this.expandedFaq.set(index);
+    this.expandedFaq = this.expandedFaq === index ? null : index;
+  }
+
+  isCrossPlatformLocked(planKey?: BillingPlanKey): boolean {
+    const owner = this.activeProvider();
+    if (!owner) return false;
+    const isCrossPlatform =
+      (!this.billingService.isNative && owner === 'revenuecat') ||
+      (this.billingService.isNative && owner === 'paddle');
+    if (!isCrossPlatform) return false;
+    if (planKey === 'lifetime' && this.subscription()?.cancel_at_period_end) {
+      return false;
     }
+    return true;
+  }
+
+  isPlanDisabled(planKey: BillingPlanKey): boolean {
+    if (this.isProcessing() || this.userTier() === 'lifetime') return true;
+    if (this.isCrossPlatformLocked(planKey)) return true;
+    const sub = this.subscription();
+    if (this.activePlanKey() === planKey && !sub?.cancel_at_period_end) return true;
+    return false;
+  }
+
+  planCtaText(plan: PricingPlan): string {
+    const planKey = plan.id as BillingPlanKey;
+    if (this.userTier() === 'lifetime') {
+      return planKey === 'lifetime' ? 'Current Plan (Active)' : 'Included in Lifetime';
+    }
+    if (this.isCrossPlatformLocked(planKey)) {
+      return this.activeProvider() === 'revenuecat' ? 'Managed on Google Play' : 'Managed on Web';
+    }
+    const currentKey = this.activePlanKey();
+    const sub = this.subscription();
+    if (currentKey === planKey) {
+      return sub?.cancel_at_period_end ? 'Resume Plan' : 'Current Plan (Active)';
+    }
+    if (currentKey === 'monthly' && planKey === 'annual') {
+      return 'Switch to Annual Pro';
+    }
+    if (currentKey === 'annual' && planKey === 'monthly') {
+      return 'Switch to Monthly Pro';
+    }
+    return plan.ctaText;
   }
 
   async selectPlan(plan: PricingPlan) {
-    if (this.isProcessing() || this.userTier() === 'lifetime') return;
+    const planKey = plan.id as BillingPlanKey;
+    if (this.isPlanDisabled(planKey)) return;
+
     if (!this.authService.session) {
       await this.toast.info('Please sign in or create an account to activate your subscription.');
       void this.router.navigate(['/auth/sign-in'], {
@@ -176,13 +228,98 @@ export class PricingPage implements OnInit {
       return;
     }
 
-    this.isProcessing.set(true);
-    try {
-      await this.toast.success(
-        `Selected ${plan.name} (${plan.priceDisplay}). Launching secure checkout...`
-      );
-    } finally {
-      this.isProcessing.set(false);
+    const sub = this.subscription();
+    if (this.activePlanKey() === planKey && sub?.cancel_at_period_end) {
+      if (sub.provider === 'paddle') {
+        await this.billingService.resumePaddleSubscription();
+        return;
+      }
+      if (sub.provider === 'revenuecat') {
+        await this.billingService.openGooglePlayManagement();
+        return;
+      }
     }
+
+    const currentKey = this.activePlanKey();
+    if (this.userTier() === 'pro' && (sub?.provider === 'paddle' || sub?.provider === 'revenuecat')) {
+      if (sub.provider === 'paddle' && sub.status === 'past_due' && planKey !== 'lifetime') {
+        await this.toast.error('Your current payment is past due. Opening Billing Portal to update your card.');
+        await this.billingService.openCustomerPortal();
+        return;
+      }
+
+      if (
+        (currentKey === 'monthly' && planKey === 'annual') ||
+        (currentKey === 'annual' && planKey === 'monthly') ||
+        planKey === 'lifetime'
+      ) {
+        const confirmed = await this.confirmPlanTransition(currentKey, planKey, sub.provider);
+        if (!confirmed) return;
+      }
+    }
+
+    await this.billingService.startPlanCheckout(planKey);
+  }
+
+  private async confirmPlanTransition(
+    currentKey: BillingPlanKey | 'free',
+    targetKey: BillingPlanKey,
+    provider: 'paddle' | 'revenuecat'
+  ): Promise<boolean> {
+    let header = 'Confirm Plan Change';
+    let message = '';
+    let confirmText = 'Confirm Switch';
+
+    if (currentKey === 'monthly' && targetKey === 'annual') {
+      header = 'Switch to Annual Pro?';
+      message =
+        provider === 'revenuecat'
+          ? 'You will upgrade to Annual Pro ($29.99/year) via Google Play. Google Play automatically prorates your unused monthly time.'
+          : 'You will upgrade to Annual Pro ($29.99/year). Any unused time from your current Monthly cycle is automatically credited toward the prorated balance.';
+    } else if (currentKey === 'annual' && targetKey === 'monthly') {
+      header = 'Switch to Monthly Pro?';
+      message =
+        provider === 'revenuecat'
+          ? 'Your plan will switch to Monthly Pro ($4.99/month) at the end of your current annual billing cycle on Google Play.'
+          : 'Your plan will switch to Monthly Pro ($4.99/month). Any unused value from your Annual plan is automatically added as credit toward your upcoming monthly renewals.';
+    } else if (targetKey === 'lifetime') {
+      header = 'Upgrade to Lifetime Pro?';
+      message =
+        provider === 'revenuecat'
+          ? 'Lifetime Pro is a one-time $59.99 purchase. Buying a one-time product on Google Play does not automatically cancel an active recurring Monthly or Annual subscription — remember to cancel your recurring plan in Google Play afterwards.'
+          : 'Lifetime Pro is a one-time $59.99 payment. Your recurring Monthly or Annual renewal is canceled automatically right after payment (unused recurring time is not refunded).';
+      confirmText = 'Continue to Checkout';
+    }
+
+    return new Promise<boolean>((resolve) => {
+      let settled = false;
+      const done = (val: boolean) => {
+        if (settled) return;
+        settled = true;
+        resolve(val);
+      };
+
+      void this.alertCtrl
+        .create({
+          header,
+          message,
+          cssClass: 'custom-alert',
+          buttons: [
+            {
+              text: 'Cancel',
+              role: 'cancel',
+              handler: () => done(false),
+            },
+            {
+              text: confirmText,
+              handler: () => done(true),
+            },
+          ],
+        })
+        .then((alert) => {
+          void alert.onDidDismiss().then(() => done(false));
+          void alert.present();
+        });
+    });
   }
 }

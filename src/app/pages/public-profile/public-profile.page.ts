@@ -3,6 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { NavController, AlertController, ModalController } from '@ionic/angular';
 import { generatePagination, promptGoToPage } from '../../shared/pagination.utils';
+import { promptReportSubmission } from '../../shared/report-dialog.utils';
 import { ProfileService } from '../../services/profile.service';
 import { ProgramService } from '../../services/program.service';
 import { AuthService } from '../../services/auth.service';
@@ -296,6 +297,24 @@ export class PublicProfilePage implements OnInit {
 
   openAchievements() {
     void this.router.navigate(['/tabs/achievements']);
+  }
+
+  async reportProfile() {
+    const prof = this.profile();
+    if (!prof) return;
+    if (!this.isSignedIn()) {
+      void this.toastService.info('Please sign in to report an athlete profile.');
+      void this.router.navigate(['/auth/sign-in']);
+      return;
+    }
+    const submission = await promptReportSubmission(this.modalCtrl, 'Profile');
+    if (!submission) return;
+    try {
+      await this.profileService.reportProfile(prof.id, submission.category, submission.reason);
+      void this.toastService.success('Report submitted. Thank you for helping keep LiftTrove safe.');
+    } catch (err: any) {
+      void this.toastService.error(err?.message || 'Failed to submit report.');
+    }
   }
 
   setTab(tab: 'published' | 'saved' | 'bookmarked') {

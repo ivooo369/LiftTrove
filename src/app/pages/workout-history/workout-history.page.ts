@@ -1,9 +1,10 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, effect, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, effect, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 import { AlertController } from '@ionic/angular';
 import { WorkoutHistoryService } from '../../services/workout-history.service';
 import { BodyweightService } from '../../services/bodyweight.service';
 import { AuthService } from '../../services/auth.service';
+import { AiService } from '../../services/ai.service';
 import { ToastService } from '../../services/toast.service';
 import { DbWorkoutLog, DbExerciseProgressionPoint, DbUserExercisePr } from '../../models/database.types';
 import { formatMuscleName } from '../../shared/muscle-map';
@@ -20,17 +21,42 @@ export type { SvgChartPoint } from '../../models/interfaces';
 })
 export class WorkoutHistoryPage implements OnInit {
   readonly Math = Math;
+  readonly THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+  readonly isProMember = this.aiService.isProMember;
+
   activeTab = signal<'analytics' | 'history' | 'prs' | 'bodyweight' | 'backup'>('analytics');
   bwWeightInput = signal('');
   bwNotesInput = signal('');
   selectedExerciseId = signal<string | null>(null);
   chartMetric = signal<'e1rm' | 'max_weight' | 'volume'>('e1rm');
-  timeframe = signal<'1M' | '3M' | '6M' | '1Y' | 'ALL'>('ALL');
+  timeframe = signal<'1M' | '3M' | '6M' | '1Y' | 'ALL'>('1M');
   hoveredPointIndex = signal<number | null>(null);
   expandedLogIds = signal<Set<string>>(new Set());
   importing = signal(false);
   submittingBodyweight = signal(false);
   deletingBwIds = signal<Set<string>>(new Set());
+
+  /** Free accounts see recent 30 days of workout logs; Pro/Lifetime unlock lifetime logs. */
+  readonly visibleWorkoutLogs = computed(() => {
+    const logs = this.historyService.workoutLogs();
+    if (this.isProMember()) return logs;
+    const cutoff = Date.now() - this.THIRTY_DAYS_MS;
+    return logs.filter((log) => new Date(log.completed_at).getTime() >= cutoff);
+  });
+
+  readonly archivedOlderLogsCount = computed(() => {
+    if (this.isProMember()) return 0;
+    return Math.max(0, this.historyService.workoutLogs().length - this.visibleWorkoutLogs().length);
+  });
+
+  readonly hiddenOlderProgressionCount = computed(() => {
+    if (this.isProMember()) return 0;
+    const exId = this.selectedExerciseId();
+    if (!exId) return 0;
+    const allPoints = this.historyService.getExerciseProgression(exId);
+    const cutoff = Date.now() - this.THIRTY_DAYS_MS;
+    return allPoints.filter((p) => new Date(p.date).getTime() < cutoff).length;
+  });
 
   // SVG Chart Geometry Constants
   readonly svgWidth = 600;
@@ -45,8 +71,9 @@ export class WorkoutHistoryPage implements OnInit {
     if (!exId) return [];
 
     const allPoints = this.historyService.getExerciseProgression(exId);
-    const tf = this.timeframe();
-    if (tf === 'ALL') return allPoints;
+    const isPro = this.isProMember();
+    const tf = isPro ? this.timeframe() : '1M';
+    if (tf === 'ALL' && isPro) return allPoints;
 
     const now = Date.now();
     let daysCutoff = 30;
@@ -133,10 +160,22 @@ export class WorkoutHistoryPage implements OnInit {
     readonly historyService: WorkoutHistoryService,
     readonly bodyweightService: BodyweightService,
     readonly authService: AuthService,
+    readonly aiService: AiService,
     private alertCtrl: AlertController,
     private toastService: ToastService,
     private router: Router
   ) {
+    effect(() => {
+      const isPro = this.isProMember();
+      untracked(() => {
+        const tf = this.timeframe();
+        if (isPro && tf === '1M') {
+          this.timeframe.set('ALL');
+        } else if (!isPro && tf !== '1M') {
+          this.timeframe.set('1M');
+        }
+      });
+    });
     effect(() => {
       const exList = this.historyService.loggedExercisesList();
       const currentId = this.selectedExerciseId();
@@ -269,9 +308,34 @@ export class WorkoutHistoryPage implements OnInit {
     this.chartMetric.set(metric);
   }
 
-  setTimeframe(tf: '1M' | '3M' | '6M' | '1Y' | 'ALL'): void {
+  async setTimeframe(tf: '1M' | '3M' | '6M' | '1Y' | 'ALL'): Promise<void> {
+    if (tf !== '1M' && !this.isProMember()) {
+      await this.promptProHistoryUpgrade('multi-month and All-Time progression charts');
+      return;
+    }
     this.timeframe.set(tf);
     this.hoveredPointIndex.set(null);
+  }
+
+  async promptProHistoryUpgrade(feature = 'lifetime workout history'): Promise<void> {
+    const alert = await this.alertCtrl.create({
+      header: 'Pro Analytics & Lifetime History',
+      message: `Free accounts include the most recent 30 days of training history and charts. Your older sessions remain safely stored — upgrade to LiftTrove Pro to unlock ${feature}.`,
+      cssClass: 'custom-alert',
+      buttons: [
+        {
+          text: 'Upgrade to Pro',
+          handler: () => {
+            void this.router.navigate(['/pricing']);
+          },
+        },
+        {
+          text: 'Maybe Later',
+          role: 'cancel',
+        },
+      ],
+    });
+    await alert.present();
   }
 
   setHoveredPoint(idx: number | null): void {
@@ -331,13 +395,39 @@ export class WorkoutHistoryPage implements OnInit {
     this.historyService.exportDataAsJson();
   }
 
-  exportCsv(): void {
+  async exportCsv(): Promise<void> {
+    if (!this.authService.user) {
+      await this.toastService.info('Please sign in to export CSV spreadsheets.');
+      void this.router.navigate(['/auth/sign-in'], {
+        queryParams: { returnUrl: '/tabs/history' },
+      });
+      return;
+    }
+    if (this.historyService.workoutLogs().length === 0) {
+      await this.toastService.info('No workout logs to export.');
+      return;
+    }
+    const allowed = await this.aiService.consumeExportSpark('export_csv');
+    if (!allowed) return;
     this.historyService.exportDataAsCsv();
   }
 
-  exportPdf(): void {
+  async exportPdf(): Promise<void> {
+    if (!this.authService.user) {
+      await this.toastService.info('Please sign in to export PDF progress reports.');
+      void this.router.navigate(['/auth/sign-in'], {
+        queryParams: { returnUrl: '/tabs/history' },
+      });
+      return;
+    }
+    if (this.historyService.workoutLogs().length === 0 && this.historyService.prs().length === 0) {
+      await this.toastService.info('No workout data to export yet.');
+      return;
+    }
+    const allowed = await this.aiService.consumeExportSpark('export_pdf');
+    if (!allowed) return;
     const name = this.authService.user?.user_metadata?.['username'] || 'Athlete';
-    this.historyService.exportDataAsPdf(name);
+    await this.historyService.exportDataAsPdf(name);
   }
 
   formatDuration(seconds: number): string {

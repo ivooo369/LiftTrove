@@ -1,11 +1,12 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
 import { FormBuilder, FormControl, FormGroup, Validators, FormArray } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { ModalController, NavController } from '@ionic/angular';
+import { AlertController, ModalController, NavController } from '@ionic/angular';
 import { ProgramService, NewProgramData, ProgramGeneratorService } from '../../services/program.service';
 import { ToastService } from '../../services/toast.service';
 import { AuthService } from '../../services/auth.service';
 import { AiService } from '../../services/ai.service';
+import { isFreeProgramLimitError, promptFreeProgramLimit } from '../../shared/tier-limit.utils';
 import {
   DbExercise,
   DbDayWithExercises,
@@ -244,12 +245,13 @@ form = this.fb.group({
     private router: Router,
     private route: ActivatedRoute,
     private navCtrl: NavController,
+    private alertCtrl: AlertController,
     private modalCtrl: ModalController,
     private toastService: ToastService,
     private authService: AuthService,
     private generatorService: ProgramGeneratorService,
     private phasePlanner: PhasePlannerService,
-    private aiService: AiService,
+    public aiService: AiService,
     private cdr: ChangeDetectorRef
   ) {}
 
@@ -1119,6 +1121,14 @@ form = this.fb.group({
       return;
     }
 
+    if (!this.isEditMode && !this.aiService.isProMember()) {
+      const slot = await this.programService.getProgramSlotStatus();
+      if (!slot.isPro && slot.maxActive !== null && slot.activeCount >= slot.maxActive) {
+        await promptFreeProgramLimit(this.alertCtrl, this.router, 'create');
+        return;
+      }
+    }
+
     this.saving = true;
     this.cdr.markForCheck();
     try {
@@ -1149,7 +1159,11 @@ form = this.fb.group({
       );
       this.router.navigate(['/programs', program.id]);
     } catch (err) {
-      await this.toastService.error(err instanceof Error ? err.message : 'Failed to save program.');
+      if (isFreeProgramLimitError(err)) {
+        await promptFreeProgramLimit(this.alertCtrl, this.router, 'create');
+      } else {
+        await this.toastService.error(err instanceof Error ? err.message : 'Failed to save program.');
+      }
     } finally {
       this.saving = false;
       this.cdr.markForCheck();
@@ -1425,6 +1439,14 @@ form = this.fb.group({
       return;
     }
 
+    if (!this.isEditMode && !this.aiService.isProMember()) {
+      const slot = await this.programService.getProgramSlotStatus();
+      if (!slot.isPro && slot.maxActive !== null && slot.activeCount >= slot.maxActive) {
+        await promptFreeProgramLimit(this.alertCtrl, this.router, 'create');
+        return;
+      }
+    }
+
     this.saving = true;
     this.cdr.markForCheck();
     try {
@@ -1478,7 +1500,11 @@ form = this.fb.group({
       await this.toastService.success(this.isEditMode ? 'Program updated!' : 'Program created!');
       this.router.navigate(['/programs', program.id]);
     } catch (err) {
-      await this.toastService.error(err instanceof Error ? err.message : 'Failed to save program.');
+      if (isFreeProgramLimitError(err)) {
+        await promptFreeProgramLimit(this.alertCtrl, this.router, 'create');
+      } else {
+        await this.toastService.error(err instanceof Error ? err.message : 'Failed to save program.');
+      }
       this.saving = false;
       this.cdr.markForCheck();
     }

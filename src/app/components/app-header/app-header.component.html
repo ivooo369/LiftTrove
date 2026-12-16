@@ -26,6 +26,10 @@
         [color]="activeTab === 'pricing' ? 'tertiary' : ''">
         Pricing
       </ion-button>
+      <ion-button routerLink="/contact" routerDirection="root"
+        [color]="activeTab === 'contact' ? 'tertiary' : ''">
+        Contact
+      </ion-button>
     </ion-buttons>
 
     <!-- Desktop auth (end) -->
@@ -36,57 +40,71 @@
           Create Program
         </ion-button>
 
-        <!-- AI Sparks Chip -->
-        <a routerLink="/tabs/profile" class="ai-header-chip"
-          (mouseenter)="onSparksEnter($event)" (mouseleave)="onSparksLeave()" (click)="sparksOpen = false">
-          <ion-icon name="flash" class="ai-spark-icon"></ion-icon>
-          <span class="ai-chip-count">{{ aiService.creditsRemaining() }}</span>
-        </a>
+        <!-- AI Sparks Chip & Popover (Free users only) -->
+        <ng-container *ngIf="!isProUser">
+          <a routerLink="/tabs/profile" class="ai-header-chip"
+            (mouseenter)="onSparksEnter($event)" (mouseleave)="onSparksLeave()" (click)="sparksOpen = false">
+            <ion-icon name="flash" class="ai-spark-icon"></ion-icon>
+            <span class="ai-chip-count">{{ aiService.creditsRemaining() }}</span>
+          </a>
 
-        <!-- AI Sparks Hover Popover (Teleports above header & page content) -->
-        <ion-popover [isOpen]="sparksOpen" [event]="sparksEvent" [animated]="false" (didDismiss)="sparksOpen = false" side="bottom" alignment="start" showBackdrop="false" [backdropDismiss]="true" [arrow]="false" cssClass="ai-spark-popover">
-          <ng-template>
-            <div class="ai-spark-hover-card" (mouseenter)="onSparksEnter()" (mouseleave)="onSparksLeave()">
-              <div class="ai-spark-hover-header">
-                <span class="ai-spark-hover-title">⚡ AI Sparks</span>
-                <span class="ai-spark-hover-count">{{ aiService.creditsRemaining() }}<span *ngIf="aiService.creditsRemaining() <= aiService.totalCredits"> / {{ aiService.totalCredits }}</span> Available</span>
+          <ion-popover [isOpen]="sparksOpen" [event]="sparksEvent" [animated]="false" (didDismiss)="sparksOpen = false" side="bottom" alignment="start" showBackdrop="false" [backdropDismiss]="true" [arrow]="false" cssClass="ai-spark-popover">
+            <ng-template>
+              <div class="ai-spark-hover-card" (mouseenter)="onSparksEnter()" (mouseleave)="onSparksLeave()">
+                <div class="ai-spark-hover-header">
+                  <span class="ai-spark-hover-title">⚡ AI Sparks</span>
+                  <span class="ai-spark-hover-count">{{ aiService.creditsRemaining() }}<span *ngIf="aiService.creditsRemaining() <= aiService.totalCredits"> / {{ aiService.totalCredits }}</span> Available</span>
+                </div>
+                <div class="ai-spark-hover-timer" *ngIf="aiService.formattedResetTime() as resetMsg">
+                  <ion-icon name="time-outline"></ion-icon>
+                  <span>{{ resetMsg }}</span>
+                </div>
+                <div class="ai-spark-hover-divider"></div>
+                <div class="ai-spark-hover-rules">
+                  <div class="ai-spark-rule-row">
+                    <span class="rule-bullet">•</span>
+                    <span><strong>{{ aiService.totalCredits }} Daily Sparks:</strong> Complimentary daily allowance.</span>
+                  </div>
+                  <div class="ai-spark-rule-row">
+                    <span class="rule-bullet">•</span>
+                    <span *ngIf="aiService.creditsRemaining() > aiService.totalCredits"><strong>Bonus Sparks:</strong> +1/24h refill resumes when balance drops below {{ aiService.totalCredits }}.</span>
+                    <span *ngIf="aiService.creditsRemaining() <= aiService.totalCredits"><strong>24h Refill:</strong> +1 Spark every 24h while below {{ aiService.totalCredits }}.</span>
+                  </div>
+                  <div class="ai-spark-rule-row">
+                    <span class="rule-bullet">•</span>
+                    <span><strong>1 Spark:</strong> AI Coach, Vision Import, &amp; PDF/CSV Exports.</span>
+                  </div>
+                  <div class="ai-spark-rule-row">
+                    <span class="rule-bullet">•</span>
+                    <span><strong>0 Sparks:</strong> Manual Builder, JSON Backup, &amp; Saved Critiques.</span>
+                  </div>
+                </div>
+                <div class="ai-spark-hover-divider"></div>
+                <button *ngIf="aiService.canWatchRewardedAd()" type="button" class="ai-spark-ad-btn"
+                  [disabled]="aiService.watchingRewardedAd() || aiService.adCooldownSecondsLeft() > 0"
+                  (click)="aiService.watchRewardedAdForSpark()">
+                  <ion-icon name="play-circle-outline"></ion-icon>
+                  <span *ngIf="aiService.watchingRewardedAd()">Loading Video Ad...</span>
+                  <span *ngIf="!aiService.watchingRewardedAd() && aiService.adCooldownSecondsLeft() > 0">
+                    Next Ad in {{ aiService.adCooldownSecondsLeft() }}s
+                  </span>
+                  <span *ngIf="!aiService.watchingRewardedAd() && aiService.adCooldownSecondsLeft() === 0">
+                    Watch Ad (+1 Banked Spark)
+                  </span>
+                  <ion-icon name="flash"></ion-icon>
+                </button>
+                <a routerLink="/pricing" class="ai-spark-upgrade-link" (click)="sparksOpen = false">
+                  <ion-icon name="sparkles" class="upgrade-icon"></ion-icon>
+                  <span>Upgrade to Pro - Unlimited Sparks</span>
+                  <ion-icon name="chevron-forward-outline" class="upgrade-arrow"></ion-icon>
+                </a>
               </div>
-              <div class="ai-spark-hover-timer" *ngIf="aiService.formattedResetTime() as resetMsg">
-                <ion-icon name="time-outline"></ion-icon>
-                <span>{{ resetMsg }}</span>
-              </div>
-              <div class="ai-spark-hover-divider"></div>
-              <div class="ai-spark-hover-rules">
-                <div class="ai-spark-rule-row">
-                  <span class="rule-bullet">•</span>
-                  <span><strong>{{ aiService.totalCredits }} Daily Sparks:</strong> Complimentary daily allowance.</span>
-                </div>
-                <div class="ai-spark-rule-row">
-                  <span class="rule-bullet">•</span>
-                  <span *ngIf="aiService.creditsRemaining() > aiService.totalCredits"><strong>Bonus Sparks:</strong> +1/24h refill resumes when balance drops below {{ aiService.totalCredits }}.</span>
-                  <span *ngIf="aiService.creditsRemaining() <= aiService.totalCredits"><strong>24h Refill:</strong> +1 Spark every 24h while below {{ aiService.totalCredits }}.</span>
-                </div>
-                <div class="ai-spark-rule-row">
-                  <span class="rule-bullet">•</span>
-                  <span><strong>1 Spark:</strong> Auto Generator, Prompt Builder, Vision Import, & Critiques.</span>
-                </div>
-                <div class="ai-spark-rule-row">
-                  <span class="rule-bullet">•</span>
-                  <span><strong>0 Sparks:</strong> Viewing saved critiques is always free.</span>
-                </div>
-              </div>
-              <div class="ai-spark-hover-divider"></div>
-              <a routerLink="/pricing" class="ai-spark-upgrade-link" (click)="sparksOpen = false">
-                <ion-icon name="sparkles" class="upgrade-icon"></ion-icon>
-                <span>Upgrade to Pro - Unlimited Sparks</span>
-                <ion-icon name="chevron-forward-outline" class="upgrade-arrow"></ion-icon>
-              </a>
-            </div>
-          </ng-template>
-        </ion-popover>
+            </ng-template>
+          </ion-popover>
+        </ng-container>
 
         <button id="desktop-profile-trigger" type="button" class="user-chip" aria-label="Profile menu">
-          <img *ngIf="avatarUrl" [src]="avatarUrl" class="user-avatar" [class.user-avatar--pro]="aiService.subscriptionTier() === 'pro'" alt="Profile" />
+          <img *ngIf="avatarUrl" [src]="avatarUrl" class="user-avatar" [class.user-avatar--pro]="aiService.subscriptionTier() === 'pro' || aiService.subscriptionTier() === 'lifetime'" alt="Profile" />
           <ion-icon *ngIf="!avatarUrl" name="person-circle-outline" class="user-avatar-fallback"></ion-icon>
           <span class="user-name">{{ displayName }}</span>
           <app-pro-badge size="xs" [tier]="aiService.subscriptionTier()"></app-pro-badge>
@@ -138,6 +156,12 @@
                   <ion-icon name="shield-checkmark-outline"></ion-icon>
                   <span>Account &amp; Security</span>
                 </button>
+                <button type="button" class="context-menu-item"
+                  [class.is-active]="activeTab === 'contact'"
+                  (click)="desktopProfilePopover.dismiss(); goToContact()">
+                  <ion-icon name="mail-outline"></ion-icon>
+                  <span>Contact &amp; Support</span>
+                </button>
                 <div class="context-menu-divider"></div>
                 <button type="button" class="context-menu-item danger" (click)="desktopProfilePopover.dismiss(); logout()">
                   <ion-icon name="log-out-outline"></ion-icon>
@@ -164,12 +188,16 @@
 
     <!-- Slim mobile utility controls (primary links live in bottom nav bar) -->
     <ion-buttons slot="end" class="mobile-actions">
+      <a routerLink="/contact" routerDirection="root" class="mobile-contact-chip"
+        [class.is-active]="activeTab === 'contact'" aria-label="Contact Support" title="Contact Support">
+        <ion-icon name="mail-outline"></ion-icon>
+      </a>
       <a routerLink="/pricing" routerDirection="root" class="mobile-pro-chip"
         [class.is-active]="activeTab === 'pricing'" aria-label="Pricing & Pro">
         <ion-icon name="sparkles"></ion-icon>
-        <span>{{ isLoggedIn ? 'Pro' : 'Pricing' }}</span>
+        <span>Pro</span>
       </a>
-      <a *ngIf="isLoggedIn" routerLink="/tabs/profile" class="ai-header-chip ai-header-chip--mobile"
+      <a *ngIf="isLoggedIn && !isProUser" routerLink="/tabs/profile" class="ai-header-chip ai-header-chip--mobile"
         [title]="'AI Sparks: ' + aiService.creditsRemaining() + ' available. ' + aiService.formattedResetTime()">
         <ion-icon name="flash" class="ai-spark-icon"></ion-icon>
         <span class="ai-chip-count">{{ aiService.creditsRemaining() }}</span>

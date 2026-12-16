@@ -1,4 +1,5 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
+import { AuthService } from '../../services/auth.service';
 
 @Component({
   selector: 'app-footer',
@@ -6,4 +7,10 @@ import { Component } from '@angular/core';
   styleUrls: ['./app-footer.component.scss'],
   standalone: false,
 })
-export class AppFooterComponent {}
+export class AppFooterComponent {
+  private readonly authService = inject(AuthService);
+
+  get isLoggedIn(): boolean {
+    return !!this.authService.session;
+  }
+}

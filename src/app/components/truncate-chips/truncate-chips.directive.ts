@@ -18,18 +18,25 @@ export class TruncateChipsDirective implements OnChanges, OnInit, AfterViewCheck
   private readonly el: ElementRef<HTMLElement>;
   private dirty = true;
   private ro?: ResizeObserver;
+  private rafId?: number;
+  private lastMeasuredWidth = -1;
 
   constructor(el: ElementRef<HTMLElement>) {
     this.el = el;
   }
 
   ngOnInit() {
-    this.ro = new ResizeObserver(() => this.measure());
+    this.ro = new ResizeObserver((entries) => {
+      const width = Math.round(entries[0]?.contentRect.width ?? this.el.nativeElement.clientWidth);
+      if (width === this.lastMeasuredWidth) return;
+      this.scheduleMeasure();
+    });
     this.ro.observe(this.el.nativeElement);
   }
 
   ngOnChanges() {
     this.dirty = true;
+    this.lastMeasuredWidth = -1;
   }
 
   ngAfterViewChecked() {
@@ -40,11 +47,25 @@ export class TruncateChipsDirective implements OnChanges, OnInit, AfterViewCheck
   }
 
   ngOnDestroy() {
+    if (this.rafId !== undefined) {
+      cancelAnimationFrame(this.rafId);
+    }
     this.ro?.disconnect();
+  }
+
+  private scheduleMeasure(): void {
+    if (this.rafId !== undefined) {
+      cancelAnimationFrame(this.rafId);
+    }
+    this.rafId = requestAnimationFrame(() => {
+      this.rafId = undefined;
+      this.measure();
+    });
   }
 
   private measure(): void {
     const host = this.el.nativeElement;
+    this.lastMeasuredWidth = host.clientWidth;
     const primaryCounter = host.querySelector<HTMLElement>('.tag-more-primary');
     const secondaryCounter = host.querySelector<HTMLElement>('.tag-more-secondary, .tag-counter');
     if (!primaryCounter && !secondaryCounter) {

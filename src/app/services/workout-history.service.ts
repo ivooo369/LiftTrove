@@ -616,13 +616,13 @@ export class WorkoutHistoryService {
   }
 
   /** Export workout history and PRs as a clean printable PDF report */
-  exportDataAsPdf(athleteName = 'Athlete'): void {
+  async exportDataAsPdf(athleteName = 'Athlete'): Promise<void> {
     if (this.workoutLogs().length === 0 && this.prs().length === 0) {
       void this.toastService.info('No workout data to export yet.');
       return;
     }
     const unit = this.authService.user?.user_metadata?.['units'] === 'lbs' ? 'lbs' : 'kg';
-    this.pdfExportService.exportWorkoutHistoryReport(
+    await this.pdfExportService.exportWorkoutHistoryReport(
       athleteName,
       this.lifetimeStats(),
       this.prs(),

@@ -140,6 +140,7 @@ export interface DbWorkoutProgram {
   goal_category: string[];
   author_id: string;
   is_public: boolean;
+  is_archived?: boolean;
   clone_count: number;
   generator_settings: DbGeneratorSettings | null;
   tags: string[];
@@ -233,9 +234,27 @@ export interface DbBookmark {
 export interface DbReport {
   id: string;
   user_id: string;
-  program_id: string;
+  target_type?: 'program' | 'profile';
+  program_id: string | null;
+  reported_user_id?: string | null;
+  category?: 'inappropriate' | 'harassment' | 'spam' | 'impersonation' | 'other';
   reason: string;
+  status?: 'open' | 'reviewed' | 'dismissed' | 'action_taken';
   created_at: string;
+}
+
+export interface DbSubscription {
+  id: string;
+  user_id?: string;
+  provider: 'paddle' | 'revenuecat';
+  plan_key: 'monthly' | 'annual' | 'lifetime';
+  status: 'active' | 'trialing' | 'past_due' | 'paused' | 'canceled' | 'expired' | 'refunded';
+  store: string | null;
+  current_period_start: string | null;
+  current_period_end: string | null;
+  cancel_at_period_end: boolean;
+  canceled_at: string | null;
+  updated_at?: string;
 }
 
 export interface DbProfile {
@@ -251,6 +270,10 @@ export interface DbProfile {
   weight?: number | null;
   equipment?: string[];
   subscription_tier?: string | null;
+  avatar_locked?: boolean;
+  username_locked?: boolean;
+  strike_count?: number;
+  banned_until?: string | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -366,7 +389,7 @@ export interface ManualDay {
 }
 
 export interface PricingPlan {
-  id: 'monthly' | 'yearly' | 'lifetime';
+  id: 'monthly' | 'annual' | 'lifetime';
   name: string;
   badge: string;
   tagline: string;

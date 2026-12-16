@@ -1,13 +1,39 @@
-<div class="footer-inner">
-  <div class="footer-brand-row">
-    <span class="footer-brand">
-      <img src="assets/images/LiftTrove Logo.png" class="brand-logo" alt="LiftTrove" />
-      <span class="brand-lift">LIFT</span><span class="brand-trove">TROVE</span>
-    </span>
-    <span class="footer-sep" aria-hidden="true">&bull;</span>
-    <span class="footer-copy">&copy; 2026 LiftTrove. All rights reserved.</span>
+<footer class="footer-shell">
+  <div class="footer-container">
+    <div class="footer-compact-row">
+      <a routerLink="/home" routerDirection="root" class="footer-brand">
+        <img src="assets/images/LiftTrove Logo.png" class="brand-logo" alt="LiftTrove" />
+        <span class="brand-lift">LIFT</span><span class="brand-trove">TROVE</span>
+      </a>
+
+      <nav class="footer-inline-nav" aria-label="Footer navigation">
+        <a routerLink="/home" routerDirection="root">Home</a>
+        <a routerLink="/tabs/discovery" routerDirection="root">Discover</a>
+        <a routerLink="/tabs/exercises" routerDirection="root">Exercises</a>
+        <a routerLink="/pricing" routerDirection="root">Pricing</a>
+        <a routerLink="/contact" routerDirection="root">Contact</a>
+        @if (isLoggedIn) {
+          <a routerLink="/tabs/profile" routerDirection="root">Profile</a>
+        }
+      </nav>
+    </div>
+
+    <!-- Centered Bottom Legal & Attribution Bar -->
+    <div class="footer-bottom-bar">
+      <nav class="footer-legal-links" aria-label="Legal">
+        <a routerLink="/terms">Terms &amp; Conditions</a>
+        <span class="footer-sep" aria-hidden="true">&bull;</span>
+        <a routerLink="/privacy">Privacy Policy</a>
+        <span class="footer-sep" aria-hidden="true">&bull;</span>
+        <a routerLink="/refunds">Refund Policy</a>
+      </nav>
+      <div class="footer-meta-row">
+        <span class="footer-copy">&copy; 2026 LiftTrove. All rights reserved.</span>
+        <span class="footer-sep" aria-hidden="true">&bull;</span>
+        <span class="footer-attribution">
+          Exercise data by <a href="https://repdb.co" target="_blank" rel="noopener nofollow">RepDB (repdb.co)</a>
+        </span>
+      </div>
+    </div>
   </div>
-  <div class="footer-attribution">
-    Exercise data by <a href="https://repdb.co" target="_blank" rel="noopener nofollow">RepDB (repdb.co)</a>
-  </div>
-</div>
+</footer>

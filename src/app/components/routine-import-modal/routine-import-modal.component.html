@@ -308,8 +308,12 @@ Pull Day:
           [disabled]="(activeTab === 'text' && !rawText.trim()) || (activeTab === 'image' && !imageBase64)"
           (click)="startExtraction()"
         >
-          <ion-icon name="sparkles-sharp"></ion-icon>
-          <span>{{ activeTab === 'image' ? 'Analyze & Extract Screenshot' : 'Analyze & Extract Notes' }}</span>
+          <ion-icon [name]="(!aiService.isProMember() && aiService.creditsRemaining() <= 0 && aiService.canWatchRewardedAd()) ? 'play-circle-outline' : 'sparkles-sharp'"></ion-icon>
+          @if (!aiService.isProMember() && aiService.creditsRemaining() <= 0 && aiService.canWatchRewardedAd()) {
+            <span>{{ aiService.adCooldownSecondsLeft() > 0 ? ('Watch Video (' + aiService.adCooldownSecondsLeft() + 's) & Extract') : 'Watch Video (+1 Spark) & Extract' }}</span>
+          } @else {
+            <span>{{ activeTab === 'image' ? 'Analyze & Extract Screenshot' : 'Analyze & Extract Notes' }}</span>
+          }
         </button>
       </div>
     </footer>

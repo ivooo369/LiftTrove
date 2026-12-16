@@ -348,10 +348,16 @@ export class ProgramPreviewModalComponent implements OnInit, OnChanges, OnDestro
     }
   }
 
-  exportPdf() {
+  async exportPdf() {
     if (!this.program) return;
+    if (!this.authService.user) {
+      await this.toastService.info('Please sign in to export PDF routines.');
+      return;
+    }
+    const allowed = await this.aiService.consumeExportSpark('export_pdf');
+    if (!allowed) return;
     try {
-      this.pdfExportService.exportGeneratedProgram(this.program);
+      await this.pdfExportService.exportGeneratedProgram(this.program);
       void this.toastService.success('PDF exported successfully!');
     } catch (err) {
       void this.toastService.error(
@@ -682,7 +688,7 @@ export class ProgramPreviewModalComponent implements OnInit, OnChanges, OnDestro
 
   openExercise(exercise: any) {
     if (!exercise?.id || String(exercise.id).startsWith('imported_')) {
-      void this.toastService.info('Custom imported exercise — no catalog page available.');
+      void this.toastService.info('Custom imported exercise - no catalog page available.');
       return;
     }
     this.exerciseDetailId = exercise.id;

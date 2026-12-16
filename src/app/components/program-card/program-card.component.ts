@@ -50,6 +50,12 @@ import {
                 <span>{{ durationWeeks() }}W</span>
               </span>
             }
+            @if (isOwner && program.is_archived) {
+              <span class="diary-archived-pill">
+                <ion-icon name="archive-outline"></ion-icon>
+                <span>Archived</span>
+              </span>
+            }
           </div>
 
           <div class="card-actions">
@@ -58,6 +64,11 @@ import {
                 [attr.aria-label]="program.is_public ? 'Make private' : 'Make public'"
                 [title]="program.is_public ? 'Make private' : 'Make public'">
                 <ion-icon [name]="program.is_public ? 'globe-outline' : 'lock-closed-outline'"></ion-icon>
+              </button>
+              <button class="action-btn" (click)="$event.stopPropagation(); toggleArchive.emit(program)"
+                [attr.aria-label]="program.is_archived ? 'Restore active program' : 'Archive program'"
+                [title]="program.is_archived ? 'Restore to active library' : 'Archive program (frees 1 slot)'">
+                <ion-icon [name]="program.is_archived ? 'arrow-undo-outline' : 'archive-outline'"></ion-icon>
               </button>
               <button class="action-btn" (click)="$event.stopPropagation(); duplicate.emit(program)"
                 aria-label="Duplicate program" title="Duplicate program">
@@ -366,6 +377,21 @@ import {
       color: #E5B13A;
       background: rgba(229, 177, 58, 0.16);
       border: 1px solid rgba(229, 177, 58, 0.4);
+    }
+
+    .diary-archived-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.22rem;
+      font-size: 0.62rem;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      padding: 0.16rem 0.42rem;
+      border-radius: 0.25rem;
+      color: #a5b4fc;
+      background: rgba(99, 102, 241, 0.16);
+      border: 1px solid rgba(129, 140, 248, 0.35);
     }
 
     .level-advanced {
@@ -764,6 +790,7 @@ export class ProgramCardComponent implements OnChanges {
   @Output() delete = new EventEmitter<DbWorkoutProgramWithStats>();
   @Output() duplicate = new EventEmitter<DbWorkoutProgramWithStats>();
   @Output() togglePublic = new EventEmitter<DbWorkoutProgramWithStats>();
+  @Output() toggleArchive = new EventEmitter<DbWorkoutProgramWithStats>();
   @Output() bookmark = new EventEmitter<DbWorkoutProgramWithStats>();
   @Output() unbookmark = new EventEmitter<DbWorkoutProgramWithStats>();
 

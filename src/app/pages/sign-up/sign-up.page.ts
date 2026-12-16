@@ -1,9 +1,11 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { NavController } from '@ionic/angular';
 import { AuthService } from '../../services/auth.service';
 import { SupabaseService } from '../../services/supabase.service';
 import { ToastService } from '../../services/toast.service';
 import { REPDB_EQUIPMENT_CATEGORIES, formatEquipmentName } from '../../shared/equipment-icons';
+import { validateCleanText } from '../../shared/content-moderation';
 @Component({
   selector: 'app-sign-up',
   templateUrl: './sign-up.page.html',
@@ -70,8 +72,19 @@ private onDocClick = (event: Event) => {
     private authService: AuthService,
     private supabaseService: SupabaseService,
     private navCtrl: NavController,
+    private route: ActivatedRoute,
     private toastService: ToastService
   ) {}
+
+  private resolveReturnUrl(): string {
+    const raw = this.route.snapshot.queryParamMap.get('returnUrl') || '';
+    return raw.startsWith('/') && !raw.startsWith('//') ? raw : '/tabs/discovery';
+  }
+
+  get signInQueryParams(): Record<string, string> | null {
+    const raw = this.route.snapshot.queryParamMap.get('returnUrl') || '';
+    return raw.startsWith('/') && !raw.startsWith('//') ? { returnUrl: raw } : null;
+  }
 
   ngOnInit() {
     document.addEventListener('click', this.onDocClick);
@@ -321,6 +334,17 @@ private onDocClick = (event: Event) => {
       return false;
     }
 
+    const fullName = last ? `${first} ${last}` : first;
+    const nameModErr = validateCleanText(fullName, {
+      fieldLabel: 'Name',
+      maxLength: 80,
+      blockLinks: true,
+    });
+    if (nameModErr) {
+      await this.toastService.error(nameModErr);
+      return false;
+    }
+
     const cleanUsername = this.username.trim().toLowerCase().replace(/^@/, '');
     if (!cleanUsername) {
       await this.toastService.error('Username is required.');
@@ -336,6 +360,16 @@ private onDocClick = (event: Event) => {
     }
     if (!/^[a-zA-Z0-9_]+$/.test(cleanUsername)) {
       await this.toastService.error('Username can only contain letters, numbers, and underscores.');
+      return false;
+    }
+    const usernameModErr = validateCleanText(cleanUsername, {
+      fieldLabel: 'Username',
+      maxLength: 30,
+      blockLinks: true,
+      isUsername: true,
+    });
+    if (usernameModErr) {
+      await this.toastService.error(usernameModErr);
       return false;
     }
 
@@ -459,7 +493,7 @@ private onDocClick = (event: Event) => {
 
       await this.uploadSelectedAvatar();
       await this.toastService.success('Account created! Welcome to LiftTrove.');
-      this.navCtrl.navigateRoot('/tabs/discovery');
+      this.navCtrl.navigateRoot(this.resolveReturnUrl());
     } finally {
       this.busy = null;
     }
@@ -542,7 +576,10 @@ private onDocClick = (event: Event) => {
     }
     this.busy = 'google';
     try {
-      const { error } = await this.authService.signInWithGoogle();
+      const returnUrl = this.resolveReturnUrl();
+      const { error } = await this.authService.signInWithGoogle(
+        returnUrl !== '/tabs/discovery' ? returnUrl : undefined
+      );
       if (error) {
         await this.toastService.error(error.message);
       }

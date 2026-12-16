@@ -1,4 +1,6 @@
 import { Injectable, signal } from '@angular/core';
+import { Capacitor } from '@capacitor/core';
+import { Browser } from '@capacitor/browser';
 import { BehaviorSubject, ReplaySubject } from 'rxjs';
 import { SupabaseService } from './supabase.service';
 import type { SignUpResult } from '../models/types';
@@ -9,6 +11,9 @@ import {
   Session,
   User,
 } from '@supabase/supabase-js';
+
+export const NATIVE_OAUTH_REDIRECT_URL = 'com.lifttrove.app://auth/callback';
+const OAUTH_RETURN_URL_KEY = 'lifttrove_oauth_return_url';
 
 const PENDING_AVATAR_KEY = 'lifttrove_pending_avatar';
 const AVATAR_CACHE_PREFIX = 'lifttrove_avatar_cache_';
@@ -146,14 +151,168 @@ export class AuthService {
     return this._session;
   }
 
-  async signInWithGoogle(): Promise<OAuthResponse> {
+  private lastHandledOAuthUrl: string | null = null;
+
+  async signInWithGoogle(returnUrl?: string): Promise<OAuthResponse> {
+    const safeReturnUrl =
+      returnUrl && returnUrl.startsWith('/') && !returnUrl.startsWith('//') ? returnUrl : '';
+    try {
+      if (safeReturnUrl) {
+        localStorage.setItem(OAUTH_RETURN_URL_KEY, safeReturnUrl);
+      } else {
+        localStorage.removeItem(OAUTH_RETURN_URL_KEY);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+
+    if (Capacitor.isNativePlatform()) {
+      const res = await this.supabaseService.supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: NATIVE_OAUTH_REDIRECT_URL,
+          skipBrowserRedirect: true,
+          queryParams: { prompt: 'select_account' },
+        },
+      });
+      if (!res.error && res.data?.url) {
+        await Browser.open({ url: res.data.url });
+      }
+      return res;
+    }
+
     return this.supabaseService.supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: window.location.origin,
+        redirectTo: safeReturnUrl ? `${window.location.origin}${safeReturnUrl}` : window.location.origin,
         queryParams: { prompt: 'select_account' },
       },
     });
+  }
+
+  consumePendingOAuthReturnUrl(): string | null {
+    try {
+      const val = localStorage.getItem(OAUTH_RETURN_URL_KEY) || '';
+      localStorage.removeItem(OAUTH_RETURN_URL_KEY);
+      return val.startsWith('/') && !val.startsWith('//') ? val : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private getAuthRedirectUrl(path: '/auth/email-confirmed' | '/auth/reset-password' | '/tabs/profile'): string {
+    if (Capacitor.isNativePlatform()) {
+      if (path === '/tabs/profile') return 'com.lifttrove.app://auth/profile';
+      if (path === '/auth/reset-password') return 'com.lifttrove.app://auth/reset-password';
+      return 'com.lifttrove.app://auth/email-confirmed';
+    }
+    return `${window.location.origin}${path}`;
+  }
+
+  async handleNativeOAuthCallback(url: string): Promise<{
+    handled: boolean;
+    error: string | null;
+    route?: string;
+    queryParams?: Record<string, string>;
+  }> {
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      return { handled: false, error: null };
+    }
+
+    const isAuthCallback =
+      url.startsWith(NATIVE_OAUTH_REDIRECT_URL) ||
+      (parsed.protocol === 'com.lifttrove.app:' && parsed.host === 'auth');
+    if (!isAuthCallback) {
+      return { handled: false, error: null };
+    }
+
+    await Browser.close().catch(() => {});
+
+    if (this.lastHandledOAuthUrl === url) {
+      return { handled: true, error: null };
+    }
+    this.lastHandledOAuthUrl = url;
+
+    const hashRaw = parsed.hash.startsWith('#') ? parsed.hash.slice(1) : parsed.hash;
+    const hashParams = new URLSearchParams(hashRaw);
+    const errDesc =
+      parsed.searchParams.get('error_description') ||
+      parsed.searchParams.get('error') ||
+      hashParams.get('error_description') ||
+      hashParams.get('error');
+    if (errDesc) {
+      return { handled: true, error: errDesc };
+    }
+
+    let targetRoute: string | undefined;
+    if (parsed.pathname === '/email-confirmed') {
+      targetRoute = '/auth/email-confirmed';
+    } else if (parsed.pathname === '/reset-password') {
+      targetRoute = '/auth/reset-password';
+    } else if (parsed.pathname === '/profile') {
+      targetRoute = '/tabs/profile';
+    }
+
+    const tokenHash = parsed.searchParams.get('token_hash') || hashParams.get('token_hash');
+    const otpType = parsed.searchParams.get('type') || hashParams.get('type');
+    const code = parsed.searchParams.get('code');
+    if (code) {
+      const { error } = await this.supabaseService.supabase.auth.exchangeCodeForSession(code);
+      if (error) {
+        this.lastHandledOAuthUrl = null;
+        return { handled: true, error: error.message, route: targetRoute };
+      }
+      await this.refreshSession();
+      if (targetRoute === '/auth/reset-password' || otpType === 'recovery') {
+        this._recoveryPending = true;
+        this._recovery$.next();
+      }
+      return { handled: true, error: null, route: targetRoute };
+    }
+
+    const accessToken = hashParams.get('access_token');
+    const refreshToken = hashParams.get('refresh_token');
+    if (accessToken && refreshToken) {
+      const { error } = await this.supabaseService.supabase.auth.setSession({
+        access_token: accessToken,
+        refresh_token: refreshToken,
+      });
+      if (error) {
+        this.lastHandledOAuthUrl = null;
+        return { handled: true, error: error.message, route: targetRoute };
+      }
+      await this.refreshSession();
+      if (targetRoute === '/auth/reset-password' || otpType === 'recovery') {
+        this._recoveryPending = true;
+        this._recovery$.next();
+      }
+      return { handled: true, error: null, route: targetRoute };
+    }
+
+    if (tokenHash) {
+      const resolvedRoute =
+        targetRoute ||
+        (otpType === 'recovery'
+          ? '/auth/reset-password'
+          : otpType === 'email_change'
+            ? '/tabs/profile'
+            : '/auth/email-confirmed');
+      const queryParams: Record<string, string> = { token_hash: tokenHash };
+      if (otpType) {
+        queryParams['type'] = otpType;
+      }
+      return { handled: true, error: null, route: resolvedRoute, queryParams };
+    }
+
+    if (targetRoute) {
+      return { handled: true, error: null, route: targetRoute };
+    }
+
+    this.lastHandledOAuthUrl = null;
+    return { handled: true, error: 'Google sign-in did not return an authorization code.' };
   }
 
   async signUp(
@@ -187,7 +346,7 @@ export class AuthService {
           height: extraStats?.height ?? null,
           weight: extraStats?.weight ?? null,
         },
-        emailRedirectTo: `${window.location.origin}/auth/email-confirmed`,
+        emailRedirectTo: this.getAuthRedirectUrl('/auth/email-confirmed'),
       },
     });
 
@@ -283,7 +442,7 @@ export class AuthService {
   // email + password as well - the two identities live on the same account.
   async resetPassword(email: string) {
     return this.supabaseService.supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/auth/reset-password`,
+      redirectTo: this.getAuthRedirectUrl('/auth/reset-password'),
     });
   }
 
@@ -294,7 +453,7 @@ export class AuthService {
   async updateEmail(email: string) {
     return this.supabaseService.supabase.auth.updateUser(
       { email },
-      { emailRedirectTo: `${window.location.origin}/tabs/profile` }
+      { emailRedirectTo: this.getAuthRedirectUrl('/tabs/profile') }
     );
   }
 
@@ -334,23 +493,33 @@ export class AuthService {
   }
 
   async setAvatarUrl(url: string) {
+    const uid = this._user?.id;
+    if (uid && url) {
+      const { error: profileError } = await this.supabaseService.supabase
+        .from('profiles')
+        .update({ avatar_url: url })
+        .eq('id', uid);
+      if (profileError) {
+        return { data: { user: null }, error: profileError };
+      }
+    }
+
     const result = await this.supabaseService.supabase.auth.updateUser({
       data: { avatar_url: url },
     });
-    if (!result.error && this._user?.id) {
-      const uid = this._user.id;
+    if (!result.error && uid) {
       if (url) {
         this.cacheAvatar(uid, url);
       } else {
         this.clearCachedAvatar(uid);
-      }
-      try {
-        await this.supabaseService.supabase
-          .from('profiles')
-          .update({ avatar_url: url || null })
-          .eq('id', uid);
-      } catch {
-        // Best-effort profile sync
+        try {
+          await this.supabaseService.supabase
+            .from('profiles')
+            .update({ avatar_url: null })
+            .eq('id', uid);
+        } catch {
+          // Best-effort profile sync
+        }
       }
     }
     return result;
@@ -484,6 +653,52 @@ export class AuthService {
 
   private async doEnsureCustomAvatar(user: User): Promise<void> {
     const metaUrl = (user.user_metadata?.['avatar_url'] as string | undefined) ?? '';
+
+    try {
+      const { data, error } = await this.supabaseService.supabase
+        .from('profiles')
+        .select('avatar_url, avatar_locked')
+        .eq('id', user.id)
+        .maybeSingle();
+
+      if (!error && data) {
+        const isLocked = Boolean((data as any).avatar_locked);
+        const profileUrl = ((data as any).avatar_url as string | null) ?? '';
+
+        if (isLocked) {
+          this.clearCachedAvatar(user.id);
+          if (this._user?.id === user.id) {
+            this._avatarUrl$.next('');
+          }
+          if (metaUrl) {
+            void this.supabaseService.supabase.auth
+              .updateUser({ data: { avatar_url: '' } })
+              .catch(() => {});
+          }
+          return;
+        }
+
+        if (profileUrl.includes(AVATAR_BUCKET_MARKER)) {
+          await this.restoreCustomAvatarUrl(profileUrl, user);
+          return;
+        }
+
+        if (!profileUrl && metaUrl.includes(AVATAR_BUCKET_MARKER)) {
+          // Custom avatar was cleared by moderation; prevent client metadata/cache from re-applying it.
+          this.clearCachedAvatar(user.id);
+          if (this._user?.id === user.id) {
+            this._avatarUrl$.next('');
+          }
+          void this.supabaseService.supabase.auth
+            .updateUser({ data: { avatar_url: '' } })
+            .catch(() => {});
+          return;
+        }
+      }
+    } catch {
+      // Non-fatal: fall back to metadata/cache below.
+    }
+
     if (metaUrl.includes(AVATAR_BUCKET_MARKER)) {
       this.publishAvatar(metaUrl, user);
       return;
@@ -493,22 +708,6 @@ export class AuthService {
     if (cached.includes(AVATAR_BUCKET_MARKER)) {
       await this.restoreCustomAvatarUrl(cached, user);
       return;
-    }
-
-    try {
-      const { data } = await this.supabaseService.supabase
-        .from('profiles')
-        .select('avatar_url')
-        .eq('id', user.id)
-        .maybeSingle();
-
-      const profileUrl = (data?.avatar_url as string | null) ?? '';
-      if (profileUrl.includes(AVATAR_BUCKET_MARKER)) {
-        await this.restoreCustomAvatarUrl(profileUrl, user);
-        return;
-      }
-    } catch {
-      // Non-fatal: fall back to metadata avatar below.
     }
 
     this.publishAvatar(metaUrl, user);

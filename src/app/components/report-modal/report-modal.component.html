@@ -1,0 +1,77 @@
+<div class="report-modal-card">
+  <!-- Header -->
+  <div class="modal-header">
+    <div class="modal-title-wrap">
+      <ion-icon name="flag-outline" class="title-icon"></ion-icon>
+      <span class="title-text">REPORT {{ targetLabel | uppercase }}</span>
+    </div>
+    <button type="button" class="close-btn" (click)="dismiss()" aria-label="Close" title="Close">
+      <ion-icon name="close-outline"></ion-icon>
+    </button>
+  </div>
+
+  <!-- Body -->
+  <div class="modal-body">
+    <p class="description-text">
+      Help keep LiftTrove safe and respectful. Select a reason and share brief details for moderation review.
+    </p>
+
+    <!-- Category Selection -->
+    <div class="section-block">
+      <div class="section-label">REASON</div>
+      <div class="category-list" role="radiogroup" aria-label="Report reason">
+        @for (opt of reasonOptions; track opt.value) {
+        <button
+          type="button"
+          class="category-row"
+          role="radio"
+          [attr.aria-checked]="selectedCategory === opt.value"
+          [class.active]="selectedCategory === opt.value"
+          (click)="selectCategory(opt.value)">
+          <span class="radio-dot" [class.checked]="selectedCategory === opt.value"></span>
+          <span class="category-label">{{ opt.label }}</span>
+        </button>
+        }
+      </div>
+    </div>
+
+    <!-- Details Textarea -->
+    <div class="section-block">
+      <div class="input-header-row">
+        <label for="report-reason-textarea" class="section-label">
+          DETAILS
+          <span class="optional-tag">{{ selectedCategory === 'other' ? '(required)' : '(optional)' }}</span>
+        </label>
+        <span class="char-counter">{{ reasonText.trim().length }} / 500</span>
+      </div>
+      <div class="textarea-wrapper" [class.input-error]="errorMessage()">
+        <textarea
+          id="report-reason-textarea"
+          class="reason-textarea"
+          rows="3"
+          maxlength="500"
+          [(ngModel)]="reasonText"
+          (ngModelChange)="onReasonChange()"
+          [placeholder]="selectedCategory === 'other' ? 'Describe the issue (3–500 characters)...' : 'Add extra details (optional, up to 500 characters)...'"></textarea>
+      </div>
+
+      @if (errorMessage()) {
+      <p class="error-msg">
+        <ion-icon name="alert-circle-outline"></ion-icon>
+        <span>{{ errorMessage() }}</span>
+      </p>
+      }
+    </div>
+
+    <!-- Actions -->
+    <div class="modal-actions">
+      <button type="button" class="action-btn cancel-btn" (click)="dismiss()">
+        Cancel
+      </button>
+      <button type="button" class="action-btn confirm-btn" (click)="confirm()">
+        <ion-icon name="flag-outline"></ion-icon>
+        <span>Submit Report</span>
+      </button>
+    </div>
+  </div>
+</div>

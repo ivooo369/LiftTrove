@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { SupabaseService } from './supabase.service';
 import { AuthService } from './auth.service';
 import { DbProfile, DbProfileWithStats } from '../models/database.types';
+import { ReportCategory, validateCleanText } from '../shared/content-moderation';
 
 @Injectable({
   providedIn: 'root',
@@ -148,6 +149,27 @@ export class ProfileService {
     }
 
     try {
+      const usernameErr = validateCleanText(updates.username, {
+        fieldLabel: 'Username',
+        maxLength: 30,
+        blockLinks: true,
+        isUsername: true,
+      });
+      if (usernameErr) return { error: new Error(usernameErr) };
+
+      const nameErr = validateCleanText(updates.full_name, {
+        fieldLabel: 'Name',
+        maxLength: 80,
+        blockLinks: true,
+      });
+      if (nameErr) return { error: new Error(nameErr) };
+
+      const bioErr = validateCleanText(updates.bio, {
+        fieldLabel: 'Bio',
+        maxLength: 500,
+      });
+      if (bioErr) return { error: new Error(bioErr) };
+
       // 1. If username changed, ensure it's not taken by another user
       if (updates.username) {
         const cleanUsername = updates.username.trim().toLowerCase();
@@ -327,12 +349,24 @@ export class ProfileService {
   }
 
   /**
-   * Permanently delete user account and all profile data
+   * Cancel active Web subscriptions (if any) and permanently delete user account and profile data
    */
   async deleteAccount(): Promise<void> {
     const user = this.authService.user;
     if (!user) {
       throw new Error('Not authenticated.');
+    }
+
+    // 0. Cancel any active recurring Paddle subscription so user isn't billed after account deletion
+    const { data: cancelData, error: cancelError } = await this.supabase.functions.invoke(
+      'paddle-checkout',
+      { body: { action: 'cancel_for_account_deletion' } }
+    );
+    if (cancelError || cancelData?.error) {
+      const msg =
+        cancelData?.message ||
+        'Could not cancel your active Web Pro subscription. Please cancel it in Billing Portal before deleting your account.';
+      throw new Error(msg);
     }
 
     // 1. Attempt RPC call
@@ -347,5 +381,54 @@ export class ProfileService {
 
     // 2. Sign out and clear local session
     await this.authService.signOut();
+  }
+
+  /**
+   * Report an inappropriate user profile for moderator review.
+   */
+  async reportProfile(targetUserId: string, category: ReportCategory, reason: string): Promise<void> {
+    const user = this.authService.user;
+    if (!user) {
+      throw new Error('You must be signed in to report a user.');
+    }
+    if (targetUserId === user.id) {
+      throw new Error('You cannot report your own profile.');
+    }
+
+    const cleanedReason = reason.trim();
+    if (category === 'other' && cleanedReason.length < 3) {
+      throw new Error('Please provide a brief reason (at least 3 characters) when selecting Other.');
+    }
+    if (cleanedReason.length > 500) {
+      throw new Error('Details cannot exceed 500 characters.');
+    }
+
+    const { data: existing, error: checkError } = await this.supabase
+      .from('reports')
+      .select('id')
+      .eq('user_id', user.id)
+      .eq('target_type', 'profile')
+      .eq('reported_user_id', targetUserId)
+      .maybeSingle();
+
+    if (checkError) {
+      throw new Error(checkError.message);
+    }
+
+    if (existing) {
+      throw new Error('You have already reported this profile.');
+    }
+
+    const { error } = await this.supabase.from('reports').insert({
+      user_id: user.id,
+      target_type: 'profile',
+      reported_user_id: targetUserId,
+      category,
+      reason: cleanedReason,
+    });
+
+    if (error) {
+      throw new Error(error.message);
+    }
   }
 }

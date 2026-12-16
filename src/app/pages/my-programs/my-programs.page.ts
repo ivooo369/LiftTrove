@@ -1,12 +1,18 @@
 import { Component, DestroyRef, signal, OnInit, inject, computed } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, NavigationEnd } from '@angular/router';
-import { ModalController } from '@ionic/angular';
+import { AlertController, ModalController } from '@ionic/angular';
 import { ProgramService, DbWorkoutProgramWithStats } from '../../services/program.service';
 import { AuthService } from '../../services/auth.service';
+import { AiService } from '../../services/ai.service';
 import { ToastService } from '../../services/toast.service';
 import { generatePagination, promptGoToPage } from '../../shared/pagination.utils';
 import { getProgramDurationWeeks } from '../../services/program-generator/models/generator.types';
+import {
+  FREE_ACTIVE_PROGRAM_LIMIT,
+  isFreeProgramLimitError,
+  promptFreeProgramLimit,
+} from '../../shared/tier-limit.utils';
 import { filter } from 'rxjs/operators';
 
 @Component({
@@ -16,9 +22,12 @@ import { filter } from 'rxjs/operators';
   standalone: false,
 })
 export class MyProgramsPage implements OnInit {
+  readonly FREE_PROGRAM_LIMIT = FREE_ACTIVE_PROGRAM_LIMIT;
   private programService = inject(ProgramService);
   private authService = inject(AuthService);
+  readonly aiService = inject(AiService);
   private toastService = inject(ToastService);
+  private alertCtrl = inject(AlertController);
   private modalCtrl = inject(ModalController);
   private router = inject(Router);
   private destroyRef = inject(DestroyRef);
@@ -30,9 +39,17 @@ export class MyProgramsPage implements OnInit {
   createdPrograms = signal<DbWorkoutProgramWithStats[]>([]);
   savedPrograms = signal<DbWorkoutProgramWithStats[]>([]);
   activeTab = signal<'created' | 'saved'>('created');
+  archiveFilter = signal<'active' | 'archived'>('active');
   durationFilter = signal<'all' | 'weekly' | 'multiweek'>('all');
   createdPage = signal(1);
   savedPage = signal(1);
+
+  activeCreatedCount = computed(() =>
+    this.createdPrograms().filter((p) => !p.is_archived).length
+  );
+  archivedCreatedCount = computed(() =>
+    this.createdPrograms().filter((p) => !!p.is_archived).length
+  );
 
   private matchesDurationFilter(p: DbWorkoutProgramWithStats): boolean {
     const mode = this.durationFilter();
@@ -41,16 +58,22 @@ export class MyProgramsPage implements OnInit {
     return mode === 'multiweek' ? isMulti : !isMulti;
   }
 
-  filteredCreatedPrograms = computed(() =>
-    this.createdPrograms().filter((p) => this.matchesDurationFilter(p))
-  );
+  filteredCreatedPrograms = computed(() => {
+    const wantArchived = this.archiveFilter() === 'archived';
+    return this.createdPrograms().filter(
+      (p) => Boolean(p.is_archived) === wantArchived && this.matchesDurationFilter(p)
+    );
+  });
 
   filteredSavedPrograms = computed(() =>
     this.savedPrograms().filter((p) => this.matchesDurationFilter(p))
   );
 
   activeTabDurationCounts = computed(() => {
-    const source = this.activeTab() === 'created' ? this.createdPrograms() : this.savedPrograms();
+    const source =
+      this.activeTab() === 'created'
+        ? this.createdPrograms().filter((p) => Boolean(p.is_archived) === (this.archiveFilter() === 'archived'))
+        : this.savedPrograms();
     let multiweek = 0;
     for (const p of source) {
       if (getProgramDurationWeeks(p.generator_settings) > 1) multiweek++;
@@ -131,6 +154,11 @@ export class MyProgramsPage implements OnInit {
   savedRangeEnd = computed(() =>
     Math.min(this.savedPage() * this.pageSize, this.filteredSavedPrograms().length)
   );
+
+  setArchiveFilter(mode: 'active' | 'archived') {
+    this.archiveFilter.set(mode);
+    this.createdPage.set(1);
+  }
 
   setDurationFilter(mode: 'all' | 'weekly' | 'multiweek') {
     this.durationFilter.set(mode);
@@ -265,6 +293,39 @@ export class MyProgramsPage implements OnInit {
     }
   }
 
+  async toggleArchive(program: DbWorkoutProgramWithStats) {
+    const nextArchived = !program.is_archived;
+    if (
+      !nextArchived &&
+      !this.aiService.isProMember() &&
+      this.activeCreatedCount() >= this.FREE_PROGRAM_LIMIT
+    ) {
+      await promptFreeProgramLimit(this.alertCtrl, this.router, 'unarchive');
+      return;
+    }
+
+    this.loading.set(true);
+    try {
+      await this.programService.setProgramArchived(program.id, nextArchived);
+      this.createdPrograms.update((list) =>
+        list.map((p) => (p.id === program.id ? { ...p, is_archived: nextArchived } : p))
+      );
+      await this.toastService.success(
+        nextArchived
+          ? 'Program archived (1 active slot freed).'
+          : 'Program restored to active library.'
+      );
+    } catch (err) {
+      if (isFreeProgramLimitError(err)) {
+        await promptFreeProgramLimit(this.alertCtrl, this.router, 'unarchive');
+      } else {
+        await this.toastService.error(err instanceof Error ? err.message : 'Failed to update program');
+      }
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
   async unbookmarkProgram(program: DbWorkoutProgramWithStats) {
     this.loading.set(true);
     try {
@@ -282,6 +343,10 @@ export class MyProgramsPage implements OnInit {
   }
 
   async duplicateProgram(program: DbWorkoutProgramWithStats) {
+    if (!this.aiService.isProMember() && this.activeCreatedCount() >= this.FREE_PROGRAM_LIMIT) {
+      await promptFreeProgramLimit(this.alertCtrl, this.router, 'clone');
+      return;
+    }
     this.loading.set(true);
     try {
       const cloned = await this.programService.cloneProgram(program.id);
@@ -308,19 +373,29 @@ export class MyProgramsPage implements OnInit {
       };
 
       this.createdPrograms.update(list => [newProgram, ...list]);
+      this.archiveFilter.set('active');
+      this.activeTab.set('created');
 
       // Update the clone count of the original program
       this.createdPrograms.update(list =>
         list.map(p => p.id === program.id ? { ...p, clone_count: p.clone_count + 1 } : p)
       );
     } catch (err) {
-      await this.toastService.error(err instanceof Error ? err.message : 'Failed to duplicate program');
+      if (isFreeProgramLimitError(err)) {
+        await promptFreeProgramLimit(this.alertCtrl, this.router, 'clone');
+      } else {
+        await this.toastService.error(err instanceof Error ? err.message : 'Failed to duplicate program');
+      }
     } finally {
       this.loading.set(false);
     }
   }
 
-  goToBuilder() {
+  async goToBuilder() {
+    if (!this.aiService.isProMember() && this.activeCreatedCount() >= this.FREE_PROGRAM_LIMIT) {
+      await promptFreeProgramLimit(this.alertCtrl, this.router, 'create');
+      return;
+    }
     this.router.navigate(['/programs/new']);
   }
 

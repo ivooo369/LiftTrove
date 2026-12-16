@@ -89,6 +89,31 @@ ion-toolbar {
   margin-right: 0.25rem;
 }
 
+.mobile-contact-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.85rem;
+  height: 1.85rem;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(240, 240, 245, 0.88);
+  text-decoration: none;
+  transition: all 0.18s ease;
+
+  ion-icon {
+    font-size: 1rem;
+  }
+
+  &.is-active,
+  &:hover {
+    background: rgba(229, 177, 58, 0.16);
+    border-color: rgba(229, 177, 58, 0.45);
+    color: #e5b13a;
+  }
+}
+
 .mobile-pro-chip {
   display: inline-flex;
   align-items: center;

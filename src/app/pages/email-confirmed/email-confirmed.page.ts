@@ -1,4 +1,5 @@
 import { Component, OnInit } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { NavController } from '@ionic/angular';
 import { AuthService } from '../../services/auth.service';
 import { ToastService } from '../../services/toast.service';
@@ -13,6 +14,7 @@ export class EmailConfirmedPage implements OnInit {
   constructor(
     private authService: AuthService,
     private navCtrl: NavController,
+    private route: ActivatedRoute,
     private toastService: ToastService
   ) {}
 
@@ -23,8 +25,8 @@ export class EmailConfirmedPage implements OnInit {
     // For old PKCE-redirected links we fall back to polling the session while
     // supabase-js completes the code exchange on boot.
     const params = new URLSearchParams(window.location.search);
-    const tokenHash = params.get('token_hash');
-    const type = params.get('type');
+    const tokenHash = this.route.snapshot.queryParamMap.get('token_hash') || params.get('token_hash');
+    const type = this.route.snapshot.queryParamMap.get('type') || params.get('type');
 
     let session = this.authService.session;
     if (tokenHash && type === 'email') {

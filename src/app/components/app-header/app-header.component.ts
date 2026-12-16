@@ -5,6 +5,7 @@ import { NavController } from '@ionic/angular';
 import { AuthService } from '../../services/auth.service';
 import { SupabaseService } from '../../services/supabase.service';
 import { AiService } from '../../services/ai.service';
+import { isProMember } from '../pro-badge/pro-badge.component';
 
 @Component({
   selector: 'app-header',
@@ -89,6 +90,8 @@ export class AppHeaderComponent implements OnInit, OnDestroy {
       this.activeTab = 'home';
     } else if (pathPart.startsWith('/pricing')) {
       this.activeTab = 'pricing';
+    } else if (pathPart.startsWith('/contact')) {
+      this.activeTab = 'contact';
     } else {
       this.activeTab = '';
     }
@@ -135,6 +138,10 @@ export class AppHeaderComponent implements OnInit, OnDestroy {
     return !!this.authService.session;
   }
 
+  get isProUser(): boolean {
+    return isProMember(this.aiService.subscriptionTier());
+  }
+
   get displayName(): string {
     const user = this.authService.user;
     if (!user) return '';
@@ -170,6 +177,10 @@ export class AppHeaderComponent implements OnInit, OnDestroy {
 
   async goToAchievements() {
     await this.navCtrl.navigateRoot('/tabs/achievements');
+  }
+
+  async goToContact() {
+    await this.navCtrl.navigateRoot('/contact');
   }
 
   async navigateToCreateProgram(event: MouseEvent) {

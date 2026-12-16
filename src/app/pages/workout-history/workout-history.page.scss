@@ -14,6 +14,60 @@
   color: #ffffff;
 }
 
+.tf-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+
+  &.locked {
+    opacity: 0.72;
+  }
+
+  .tf-lock {
+    font-size: 0.7rem;
+    color: var(--gold);
+  }
+}
+
+.history-pro-upsell-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: 0.625rem;
+  background: linear-gradient(135deg, rgba(229, 177, 58, 0.14), rgba(229, 177, 58, 0.05));
+  border: 1px solid rgba(229, 177, 58, 0.35);
+
+  .upsell-left {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: #f3f4f6;
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+
+  .upsell-icon {
+    color: var(--gold);
+    font-size: 1.05rem;
+    flex-shrink: 0;
+  }
+
+  .upsell-cta-btn {
+    padding: 0.4rem 0.8rem;
+    border-radius: 0.5rem;
+    background: linear-gradient(135deg, #e5b13a, #c79325);
+    color: #161622;
+    font-size: 0.75rem;
+    font-weight: 800;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+}
+
 .history-container {
   max-width: 90rem;
   margin: 0 auto;

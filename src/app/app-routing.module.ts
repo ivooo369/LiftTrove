@@ -63,6 +63,29 @@ const routes: Routes = [
       ),
   },
   {
+    path: 'contact',
+    loadComponent: () =>
+      import('./pages/contact/contact.page').then((m) => m.ContactPage),
+  },
+  {
+    path: 'terms',
+    data: { doc: 'terms' },
+    loadComponent: () =>
+      import('./pages/legal/legal.page').then((m) => m.LegalPage),
+  },
+  {
+    path: 'privacy',
+    data: { doc: 'privacy' },
+    loadComponent: () =>
+      import('./pages/legal/legal.page').then((m) => m.LegalPage),
+  },
+  {
+    path: 'refunds',
+    data: { doc: 'refunds' },
+    loadComponent: () =>
+      import('./pages/legal/legal.page').then((m) => m.LegalPage),
+  },
+  {
     path: 'home',
     loadComponent: () =>
       import('./pages/home/home.page').then((m) => m.HomePage),

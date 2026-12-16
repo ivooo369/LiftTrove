@@ -1,4 +1,9 @@
-import { Injectable, effect, inject, signal, untracked } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Router } from '@angular/router';
+import { Capacitor } from '@capacitor/core';
+import { AdMob, RewardAdPluginEvents, type AdMobRewardItem } from '@capacitor-community/admob';
+import { AlertController, ModalController } from '@ionic/angular';
+import { environment } from '../../environments/environment';
 import { SupabaseService } from './supabase.service';
 import { AuthService } from './auth.service';
 import { ToastService } from './toast.service';
@@ -15,14 +20,34 @@ export class AiService {
   private authService = inject(AuthService);
   private toast = inject(ToastService);
   private achievementsService = inject(AchievementsService);
+  private alertCtrl = inject(AlertController);
+  private modalCtrl = inject(ModalController);
+  private router = inject(Router);
 
   readonly loading = signal<boolean>(false);
   readonly creditsRemaining = signal<number>(5);
   readonly resetAt = signal<string | null>(null);
   readonly subscriptionTier = signal<string | null>(null);
+  readonly adCooldownUntil = signal<string | null>(null);
+  readonly adCooldownSecondsLeft = signal<number>(0);
+  readonly watchingRewardedAd = signal<boolean>(false);
   readonly lastInvokeError = signal<string | null>(null);
   readonly totalCredits = 5;
+  readonly isProMember = computed(
+    () => this.subscriptionTier() === 'pro' || this.subscriptionTier() === 'lifetime'
+  );
+  readonly canWatchRewardedAd = computed(() => {
+    if (this.isProMember()) return false;
+    if (Capacitor.isNativePlatform()) {
+      return Boolean(environment.admob?.androidRewardedAdId);
+    }
+    return Boolean(environment.admob?.webAdSenseClient);
+  });
+
   private lastUserId: string | null = null;
+  private admobInitialized = false;
+  private webAdsScriptPromise: Promise<boolean> | null = null;
+  private cooldownTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor() {
     effect(() => {
@@ -33,6 +58,7 @@ export class AiService {
           this.creditsRemaining.set(this.totalCredits);
           this.resetAt.set(null);
           this.subscriptionTier.set(null);
+          this.setAdCooldownUntil(null);
           if (uid) {
             void this.loadCredits(uid);
           }
@@ -41,7 +67,36 @@ export class AiService {
     });
   }
 
-  private recordSuccessfulAiResponse(data: any): void {
+  private setAdCooldownUntil(iso: string | null): void {
+    this.adCooldownUntil.set(iso);
+    if (this.cooldownTimer) {
+      clearInterval(this.cooldownTimer);
+      this.cooldownTimer = null;
+    }
+
+    const computeRemaining = (): number => {
+      if (!iso) return 0;
+      const ms = new Date(iso).getTime() - Date.now();
+      return ms > 0 ? Math.ceil(ms / 1000) : 0;
+    };
+
+    const initial = computeRemaining();
+    this.adCooldownSecondsLeft.set(initial);
+    if (initial <= 0) {
+      return;
+    }
+
+    this.cooldownTimer = setInterval(() => {
+      const rem = computeRemaining();
+      this.adCooldownSecondsLeft.set(rem);
+      if (rem <= 0 && this.cooldownTimer) {
+        clearInterval(this.cooldownTimer);
+        this.cooldownTimer = null;
+      }
+    }, 1000);
+  }
+
+  private recordSuccessfulAiResponse(data: any, markAiAchievement = true): void {
     if (typeof data?.creditsRemaining === 'number') {
       this.creditsRemaining.set(data.creditsRemaining);
     }
@@ -59,7 +114,9 @@ export class AiService {
         this.subscriptionTier.set('free');
       }
     }
-    this.achievementsService.markAiFeatureUsed();
+    if (markAiAchievement) {
+      this.achievementsService.markAiFeatureUsed();
+    }
   }
 
   private formatCountdownSeconds(seconds: number): string {
@@ -107,7 +164,10 @@ export class AiService {
         const msg =
           errPayload.message || `You have reached your daily AI limit (${this.totalCredits}/day).`;
         this.lastInvokeError.set(msg);
-        await this.toast.error(msg);
+        const earned = await this.promptSparkRecovery('this AI action');
+        if (earned) {
+          return this.invokeAiCoach<T>(body, fallbackError, allowCachedCritique);
+        }
         return null;
       }
 
@@ -193,9 +253,10 @@ export class AiService {
         if (data?.error === 'OUT_OF_CREDITS') {
           this.creditsRemaining.set(0);
           if (data.reset_at) this.resetAt.set(data.reset_at);
-          await this.toast.error(
-            `You have reached your daily AI limit (${this.totalCredits}/day).`
-          );
+          const earned = await this.promptSparkRecovery('this tool');
+          if (earned) {
+            return this.preflightSpark(action, uid);
+          }
           return { allowed: false, usedLegacyReserve: false };
         }
 
@@ -289,9 +350,16 @@ export class AiService {
         if (data?.error === 'OUT_OF_CREDITS') {
           this.creditsRemaining.set(0);
           if (data.reset_at) this.resetAt.set(data.reset_at);
-          await this.toast.error(
-            `You have reached your daily AI limit (${this.totalCredits}/day).`
+          const earned = await this.promptSparkRecovery(
+            action === 'export_pdf'
+              ? 'PDF export'
+              : action === 'export_csv'
+                ? 'CSV export'
+                : 'this action'
           );
+          if (earned) {
+            return this.consumeSpark(action, uid);
+          }
           return false;
         }
 
@@ -312,11 +380,14 @@ export class AiService {
         return false;
       }
 
-      this.recordSuccessfulAiResponse({
-        creditsRemaining: data.credits_remaining,
-        resetAt: data.reset_at,
-        isPro: data.is_pro,
-      });
+      this.recordSuccessfulAiResponse(
+        {
+          creditsRemaining: data.credits_remaining,
+          resetAt: data.reset_at,
+          isPro: data.is_pro,
+        },
+        !action.startsWith('export_')
+      );
       return true;
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to verify Sparks balance.';
@@ -346,11 +417,11 @@ export class AiService {
 
     let { data, error } = await this.supabase
       .from('profiles')
-      .select('ai_credits_remaining, ai_credits_reset_at, subscription_tier')
+      .select('ai_credits_remaining, ai_credits_reset_at, subscription_tier, ad_cooldown_until')
       .eq('id', uid)
       .single();
 
-    if (error && error.message?.toLowerCase().includes('subscription_tier')) {
+    if (error && /subscription_tier|ad_cooldown_until/i.test(error.message || '')) {
       const fallback = await this.supabase
         .from('profiles')
         .select('ai_credits_remaining, ai_credits_reset_at')
@@ -363,6 +434,7 @@ export class AiService {
     if (error || !data) return;
 
     this.subscriptionTier.set(((data as any).subscription_tier as string | null) ?? null);
+    this.setAdCooldownUntil(((data as any).ad_cooldown_until as string | null) ?? null);
 
     const resetIso = (data as any).ai_credits_reset_at as string | null;
     let remaining = typeof (data as any).ai_credits_remaining === 'number'
@@ -394,6 +466,415 @@ export class AiService {
     const hrs = Math.floor(msLeft / (1000 * 60 * 60));
     const mins = Math.floor((msLeft % (1000 * 60 * 60)) / (1000 * 60));
     return `Next +1 Spark in ${hrs}h ${mins}m`;
+  }
+
+  /** Consume 1 Spark for PDF/CSV export on Free tier (Pro/Lifetime = 0 Sparks deducted). */
+  async consumeExportSpark(action: 'export_pdf' | 'export_csv'): Promise<boolean> {
+    return this.consumeSpark(action);
+  }
+
+  /** Show a contextual Out-of-Sparks prompt offering Rewarded Ad (+1 Spark) or Pro upgrade. */
+  async promptSparkRecovery(actionLabel = 'this action'): Promise<boolean> {
+    const canAd = this.canWatchRewardedAd();
+    const cooldown = this.adCooldownSecondsLeft();
+    const resetText = this.formattedResetTime();
+
+    const message = canAd
+      ? `You have 0 Sparks remaining for ${actionLabel}.${resetText ? ` (${resetText})` : ''} Watch a short video ad for +1 banked Spark, or upgrade to Pro for unlimited zero-cooldown access.`
+      : `You have 0 Sparks remaining for ${actionLabel}.${resetText ? ` (${resetText})` : ''} Upgrade to LiftTrove Pro for unlimited Sparks, PDF/CSV exports, and zero ads.`;
+
+    return new Promise<boolean>((resolve) => {
+      let resolved = false;
+      const finish = (val: boolean) => {
+        if (!resolved) {
+          resolved = true;
+          resolve(val);
+        }
+      };
+
+      const buttons: any[] = [];
+      if (canAd) {
+        buttons.push({
+          text: cooldown > 0 ? `Watch Ad (${cooldown}s)` : 'Watch Ad (+1 Spark)',
+          handler: () => {
+            void this.watchRewardedAdForSpark().then((earned) => finish(earned));
+          },
+        });
+      }
+      buttons.push({
+        text: 'Upgrade to Pro',
+        handler: () => {
+          finish(false);
+          void this.modalCtrl.getTop().then((m) => m?.dismiss()).catch(() => {});
+          void this.router.navigate(['/pricing']);
+        },
+      });
+      buttons.push({
+        text: 'Cancel',
+        role: 'cancel',
+        handler: () => finish(false),
+      });
+
+      void this.alertCtrl
+        .create({
+          header: 'Out of Sparks',
+          message,
+          cssClass: 'custom-alert',
+          buttons,
+        })
+        .then((alert) => {
+          void alert.onDidDismiss().then(() => finish(false));
+          return alert.present();
+        });
+    });
+  }
+
+  /** Ensure Google AdSense H5 Games Ads script is loaded in browser context. */
+  private ensureWebH5AdsScript(clientId: string, isTesting: boolean): Promise<boolean> {
+    if (typeof window === 'undefined' || typeof document === 'undefined') {
+      return Promise.resolve(false);
+    }
+    const w = window as any;
+    if (typeof w.adBreak === 'function' && w.__ltH5AdsLoaded) {
+      return Promise.resolve(true);
+    }
+    if (this.webAdsScriptPromise) {
+      return this.webAdsScriptPromise;
+    }
+
+    w.adsbygoogle = w.adsbygoogle || [];
+    w.adBreak =
+      w.adBreak ||
+      ((o: any) => {
+        w.adsbygoogle.push(o);
+      });
+    w.adConfig =
+      w.adConfig ||
+      ((o: any) => {
+        w.adsbygoogle.push(o);
+      });
+
+    this.webAdsScriptPromise = new Promise<boolean>((resolve) => {
+      const existing = document.querySelector<HTMLScriptElement>('script[data-lt-h5-ads="1"]');
+      if (existing) {
+        w.__ltH5AdsLoaded = true;
+        resolve(true);
+        return;
+      }
+
+      const script = document.createElement('script');
+      script.async = true;
+      script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(clientId)}`;
+      script.crossOrigin = 'anonymous';
+      script.setAttribute('data-lt-h5-ads', '1');
+      if (isTesting) {
+        script.setAttribute('data-adbreak-test', 'on');
+      }
+
+      const timer = setTimeout(() => {
+        this.webAdsScriptPromise = null;
+        resolve(false);
+      }, 6000);
+
+      script.onload = () => {
+        clearTimeout(timer);
+        w.__ltH5AdsLoaded = true;
+        try {
+          w.adConfig({ preloadAdBreaks: 'on' });
+        } catch {
+          // Ignore adConfig initialization warnings
+        }
+        resolve(true);
+      };
+
+      script.onerror = () => {
+        clearTimeout(timer);
+        this.webAdsScriptPromise = null;
+        resolve(false);
+      };
+
+      document.head.appendChild(script);
+    });
+
+    return this.webAdsScriptPromise;
+  }
+
+  /** Play Google H5 Games Rewarded Ad on Web (with dev-only fallback if adblocker blocks localhost test SDK). */
+  private async showWebRewardedAd(clientId: string, isTesting: boolean): Promise<{ earned: boolean; errorMessage?: string }> {
+    const scriptReady = await this.ensureWebH5AdsScript(clientId, isTesting);
+    const w = window as any;
+
+    if (scriptReady && typeof w.adBreak === 'function') {
+      const result = await new Promise<{ earned: boolean; fallbackEligible: boolean; dismissed?: boolean }>((resolve) => {
+        let settled = false;
+        let rewardCalled = false;
+        let dismissed = false;
+        let earned = false;
+
+        const finish = (fallbackEligible: boolean) => {
+          if (!settled) {
+            settled = true;
+            resolve({ earned, fallbackEligible, dismissed });
+          }
+        };
+
+        const timeout = setTimeout(() => finish(!rewardCalled), 5000);
+
+        try {
+          w.adBreak({
+            type: 'reward',
+            name: 'lifttrove_spark_reward',
+            beforeReward: (showAdFn: () => void) => {
+              rewardCalled = true;
+              clearTimeout(timeout);
+              showAdFn();
+            },
+            adViewed: () => {
+              earned = true;
+            },
+            adDismissed: () => {
+              dismissed = true;
+            },
+            adBreakDone: (placementInfo: any) => {
+              clearTimeout(timeout);
+              const status = placementInfo?.breakStatus;
+              if (status === 'viewed') {
+                earned = true;
+              }
+              finish(!rewardCalled && status !== 'dismissed' && status !== 'viewed');
+            },
+          });
+        } catch {
+          clearTimeout(timeout);
+          finish(true);
+        }
+      });
+
+      if (result.earned) {
+        return { earned: true };
+      }
+      if (result.dismissed) {
+        return { earned: false };
+      }
+      if (!result.fallbackEligible || !isTesting) {
+        return {
+          earned: false,
+          errorMessage: 'No rewarded video is available right now (or an ad blocker prevented playback). Please disable ad blockers or try again shortly.',
+        };
+      }
+    }
+
+    if (!isTesting) {
+      return {
+        earned: false,
+        errorMessage: 'Rewarded video ads are blocked or unavailable. Please disable ad blockers and try again.',
+      };
+    }
+
+    // Dev/Testing sandbox only (strictly disabled in environment.prod.ts):
+    // Allows full end-to-end Spark + 60s cooldown testing locally if ad blockers or localhost block Google's script.
+    const earnedInTestModal = await this.runDevTestRewardCountdownModal();
+    return { earned: earnedInTestModal };
+  }
+
+  private runDevTestRewardCountdownModal(): Promise<boolean> {
+    return new Promise<boolean>((resolve) => {
+      let settled = false;
+      let cancelled = false;
+      let secondsLeft = 5;
+      let intervalId: ReturnType<typeof setInterval> | null = null;
+
+      const finish = (val: boolean) => {
+        if (intervalId) {
+          clearInterval(intervalId);
+          intervalId = null;
+        }
+        if (!settled) {
+          settled = true;
+          resolve(val);
+        }
+      };
+
+      void this.alertCtrl
+        .create({
+          header: 'Test Rewarded Ad (Dev Sandbox)',
+          message: `Simulating 5s rewarded video playback (${secondsLeft}s remaining). Keep open to earn +1 Spark.`,
+          backdropDismiss: false,
+          cssClass: 'custom-alert',
+          buttons: [
+            {
+              text: 'Cancel (No Reward)',
+              role: 'cancel',
+              handler: () => {
+                cancelled = true;
+                finish(false);
+              },
+            },
+          ],
+        })
+        .then((alert) => {
+          void alert.present().then(() => {
+            intervalId = setInterval(() => {
+              secondsLeft -= 1;
+              if (cancelled) {
+                finish(false);
+                return;
+              }
+              if (secondsLeft <= 0) {
+                if (intervalId) {
+                  clearInterval(intervalId);
+                  intervalId = null;
+                }
+                void alert.dismiss().then(() => finish(true));
+              } else {
+                alert.message = `Simulating 5s rewarded video playback (${secondsLeft}s remaining). Keep open to earn +1 Spark.`;
+              }
+            }, 1000);
+          });
+          void alert.onDidDismiss().then(() => finish(false));
+        });
+    });
+  }
+
+  /**
+   * Show an AdMob (Android) or H5 Games (Web) Rewarded Video and claim +1 permanent banked Spark via RPC
+   * (enforcing a 60-second global cooldown in Postgres).
+   */
+  async watchRewardedAdForSpark(userId?: string): Promise<boolean> {
+    if (this.watchingRewardedAd()) return false;
+
+    let uid = userId;
+    if (!uid) {
+      const { data: { user } } = await this.supabase.auth.getUser();
+      uid = user?.id;
+    }
+    if (!uid) {
+      await this.toast.error('Please sign in to earn Sparks.');
+      return false;
+    }
+
+    if (this.isProMember()) {
+      await this.toast.info('You already have unlimited Pro Sparks with zero ads.');
+      return false;
+    }
+
+    const activeCooldown = this.adCooldownSecondsLeft();
+    if (activeCooldown > 0) {
+      await this.toast.info(`Please wait ${activeCooldown}s before watching another rewarded video.`);
+      return false;
+    }
+
+    const isNative = Capacitor.isNativePlatform();
+    if (!isNative) {
+      const webClient = environment.admob?.webAdSenseClient;
+      if (!webClient) {
+        await this.toast.info('Web rewarded video ads are not configured in this build, or upgrade to Pro.');
+        return false;
+      }
+
+      this.watchingRewardedAd.set(true);
+      try {
+        const webRes = await this.showWebRewardedAd(webClient, Boolean(environment.admob?.isTesting));
+        if (!webRes.earned) {
+          if (webRes.errorMessage) {
+            await this.toast.error(webRes.errorMessage);
+          } else {
+            await this.toast.info('Finish watching the video ad to earn +1 Spark.');
+          }
+          return false;
+        }
+        return await this.claimRewardedAdSparkRpc(uid);
+      } finally {
+        this.watchingRewardedAd.set(false);
+      }
+    }
+
+    const adUnitId = environment.admob?.androidRewardedAdId;
+    if (!adUnitId) {
+      await this.toast.error('Rewarded video ads are not configured in this build.');
+      return false;
+    }
+
+    this.watchingRewardedAd.set(true);
+    let rewardHandle: { remove: () => Promise<void> } | null = null;
+    try {
+      if (!this.admobInitialized) {
+        await AdMob.initialize({
+          initializeForTesting: Boolean(environment.admob?.isTesting),
+        });
+        this.admobInitialized = true;
+      }
+
+      let rewardEarned = false;
+      rewardHandle = await AdMob.addListener(RewardAdPluginEvents.Rewarded, () => {
+        rewardEarned = true;
+      });
+
+      await AdMob.prepareRewardVideoAd({
+        adId: adUnitId,
+        isTesting: Boolean(environment.admob?.isTesting),
+      });
+
+      const rewardItem: AdMobRewardItem | undefined = await AdMob.showRewardVideoAd();
+      if (rewardItem && Number(rewardItem.amount || 0) > 0) {
+        rewardEarned = true;
+      }
+
+      if (!rewardEarned) {
+        await this.toast.info('Finish watching the video ad to earn +1 Spark.');
+        return false;
+      }
+
+      return await this.claimRewardedAdSparkRpc(uid);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Unable to load video ad right now.';
+      await this.toast.error(msg);
+      return false;
+    } finally {
+      await rewardHandle?.remove().catch(() => {});
+      this.watchingRewardedAd.set(false);
+    }
+  }
+
+  private async claimRewardedAdSparkRpc(uid: string): Promise<boolean> {
+    const { data, error } = await this.supabase.rpc('claim_rewarded_ad_spark', {
+      p_user_uuid: uid,
+    });
+
+    if (error) {
+      await this.toast.error(error.message || 'Could not claim Spark reward.');
+      return false;
+    }
+
+    if (!data?.granted) {
+      if (data?.cooldown_until) {
+        this.setAdCooldownUntil(data.cooldown_until);
+      }
+      if (typeof data?.credits_remaining === 'number') {
+        this.creditsRemaining.set(data.credits_remaining);
+      }
+      if (data?.error === 'AD_COOLDOWN_ACTIVE') {
+        await this.toast.info(
+          `Please wait ${data.retry_after_seconds || 60}s before claiming another ad Spark.`
+        );
+        return false;
+      }
+      await this.toast.error(data?.error || 'Could not claim Spark reward.');
+      return false;
+    }
+
+    if (typeof data.credits_remaining === 'number') {
+      this.creditsRemaining.set(data.credits_remaining);
+    }
+    if (data.reset_at) {
+      this.resetAt.set(data.reset_at);
+    }
+    if (data.cooldown_until) {
+      this.setAdCooldownUntil(data.cooldown_until);
+    }
+
+    await this.toast.success('+1 Banked Spark earned! Thank you for supporting LiftTrove.');
+    return true;
   }
 
   /**

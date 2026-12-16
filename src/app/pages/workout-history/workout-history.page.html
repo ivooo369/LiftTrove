@@ -64,7 +64,7 @@
           <button type="button" class="nav-tab-btn" [class.active]="activeTab() === 'history'"
             (click)="setTab('history')">
             <ion-icon name="calendar-outline"></ion-icon>
-            <span>Workout Logs ({{ historyService.workoutLogs().length }})</span>
+            <span>Workout Logs ({{ visibleWorkoutLogs().length }})</span>
           </button>
           <button type="button" class="nav-tab-btn" [class.active]="activeTab() === 'prs'" (click)="setTab('prs')">
             <ion-icon name="trophy-outline"></ion-icon>
@@ -136,16 +136,38 @@
                 <button type="button" class="tf-btn" [class.active]="timeframe() === '1M'"
                   (click)="setTimeframe('1M')">1M</button>
                 <button type="button" class="tf-btn" [class.active]="timeframe() === '3M'"
-                  (click)="setTimeframe('3M')">3M</button>
+                  [class.locked]="!isProMember()" (click)="setTimeframe('3M')">
+                  @if (!isProMember()) { <ion-icon name="lock-closed-outline" class="tf-lock"></ion-icon> }
+                  3M
+                </button>
                 <button type="button" class="tf-btn" [class.active]="timeframe() === '6M'"
-                  (click)="setTimeframe('6M')">6M</button>
+                  [class.locked]="!isProMember()" (click)="setTimeframe('6M')">
+                  @if (!isProMember()) { <ion-icon name="lock-closed-outline" class="tf-lock"></ion-icon> }
+                  6M
+                </button>
                 <button type="button" class="tf-btn" [class.active]="timeframe() === '1Y'"
-                  (click)="setTimeframe('1Y')">1Y</button>
+                  [class.locked]="!isProMember()" (click)="setTimeframe('1Y')">
+                  @if (!isProMember()) { <ion-icon name="lock-closed-outline" class="tf-lock"></ion-icon> }
+                  1Y
+                </button>
                 <button type="button" class="tf-btn" [class.active]="timeframe() === 'ALL'"
-                  (click)="setTimeframe('ALL')">ALL</button>
+                  [class.locked]="!isProMember()" (click)="setTimeframe('ALL')">
+                  @if (!isProMember()) { <ion-icon name="lock-closed-outline" class="tf-lock"></ion-icon> }
+                  ALL
+                </button>
               </div>
             </div>
           </div>
+
+          @if (!isProMember() && hiddenOlderProgressionCount() > 0) {
+          <div class="history-pro-upsell-banner">
+            <div class="upsell-left">
+              <ion-icon name="sparkles" class="upsell-icon"></ion-icon>
+              <span>Showing the last 30 days on Free tier ({{ hiddenOlderProgressionCount() }} earlier sessions safely archived).</span>
+            </div>
+            <a routerLink="/pricing" class="upsell-cta-btn">Unlock All-Time Charts</a>
+          </div>
+          }
 
           <!-- THE SVG PROGRESSION CHART -->
           @if (chartData(); as c) {
@@ -263,8 +285,21 @@
               this timeline.</p>
           </div>
           } @else {
+          @if (!isProMember()) {
+          <div class="history-pro-upsell-banner">
+            <div class="upsell-left">
+              <ion-icon name="time-outline" class="upsell-icon"></ion-icon>
+              @if (archivedOlderLogsCount() > 0) {
+              <span>Showing last 30 days ({{ archivedOlderLogsCount() }} older sessions archived). Upgrade to view your lifetime logbook.</span>
+              } @else {
+              <span>Free tier displays recent 30-day history. Older logs remain archived when you go Pro.</span>
+              }
+            </div>
+            <a routerLink="/pricing" class="upsell-cta-btn">Go Pro</a>
+          </div>
+          }
           <div class="logs-timeline">
-            @for (log of historyService.workoutLogs(); track log.id) {
+            @for (log of visibleWorkoutLogs(); track log.id) {
             <div class="log-card" [class.expanded]="isLogExpanded(log.id)">
               <!-- Card Header (Always Visible) -->
               <div class="log-card-header" (click)="toggleExpandLog(log.id)">
@@ -490,21 +525,21 @@
                   <ion-icon name="document-text-outline"></ion-icon>
                   <div class="btn-text-wrap">
                     <span class="btn-main">Export as PDF Report</span>
-                    <span class="btn-sub">Printable athletic dossier with PRs & tables</span>
+                    <span class="btn-sub">Printable athletic dossier with PRs & tables • {{ isProMember() ? 'Unlimited (Pro)' : '1 ⚡ Spark' }}</span>
                   </div>
                 </button>
                 <button type="button" class="export-btn export-csv" (click)="exportCsv()">
                   <ion-icon name="document-text-outline"></ion-icon>
                   <div class="btn-text-wrap">
                     <span class="btn-main">Export as CSV</span>
-                    <span class="btn-sub">Excel, Google Sheets, Apple Numbers</span>
+                    <span class="btn-sub">Excel, Google Sheets, Apple Numbers • {{ isProMember() ? 'Unlimited (Pro)' : '1 ⚡ Spark' }}</span>
                   </div>
                 </button>
                 <button type="button" class="export-btn export-json" (click)="exportJson()">
                   <ion-icon name="code-slash-outline"></ion-icon>
                   <div class="btn-text-wrap">
                     <span class="btn-main">Export as JSON Backup</span>
-                    <span class="btn-sub">Complete raw database backup</span>
+                    <span class="btn-sub">Complete raw database backup • Always Free</span>
                   </div>
                 </button>
               </div>

@@ -4,7 +4,7 @@
       @if (isLoggedIn) {
       <div class="profile-wrap">
         <!-- HERO HEADER WITH PROFILE INFO & AI SPARKS CARD -->
-        <div class="profile-hero-section">
+        <div class="profile-hero-section" [class.profile-hero-section--single]="isProOrLifetime">
           <div class="profile-hero">
             <div class="avatar-stack">
               @if (avatarUrl) {
@@ -14,7 +14,8 @@
                 <ion-icon name="person-circle-outline"></ion-icon>
               </div>
               }
-              <button type="button" class="avatar-edit" [disabled]="busy !== null" (click)="fileInput.click()"
+              <button type="button" class="avatar-edit" [disabled]="busy !== null || avatarLocked || isSuspended" (click)="fileInput.click()"
+                [title]="avatarLocked ? 'Profile picture uploads are locked by moderation' : 'Change profile picture'"
                 aria-label="Change profile picture">
                 <ion-icon name="camera-outline"></ion-icon>
               </button>
@@ -26,7 +27,7 @@
 
             <div class="hero-name-row">
               <h1>{{ displayName }}</h1>
-              <app-pro-badge size="sm" [tier]="subscriptionTier ?? aiService.subscriptionTier()"></app-pro-badge>
+              <app-pro-badge size="sm" [tier]="billingService.effectiveTier() !== 'free' ? billingService.effectiveTier() : (subscriptionTier ?? aiService.subscriptionTier())"></app-pro-badge>
             </div>
             @if (username) {
             <div class="hero-username-badge">
@@ -58,7 +59,8 @@
               (change)="onFileSelected($event)" />
           </div>
 
-          <!-- HERO AI SPARKS CARD (Sits right next to profile info, visible across all tabs) -->
+          <!-- HERO AI SPARKS CARD (Free users only) -->
+          @if (!isProOrLifetime) {
           <div class="hero-sparks-card">
             <div class="hero-sparks-header">
               <div class="hero-sparks-title">
@@ -110,11 +112,11 @@
             <div class="hero-sparks-rules">
               <div class="hero-rule-row">
                 <ion-icon name="checkmark-circle-outline" class="rule-icon ok"></ion-icon>
-                <span><strong>0 Sparks:</strong> Viewing saved critiques is always free.</span>
+                <span><strong>0 Sparks:</strong> Manual Builder, JSON Backup, &amp; Saved Critiques.</span>
               </div>
               <div class="hero-rule-row">
                 <ion-icon name="flash-outline" class="rule-icon"></ion-icon>
-                <span><strong>1 Spark:</strong> Auto Generator, Prompt Builder, Vision Import, & Critiques.</span>
+                <span><strong>1 Spark:</strong> AI Coach, Vision Import, &amp; PDF/CSV Exports.</span>
               </div>
               <div class="hero-rule-row">
                 <ion-icon name="time-outline" class="rule-icon"></ion-icon>
@@ -127,15 +129,31 @@
               </div>
             </div>
 
-            <!-- Upgrade to Pro Action -->
+            <!-- Earn +1 Spark via Rewarded Video (Native Android) & Pro Upgrade -->
             <div class="hero-sparks-action-row">
+              @if (aiService.canWatchRewardedAd()) {
+              <button type="button" class="hero-sparks-ad-btn"
+                [disabled]="aiService.watchingRewardedAd() || aiService.adCooldownSecondsLeft() > 0"
+                (click)="aiService.watchRewardedAdForSpark()">
+                <ion-icon name="play-circle-outline"></ion-icon>
+                @if (aiService.watchingRewardedAd()) {
+                <span>Loading Video Ad...</span>
+                } @else if (aiService.adCooldownSecondsLeft() > 0) {
+                <span>Next Video Ad in {{ aiService.adCooldownSecondsLeft() }}s</span>
+                } @else {
+                <span>Watch Short Ad (+1 Banked Spark)</span>
+                }
+                <ion-icon name="flash"></ion-icon>
+              </button>
+              }
               <a routerLink="/pricing" class="hero-sparks-pro-btn">
                 <ion-icon name="sparkles"></ion-icon>
-                <span>Upgrade to Pro - Unlimited Sparks & Zero Ads</span>
+                <span>Upgrade to Pro - Unlimited Sparks &amp; Zero Ads</span>
                 <ion-icon name="arrow-forward-outline"></ion-icon>
               </a>
             </div>
           </div>
+          }
         </div>
 
         <!-- SLEEK PROFILE NAVIGATION TABS -->
@@ -218,13 +236,33 @@
             </div>
             }
 
+            @if (isSuspended || avatarLocked || usernameLocked) {
+            <div class="moderation-notice-card">
+              <div class="moderation-badge">
+                <ion-icon name="shield-outline"></ion-icon>
+                <span>{{ isSuspended ? 'Account Temporarily Suspended' : 'Account Moderation Restriction' }}</span>
+              </div>
+              <p class="moderation-msg">
+                @if (isSuspended) {
+                Your account is suspended until <strong>{{ suspendedUntilLabel }}</strong>. Profile edits, public publishing, and reporting are disabled during this period.
+                } @else if (avatarLocked && usernameLocked) {
+                Profile picture uploads and username changes have been locked by moderation.
+                } @else if (avatarLocked) {
+                Profile picture uploads have been locked by moderation.
+                } @else {
+                Username changes have been locked by moderation.
+                }
+              </p>
+            </div>
+            }
+
             <!-- Row 1: Username & Email -->
             <div class="field-row">
               <div class="field-col">
-                <div class="field-label">Username</div>
-                <div class="field">
+                <div class="field-label">Username @if (usernameLocked) { <span class="optional-tag">locked</span> }</div>
+                <div class="field" [class.field-disabled]="usernameLocked || isSuspended">
                   <span class="field-at-sign">&#64;</span>
-                  <ion-input [(ngModel)]="username" placeholder="username" autocomplete="username"></ion-input>
+                  <ion-input [(ngModel)]="username" placeholder="username" autocomplete="username" [disabled]="usernameLocked || isSuspended"></ion-input>
                 </div>
               </div>
 
@@ -613,6 +651,104 @@
                 <p class="shortcut-sub">Strength curves, all-time PR trophy shelf, and data exports.</p>
               </div>
               <ion-icon name="chevron-forward-outline" class="shortcut-arrow"></ion-icon>
+            </div>
+          </section>
+
+          <!-- Membership & Billing Card -->
+          <section class="profile-card billing-card">
+            <div class="card-header-row">
+              <div class="card-title">
+                <ion-icon name="card-outline"></ion-icon>
+                Membership &amp; Billing
+              </div>
+              <app-pro-badge size="sm" [tier]="billingService.effectiveTier()"></app-pro-badge>
+            </div>
+
+            <div class="info-row">
+              <span>Current Plan</span>
+              <strong>{{ subscriptionPlanLabel }}</strong>
+            </div>
+
+            @if (subscriptionSourceLabel) {
+            <div class="info-row">
+              <span>Billed Via</span>
+              <strong>{{ subscriptionSourceLabel }}</strong>
+            </div>
+            }
+
+            @if (billingService.subscription(); as sub) {
+              @if (sub.plan_key !== 'lifetime' && billingService.effectiveTier() === 'pro') {
+              <div class="info-row">
+                <span>{{ sub.cancel_at_period_end ? 'Access Ends' : 'Next Renewal' }}</span>
+                <strong>{{ subscriptionPeriodDate || '-' }}</strong>
+              </div>
+              }
+            }
+
+            <div class="billing-actions-row">
+              @if (billingService.effectiveTier() === 'free') {
+              <a routerLink="/pricing" class="billing-btn billing-btn--gold">
+                <ion-icon name="sparkles"></ion-icon>
+                <span>Upgrade to LiftTrove Pro</span>
+              </a>
+              } @else if (billingService.activeProvider() === 'paddle') {
+                @if (billingService.effectiveTier() === 'pro') {
+                <button type="button" class="billing-btn billing-btn--gold"
+                  [disabled]="billingService.busyAction() !== null"
+                  (click)="billingService.openCustomerPortal()">
+                  <ion-icon name="open-outline"></ion-icon>
+                  <span>Billing Portal &amp; Invoices</span>
+                </button>
+                <a routerLink="/pricing" class="billing-btn billing-btn--outline">
+                  <ion-icon name="swap-horizontal-outline"></ion-icon>
+                  <span>Change Plan</span>
+                </a>
+                  @if (billingService.subscription()?.cancel_at_period_end) {
+                  <button type="button" class="billing-btn billing-btn--outline"
+                    [disabled]="billingService.busyAction() !== null"
+                    (click)="billingService.resumePaddleSubscription()">
+                    <ion-icon name="refresh-outline"></ion-icon>
+                    <span>Resume Auto-Renew</span>
+                  </button>
+                  } @else {
+                  <button type="button" class="billing-btn billing-btn--danger"
+                    [disabled]="billingService.busyAction() !== null"
+                    (click)="confirmCancelSubscription()">
+                    <ion-icon name="close-circle-outline"></ion-icon>
+                    <span>Cancel Subscription</span>
+                  </button>
+                  }
+                } @else {
+                <button type="button" class="billing-btn billing-btn--outline"
+                  [disabled]="billingService.busyAction() !== null"
+                  (click)="billingService.openCustomerPortal()">
+                  <ion-icon name="open-outline"></ion-icon>
+                  <span>View Invoice &amp; Billing History</span>
+                </button>
+                <span class="billing-hint-note">
+                  Lifetime Pro active across Web &amp; Android - no recurring charges.
+                </span>
+                }
+              } @else if (billingService.activeProvider() === 'revenuecat') {
+              <button type="button" class="billing-btn billing-btn--outline"
+                [disabled]="billingService.busyAction() !== null"
+                (click)="billingService.openGooglePlayManagement()">
+                <ion-icon name="open-outline"></ion-icon>
+                <span>Manage in Google Play</span>
+              </button>
+              <span class="billing-hint-note">
+                Managed through Google Play. Cancel, resume, or modify your subscription in Google Play; changes sync here automatically.
+              </span>
+              }
+
+              @if (billingService.isNative) {
+              <button type="button" class="billing-btn billing-btn--outline"
+                [disabled]="billingService.busyAction() !== null"
+                (click)="billingService.restoreMobilePurchases()">
+                <ion-icon name="refresh-outline"></ion-icon>
+                <span>Restore Purchases</span>
+              </button>
+              }
             </div>
           </section>
 

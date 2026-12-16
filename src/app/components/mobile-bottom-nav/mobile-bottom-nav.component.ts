@@ -25,6 +25,7 @@ import {
   homeOutline,
   logInOutline,
   logOutOutline,
+  mailOutline,
   person,
   personAddOutline,
   personOutline,
@@ -47,33 +48,39 @@ import { ProBadgeComponent } from '../pro-badge/pro-badge.component';
   template: `
     @if (!hidden()) {
       <nav class="mobile-bottom-nav" aria-label="Mobile navigation">
-        <a
-          routerLink="/home"
-          routerDirection="root"
+        <button
+          type="button"
           class="mbn-item"
           [class.is-active]="activeTab() === 'home'"
           [attr.aria-current]="activeTab() === 'home' ? 'page' : null"
+          (pointerdown)="onNavPointerDown($event)"
+          (pointerup)="onNavPointerUp($event, goHomeAction)"
+          (click)="onNavClick($event, goHomeAction)"
         >
           <ion-icon [name]="activeTab() === 'home' ? 'home' : 'home-outline'"></ion-icon>
           <span>Home</span>
-        </a>
+        </button>
 
-        <a
-          routerLink="/tabs/discovery"
-          routerDirection="root"
+        <button
+          type="button"
           class="mbn-item"
           [class.is-active]="activeTab() === 'discovery'"
           [attr.aria-current]="activeTab() === 'discovery' ? 'page' : null"
+          (pointerdown)="onNavPointerDown($event)"
+          (pointerup)="onNavPointerUp($event, goDiscoverAction)"
+          (click)="onNavClick($event, goDiscoverAction)"
         >
           <ion-icon [name]="activeTab() === 'discovery' ? 'compass' : 'compass-outline'"></ion-icon>
           <span>Discover</span>
-        </a>
+        </button>
 
         <button
           type="button"
           class="mbn-create-btn"
           [class.is-active]="isCreateRoute()"
-          (click)="navigateToCreateProgram($event)"
+          (pointerdown)="onNavPointerDown($event)"
+          (pointerup)="onNavPointerUp($event, goCreateAction)"
+          (click)="onNavClick($event, goCreateAction)"
           aria-label="Create Program"
           title="Create Program"
         >
@@ -83,22 +90,24 @@ import { ProBadgeComponent } from '../pro-badge/pro-badge.component';
           <span class="mbn-create-label">Create</span>
         </button>
 
-        <a
-          routerLink="/tabs/exercises"
-          routerDirection="root"
+        <button
+          type="button"
           class="mbn-item"
           [class.is-active]="activeTab() === 'exercises'"
           [attr.aria-current]="activeTab() === 'exercises' ? 'page' : null"
+          (pointerdown)="onNavPointerDown($event)"
+          (pointerup)="onNavPointerUp($event, goExercisesAction)"
+          (click)="onNavClick($event, goExercisesAction)"
         >
           <ion-icon [name]="activeTab() === 'exercises' ? 'barbell' : 'barbell-outline'"></ion-icon>
           <span>Exercises</span>
-        </a>
+        </button>
 
         <button
           id="mobile-profile-trigger"
           type="button"
           class="mbn-item"
-          [class.is-active]="activeTab() === 'profile' || activeTab() === 'history' || activeTab() === 'achievements' || profileMenuOpen()"
+          [class.is-active]="activeTab() === 'profile' || activeTab() === 'history' || activeTab() === 'achievements' || activeTab() === 'contact' || profileMenuOpen()"
           [attr.aria-expanded]="profileMenuOpen()"
           aria-label="Profile menu"
         >
@@ -184,6 +193,15 @@ import { ProBadgeComponent } from '../pro-badge/pro-badge.component';
                   <ion-icon name="shield-checkmark-outline"></ion-icon>
                   <span>Account &amp; Security</span>
                 </button>
+                <button
+                  type="button"
+                  class="context-menu-item"
+                  [class.is-active]="activeTab() === 'contact'"
+                  (click)="goToRoute('/contact')"
+                >
+                  <ion-icon name="mail-outline"></ion-icon>
+                  <span>Contact &amp; Support</span>
+                </button>
                 <div class="context-menu-divider"></div>
                 <button type="button" class="context-menu-item danger" (click)="logout()">
                   <ion-icon name="log-out-outline"></ion-icon>
@@ -197,6 +215,16 @@ import { ProBadgeComponent } from '../pro-badge/pro-badge.component';
                 <button type="button" class="context-menu-item" (click)="goToRoute('/auth/sign-up')">
                   <ion-icon name="person-add-outline"></ion-icon>
                   <span>Sign Up</span>
+                </button>
+                <div class="context-menu-divider"></div>
+                <button
+                  type="button"
+                  class="context-menu-item"
+                  [class.is-active]="activeTab() === 'contact'"
+                  (click)="goToRoute('/contact')"
+                >
+                  <ion-icon name="mail-outline"></ion-icon>
+                  <span>Contact &amp; Support</span>
                 </button>
               }
             </div>
@@ -257,6 +285,9 @@ import { ProBadgeComponent } from '../pro-badge/pro-badge.component';
       border-radius: 0.625rem;
       transition: color 0.16s ease, background 0.16s ease, transform 0.16s ease;
       -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
 
       ion-icon {
         font-size: 1.3rem;
@@ -270,12 +301,14 @@ import { ProBadgeComponent } from '../pro-badge/pro-badge.component';
         white-space: nowrap;
       }
 
-      &:hover {
-        color: #f0f0f5;
-        background: rgba(255, 255, 255, 0.06);
+      @media (hover: hover) and (pointer: fine) {
+        &:hover {
+          color: #f0f0f5;
+          background: rgba(255, 255, 255, 0.06);
 
-        ion-icon {
-          transform: translateY(-1px) scale(1.06);
+          ion-icon {
+            transform: translateY(-1px) scale(1.06);
+          }
         }
       }
 
@@ -288,9 +321,11 @@ import { ProBadgeComponent } from '../pro-badge/pro-badge.component';
           filter: drop-shadow(0 0 8px rgba(229, 177, 58, 0.42));
         }
 
-        &:hover {
-          color: #ffd56b;
-          background: rgba(229, 177, 58, 0.1);
+        @media (hover: hover) and (pointer: fine) {
+          &:hover {
+            color: #ffd56b;
+            background: rgba(229, 177, 58, 0.1);
+          }
         }
       }
 
@@ -315,6 +350,9 @@ import { ProBadgeComponent } from '../pro-badge/pro-badge.component';
       color: #e5b13a;
       transition: background 0.16s ease;
       -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
 
       .mbn-create-circle {
         width: 1.875rem;
@@ -342,17 +380,19 @@ import { ProBadgeComponent } from '../pro-badge/pro-badge.component';
         transition: color 0.16s ease;
       }
 
-      &:hover {
-        background: rgba(229, 177, 58, 0.08);
+      @media (hover: hover) and (pointer: fine) {
+        &:hover {
+          background: rgba(229, 177, 58, 0.08);
 
-        .mbn-create-circle {
-          transform: translateY(-1px) scale(1.06);
-          box-shadow: 0 4px 14px rgba(229, 177, 58, 0.55);
-          filter: brightness(1.06);
-        }
+          .mbn-create-circle {
+            transform: translateY(-1px) scale(1.06);
+            box-shadow: 0 4px 14px rgba(229, 177, 58, 0.55);
+            filter: brightness(1.06);
+          }
 
-        .mbn-create-label {
-          color: #f8d477;
+          .mbn-create-label {
+            color: #f8d477;
+          }
         }
       }
 
@@ -403,6 +443,14 @@ export class MobileBottomNavComponent implements OnInit, OnDestroy {
 
   @ViewChild('mobileProfilePopover') mobileProfilePopover?: IonPopover;
 
+  private touchStartPos: { id: number; x: number; y: number } | null = null;
+  private skipNextClickUntil = 0;
+
+  readonly goHomeAction = () => this.navigateTopTab('home', '/home');
+  readonly goDiscoverAction = () => this.navigateTopTab('discovery', '/tabs/discovery');
+  readonly goExercisesAction = () => this.navigateTopTab('exercises', '/tabs/exercises');
+  readonly goCreateAction = () => this.navigateToCreateProgram();
+
   readonly activeTab = signal('');
   readonly activeProfileTab = signal('profile');
   readonly isCreateRoute = signal(false);
@@ -429,6 +477,7 @@ export class MobileBottomNavComponent implements OnInit, OnDestroy {
       shieldCheckmarkOutline,
       logOutOutline,
       logInOutline,
+      mailOutline,
       personAddOutline,
     });
     effect(() => {
@@ -496,6 +545,8 @@ export class MobileBottomNavComponent implements OnInit, OnDestroy {
       this.activeTab.set(tabMatch[1]);
     } else if (pathPart === '/home' || pathPart === '/') {
       this.activeTab.set('home');
+    } else if (pathPart.startsWith('/contact')) {
+      this.activeTab.set('contact');
     } else {
       this.activeTab.set('');
     }
@@ -515,31 +566,67 @@ export class MobileBottomNavComponent implements OnInit, OnDestroy {
     this.isCreateRoute.set(isBuilder);
   }
 
+  onNavPointerDown(event: PointerEvent): void {
+    if (event.pointerType === 'touch') {
+      this.touchStartPos = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    }
+  }
+
+  onNavPointerUp(event: PointerEvent, action: () => void): void {
+    if (event.pointerType !== 'touch' || !this.touchStartPos || this.touchStartPos.id !== event.pointerId) {
+      return;
+    }
+    const dx = Math.abs(event.clientX - this.touchStartPos.x);
+    const dy = Math.abs(event.clientY - this.touchStartPos.y);
+    this.touchStartPos = null;
+    if (dx <= 18 && dy <= 18) {
+      this.skipNextClickUntil = Date.now() + 450;
+      action();
+    }
+  }
+
+  onNavClick(event: MouseEvent, action: () => void): void {
+    event.preventDefault();
+    if (Date.now() < this.skipNextClickUntil) {
+      return;
+    }
+    action();
+  }
+
+  private dismissPopoverFast(): void {
+    if (this.profileMenuOpen()) {
+      this.profileMenuOpen.set(false);
+      void this.mobileProfilePopover?.dismiss().catch(() => {});
+    }
+  }
+
+  private navigateTopTab(tab: 'home' | 'discovery' | 'exercises', path: string): void {
+    this.dismissPopoverFast();
+    this.isCreateRoute.set(false);
+    this.activeTab.set(tab);
+    void this.navCtrl.navigateRoot(path, { animated: false });
+  }
+
   async goToProfileTab(tab: 'profile' | 'science' | 'equipment' | 'security'): Promise<void> {
-    await this.mobileProfilePopover?.dismiss();
-    this.profileMenuOpen.set(false);
+    this.dismissPopoverFast();
     await this.router.navigate(['/tabs/profile'], { queryParams: { tab } });
   }
 
   async goToRoute(path: string): Promise<void> {
-    await this.mobileProfilePopover?.dismiss();
-    this.profileMenuOpen.set(false);
-    await this.navCtrl.navigateRoot(path);
+    this.dismissPopoverFast();
+    await this.navCtrl.navigateRoot(path, { animated: false });
   }
 
   async logout(): Promise<void> {
-    await this.mobileProfilePopover?.dismiss();
-    this.profileMenuOpen.set(false);
+    this.dismissPopoverFast();
     await this.authService.signOut();
-    await this.navCtrl.navigateRoot('/auth/sign-in');
+    await this.navCtrl.navigateRoot('/auth/sign-in', { animated: false });
   }
 
-  async navigateToCreateProgram(event: MouseEvent): Promise<void> {
-    event.preventDefault();
-    await this.mobileProfilePopover?.dismiss();
-    this.profileMenuOpen.set(false);
-    const target = event.target as HTMLElement;
-    target?.blur?.();
-    await this.router.navigate(['/programs', 'new']);
+  navigateToCreateProgram(): void {
+    this.dismissPopoverFast();
+    this.activeTab.set('');
+    this.isCreateRoute.set(true);
+    void this.router.navigate(['/programs', 'new']);
   }
 }

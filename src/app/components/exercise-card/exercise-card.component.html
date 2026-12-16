@@ -1,5 +1,13 @@
 <div class="exercise-card" [class.square-bottom]="squareBottom" [appHoverAnim]="hoverSwap ? exerciseImages : []" (click)="open()">
   <div class="exercise-media" [class.loaded]="loaded()">
+    <div class="exercise-frames">
+      <img class="frame frame-0" [src]="exerciseThumb" loading="lazy" fetchpriority="high"
+        decoding="async" alt="{{ exercise.name_en }}" (load)="onFrameLoad()" (error)="onFrameLoad()" />
+      @if (exercisePeak) {
+        <img class="frame frame-1" [src]="exercisePeak" loading="eager" decoding="sync"
+          alt="" aria-hidden="true" />
+      }
+    </div>
     @if (exercise.difficulty) {
       <span class="level-badge level-{{ exercise.difficulty }}">{{ exercise.difficulty }}</span>
     }
@@ -15,12 +23,6 @@
         </span>
       }
     </div>
-    <img class="frame frame-0" [src]="exerciseThumb" loading="lazy" fetchpriority="high"
-      decoding="async" alt="{{ exercise.name_en }}" (load)="onFrameLoad()" (error)="onFrameLoad()" />
-    @if (exercisePeak) {
-      <img class="frame frame-1" [src]="exercisePeak" loading="eager" decoding="async"
-        alt="" aria-hidden="true" />
-    }
   </div>
 
   <div class="exercise-body">

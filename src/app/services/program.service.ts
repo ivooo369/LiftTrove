@@ -13,6 +13,7 @@ import {
   GeneratorSettings,
 } from '../models/database.types';
 import { DbExercise } from '../models/database.types';
+import { ReportCategory, validateCleanText } from '../shared/content-moderation';
 import type {
   DiscoveryFilterOptions,
   NewProgramData,
@@ -71,7 +72,7 @@ export class ProgramService {
   ) {}
 
   private static readonly PROGRAM_CARD_SELECT =
-    'id, author_id, title, description, difficulty, goal_category, is_public, clone_count, schedule_days, created_at, updated_at, generator_settings';
+    'id, author_id, title, description, difficulty, goal_category, is_public, is_archived, clone_count, schedule_days, created_at, updated_at, generator_settings';
 
   private static readonly PUBLIC_PROGRAM_CARD_SELECT =
     `${ProgramService.PROGRAM_CARD_SELECT}, author_name, author_username, author_avatar, author_tier, day_count, exercise_count, bookmark_count`;
@@ -444,11 +445,63 @@ export class ProgramService {
     return normalizeProgramTextArray(value, fallback);
   }
 
+  private assertCleanProgramFields(fields: {
+    title?: string | null;
+    description?: string | null;
+    tags?: string[] | null;
+    days?: Array<{ day_name?: string | null; day_notes?: string | null }>;
+  }): void {
+    const titleErr = validateCleanText(fields.title, {
+      fieldLabel: 'Program title',
+      maxLength: 120,
+      blockLinks: true,
+    });
+    if (titleErr) throw new Error(titleErr);
+
+    const descErr = validateCleanText(fields.description, {
+      fieldLabel: 'Program description',
+      maxLength: 2000,
+    });
+    if (descErr) throw new Error(descErr);
+
+    for (const tag of fields.tags || []) {
+      const tagErr = validateCleanText(tag, {
+        fieldLabel: 'Program tag',
+        maxLength: 40,
+        blockLinks: true,
+      });
+      if (tagErr) throw new Error(tagErr);
+    }
+
+    for (const d of fields.days || []) {
+      const dayErr = validateCleanText(d.day_name, {
+        fieldLabel: 'Day name',
+        maxLength: 80,
+        blockLinks: true,
+      });
+      if (dayErr) throw new Error(dayErr);
+
+      const dayNotesErr = validateCleanText(d.day_notes, {
+        fieldLabel: 'Day notes',
+        maxLength: 500,
+      });
+      if (dayNotesErr) throw new Error(dayNotesErr);
+    }
+  }
+
   async createProgram(data: NewProgramData): Promise<DbWorkoutProgram> {
     const user = this.authService.user;
     if (!user) {
       throw new Error('You must be signed in to create a program.');
     }
+
+    const tags = this.normalizeTextArray(data.generator_settings?.program_tags);
+    this.assertCleanProgramFields({
+      title: data.title,
+      description: data.description,
+      tags,
+      days: data.days,
+    });
 
     const supabase = this.supabaseService.supabase;
 
@@ -611,6 +664,10 @@ export class ProgramService {
 
     for (let i = 0; i < rows.length; i += BATCH_SIZE) {
       const slice = rows.slice(i, i + BATCH_SIZE);
+      for (const r of slice) {
+        const notesErr = validateCleanText(r.notes, { fieldLabel: 'Exercise notes', maxLength: 500 });
+        if (notesErr) throw new Error(notesErr);
+      }
       const payload = stripWarmup ? this.omitIsWarmupColumn(slice) : slice;
       const { error } = await supabase.from('workout_exercises').insert(payload);
 
@@ -645,6 +702,15 @@ export class ProgramService {
 
   async updateProgram(id: string, data: Partial<NewProgramData>): Promise<DbWorkoutProgram> {
     const supabase = this.supabaseService.supabase;
+    const tags =
+      data.generator_settings !== undefined
+        ? this.normalizeTextArray(data.generator_settings?.program_tags)
+        : undefined;
+    this.assertCleanProgramFields({
+      title: data.title,
+      description: data.description,
+      tags,
+    });
 
     const updates: Record<string, unknown> = {};
     if (data.title !== undefined) updates['title'] = data.title;
@@ -685,6 +751,7 @@ export class ProgramService {
 
   async addDay(programId: string, dayName: string, dayNotes?: string | null): Promise<DbWorkoutDay> {
     const supabase = this.supabaseService.supabase;
+    this.assertCleanProgramFields({ days: [{ day_name: dayName, day_notes: dayNotes }] });
 
     const { data: maxOrderDay } = await supabase
       .from('workout_days')
@@ -747,6 +814,7 @@ export class ProgramService {
 
   async updateDay(dayId: string, data: { day_name?: string; day_notes?: string | null }): Promise<void> {
     const supabase = this.supabaseService.supabase;
+    this.assertCleanProgramFields({ days: [{ day_name: data.day_name, day_notes: data.day_notes }] });
 
     const updates: Record<string, unknown> = {};
     if (data.day_name !== undefined) updates['day_name'] = data.day_name;
@@ -808,7 +876,11 @@ export class ProgramService {
     if (data.sets !== undefined) updates['sets'] = data.sets;
     if (data.reps !== undefined) updates['reps'] = data.reps;
     if (data.rest_seconds !== undefined) updates['rest_seconds'] = data.rest_seconds;
-    if (data.notes !== undefined) updates['notes'] = data.notes;
+    if (data.notes !== undefined) {
+      const notesErr = validateCleanText(data.notes, { fieldLabel: 'Exercise notes', maxLength: 500 });
+      if (notesErr) throw new Error(notesErr);
+      updates['notes'] = data.notes;
+    }
     if (data.sort_order !== undefined) updates['sort_order'] = data.sort_order;
     if (data.is_warmup !== undefined && this.supportsIsWarmupColumn !== false) {
       updates['is_warmup'] = data.is_warmup;
@@ -1207,6 +1279,47 @@ export class ProgramService {
     return this.enrichProgramStats(programs);
   }
 
+  async getProgramSlotStatus(): Promise<{
+    isPro: boolean;
+    activeCount: number;
+    archivedCount: number;
+    maxActive: number | null;
+  }> {
+    const user = this.authService.user;
+    if (!user) {
+      return { isPro: false, activeCount: 0, archivedCount: 0, maxActive: 3 };
+    }
+    const { data, error } = await this.supabaseService.supabase.rpc('get_program_slot_status', {
+      p_user_uuid: user.id,
+    });
+    if (error || !data) {
+      return { isPro: false, activeCount: 0, archivedCount: 0, maxActive: 3 };
+    }
+    return {
+      isPro: Boolean(data.is_pro),
+      activeCount: Number(data.active_count ?? 0),
+      archivedCount: Number(data.archived_count ?? 0),
+      maxActive: typeof data.max_active === 'number' ? data.max_active : null,
+    };
+  }
+
+  async setProgramArchived(id: string, isArchived: boolean): Promise<void> {
+    const user = this.authService.user;
+    if (!user) {
+      throw new Error('You must be signed in to manage programs.');
+    }
+    const { error } = await this.supabaseService.supabase
+      .from('workout_programs')
+      .update({ is_archived: isArchived })
+      .eq('id', id)
+      .eq('author_id', user.id);
+
+    if (error) {
+      throw new Error(error.message);
+    }
+    this.bumpMutationVersion();
+  }
+
   async getUserPrograms(userId?: string): Promise<DbWorkoutProgramWithStats[]> {
     const targetId = userId ?? this.authService.user?.id;
     if (!targetId) {
@@ -1231,10 +1344,22 @@ export class ProgramService {
     return this.getSavedPrograms();
   }
 
-  async reportProgram(programId: string, reason: string): Promise<DbReport> {
+  async reportProgram(
+    programId: string,
+    reason: string,
+    category: ReportCategory = 'other'
+  ): Promise<DbReport> {
     const user = this.authService.user;
     if (!user) {
       throw new Error('You must be signed in to report a program.');
+    }
+
+    const cleanedReason = reason.trim();
+    if (category === 'other' && cleanedReason.length < 3) {
+      throw new Error('Please provide a brief reason (at least 3 characters) when selecting Other.');
+    }
+    if (cleanedReason.length > 500) {
+      throw new Error('Details cannot exceed 500 characters.');
     }
 
     const supabase = this.supabaseService.supabase;
@@ -1243,6 +1368,7 @@ export class ProgramService {
       .from('reports')
       .select('id')
       .eq('user_id', user.id)
+      .eq('target_type', 'program')
       .eq('program_id', programId)
       .maybeSingle();
 
@@ -1258,8 +1384,10 @@ export class ProgramService {
       .from('reports')
       .insert({
         user_id: user.id,
+        target_type: 'program',
         program_id: programId,
-        reason,
+        category,
+        reason: cleanedReason,
       })
       .select()
       .single();

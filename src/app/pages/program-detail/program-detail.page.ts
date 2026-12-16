@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, NgZone, OnDestroy, OnInit, inject, signal, ViewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
+import { Capacitor } from '@capacitor/core';
+import { Share } from '@capacitor/share';
 import { AlertController, IonContent, ModalController, NavController } from '@ionic/angular';
 import {
   DbExercise,
@@ -21,6 +23,8 @@ import { PlateCalculatorModalComponent } from '../../components/plate-calculator
 import { ExerciseSwapModalComponent } from '../../components/exercise-swap-modal/exercise-swap-modal.component';
 import { AiService, AiProgramCritique } from '../../services/ai.service';
 import { formatMuscleList } from '../../shared/muscle-map';
+import { promptReportSubmission } from '../../shared/report-dialog.utils';
+import { isFreeProgramLimitError, promptFreeProgramLimit } from '../../shared/tier-limit.utils';
 import {
   ExerciseWeekDeltaBadge,
   ExerciseWeekPoint,
@@ -901,7 +905,11 @@ export class ProgramDetailPage implements OnInit, OnDestroy {
       void this.toastService.success('Program cloned!');
       void this.router.navigate(['/programs', cloned.id]);
     } catch (err) {
-      void this.toastService.error(err instanceof Error ? err.message : 'Failed to clone program.');
+      if (isFreeProgramLimitError(err)) {
+        await promptFreeProgramLimit(this.alertCtrl, this.router, 'clone');
+      } else {
+        void this.toastService.error(err instanceof Error ? err.message : 'Failed to clone program.');
+      }
     } finally {
       this.busyClone.set(false);
     }
@@ -916,47 +924,69 @@ export class ProgramDetailPage implements OnInit, OnDestroy {
   async reportProgram() {
     const id = this.programId;
     if (!id) return;
-    const alert = await this.alertCtrl.create({
-      header: 'Report Program',
-      message: 'What is the issue with this program?',
-      cssClass: 'custom-alert',
-      inputs: [
-        {
-          placeholder: 'Reason (required)',
-          id: 'reason',
-        },
-      ],
-      buttons: [
-        { text: 'Cancel', role: 'cancel' },
-        {
-          text: 'Report',
-          handler: (data: { reason: string }) => {
-            if (!data.reason?.trim()) return false;
-            void this.doReport(data.reason);
-            return true;
-          },
-        },
-      ],
-    });
-    await alert.present();
-  }
-
-  private async doReport(reason: string) {
-    const id = this.programId;
-    if (!id) return;
+    if (!this.authService.user) {
+      void this.toastService.info('Please sign in to report a program.');
+      void this.router.navigate(['/auth/sign-in']);
+      return;
+    }
+    const submission = await promptReportSubmission(this.modalCtrl, 'Program');
+    if (!submission) return;
     try {
-      await this.programService.reportProgram(id, reason);
-      void this.toastService.success('Report submitted.');
+      await this.programService.reportProgram(id, submission.reason, submission.category);
+      void this.toastService.success('Report submitted. Thank you for helping keep LiftTrove safe.');
     } catch (err) {
       void this.toastService.error(err instanceof Error ? err.message : 'Failed to report.');
     }
   }
 
-  exportPdf() {
+  async shareProgram() {
     const prog = this.program();
     if (!prog) return;
+    const shareUrl = Capacitor.isNativePlatform()
+      ? `https://lifttrove.com/programs/${prog.id}`
+      : `${window.location.origin}/programs/${prog.id}`;
+    const summary = prog.description?.trim()
+      ? prog.description.trim()
+      : `Check out "${prog.title}" on LiftTrove (${prog.days.length} training days).`;
+
     try {
-      this.pdfExportService.exportProgramDetail(prog);
+      const canNativeShare = Capacitor.isNativePlatform() || Boolean((navigator as any).share);
+      if (canNativeShare) {
+        await Share.share({
+          title: prog.title,
+          text: summary,
+          url: shareUrl,
+          dialogTitle: 'Share Workout Program',
+        });
+        return;
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : '';
+      if (/cancel|abort/i.test(msg)) return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      void this.toastService.success('Program link copied to clipboard!');
+    } catch {
+      void this.toastService.info(`Share link: ${shareUrl}`);
+    }
+  }
+
+  async exportPdf() {
+    const prog = this.program();
+    if (!prog) return;
+    if (!this.authService.user) {
+      void this.toastService.info('Please sign in to export PDF routines.');
+      void this.router.navigate(['/auth/sign-in'], {
+        queryParams: { returnUrl: this.router.url },
+      });
+      return;
+    }
+    const allowed = await this.aiService.consumeExportSpark('export_pdf');
+    if (!allowed) return;
+    try {
+      await this.pdfExportService.exportProgramDetail(prog);
       void this.toastService.success('PDF exported successfully!');
     } catch (err) {
       void this.toastService.error(

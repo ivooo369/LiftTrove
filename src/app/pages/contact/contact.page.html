@@ -1,0 +1,255 @@
+<app-header></app-header>
+
+<ion-content class="contact-content">
+  <div class="page-footer-shell">
+    <div class="page-footer-shell__body">
+
+      <!-- Hero -->
+      <section class="contact-hero">
+        <div class="hero-eyebrow-pill">
+          <ion-icon name="mail-open-outline"></ion-icon>
+          <span>LIFTTROVE SUPPORT • DIRECT CONTACT</span>
+        </div>
+        <h1 class="contact-headline">
+          Questions or Issues? <br />
+          <span class="gradient-text">We're Here to Help</span>
+        </h1>
+        <p class="contact-subheadline">
+          Send bug reports, account questions, Pro inquiries, or feature ideas straight to the developer.
+          Every message gets routed to support and replied to by email.
+        </p>
+      </section>
+
+      <!-- Main Grid -->
+      <section class="contact-grid">
+        <!-- Left: Contact Form or Confirmation -->
+        <div class="contact-card">
+          @if (sentTicketId(); as ticketId) {
+          <div class="sent-state">
+            <div class="sent-icon-ring">
+              <ion-icon name="checkmark-circle"></ion-icon>
+            </div>
+            <h2>Message Received</h2>
+            <p class="sent-subtitle">
+              Thanks, <strong>{{ name.trim() }}</strong>! Your message has been delivered.
+              If a reply is needed, we will email <strong>{{ sentEmail() }}</strong>.
+            </p>
+            <div class="ticket-pill">
+              <span class="ticket-label">Reference ID</span>
+              <code>{{ ticketId }}</code>
+            </div>
+            <div class="sent-actions">
+              <button type="button" class="secondary-btn" routerLink="/home">
+                <ion-icon name="home-outline"></ion-icon>
+                <span>Back to Home</span>
+              </button>
+              <button
+                type="button"
+                class="primary-btn"
+                [disabled]="cooldownSeconds() > 0"
+                (click)="startNewMessage()">
+                <ion-icon name="create-outline"></ion-icon>
+                @if (cooldownSeconds() > 0) {
+                <span>Send Another ({{ cooldownSeconds() }}s)</span>
+                } @else {
+                <span>Send Another Message</span>
+                }
+              </button>
+            </div>
+          </div>
+          } @else {
+          <div class="card-header">
+            <h2>Send a Message</h2>
+            <p>Fill out the details below and we'll follow up at your email address.</p>
+          </div>
+
+          @if (rateLimitError(); as errMsg) {
+          <div class="rate-limit-banner" role="alert">
+            <ion-icon name="time-outline"></ion-icon>
+            <div>
+              <strong>Please wait a moment</strong>
+              <p>{{ errMsg }}</p>
+            </div>
+          </div>
+          }
+
+          <!-- Category Selector -->
+          <div class="form-section">
+            <label class="field-label">Topic</label>
+            <div class="category-grid">
+              @for (opt of categories; track opt.value) {
+              <button
+                type="button"
+                class="category-chip"
+                [class.active]="category === opt.value"
+                (click)="selectCategory(opt.value)">
+                <ion-icon [name]="opt.icon"></ion-icon>
+                <span>{{ opt.label }}</span>
+              </button>
+              }
+            </div>
+            <p class="category-hint">{{ selectedCategoryOption.hint }}</p>
+          </div>
+
+          <!-- Name & Email -->
+          <div class="field-row">
+            <div class="field-col">
+              <label class="field-label" for="contact-name">Your Name</label>
+              <div class="input-shell">
+                <ion-icon name="person-outline"></ion-icon>
+                <ion-input
+                  id="contact-name"
+                  [(ngModel)]="name"
+                  placeholder="Alex Mercer"
+                  autocomplete="name"
+                  maxlength="80"
+                  [disabled]="submitting()"></ion-input>
+              </div>
+            </div>
+
+            <div class="field-col">
+              <label class="field-label" for="contact-email">Reply Email</label>
+              <div class="input-shell">
+                <ion-icon name="mail-outline"></ion-icon>
+                <ion-input
+                  id="contact-email"
+                  [(ngModel)]="email"
+                  type="email"
+                  placeholder="you@example.com"
+                  autocomplete="email"
+                  maxlength="160"
+                  [disabled]="submitting()"></ion-input>
+              </div>
+            </div>
+          </div>
+
+          <!-- Subject -->
+          <div class="form-section">
+            <div class="label-row">
+              <label class="field-label" for="contact-subject">Subject</label>
+              <span class="char-count">{{ subject.trim().length }} / 140</span>
+            </div>
+            <div class="input-shell">
+              <ion-icon name="bookmark-outline"></ion-icon>
+              <ion-input
+                id="contact-subject"
+                [(ngModel)]="subject"
+                placeholder="Brief summary of your question or issue"
+                maxlength="140"
+                [disabled]="submitting()"></ion-input>
+            </div>
+          </div>
+
+          <!-- Message -->
+          <div class="form-section">
+            <div class="label-row">
+              <label class="field-label" for="contact-message">Message</label>
+              <span class="char-count">{{ message.trim().length }} / 3000</span>
+            </div>
+            <div class="textarea-shell">
+              <ion-textarea
+                id="contact-message"
+                [(ngModel)]="message"
+                rows="6"
+                [autoGrow]="true"
+                maxlength="3000"
+                placeholder="Describe what happened, what page you were on, or what we can help with..."
+                [disabled]="submitting()"></ion-textarea>
+            </div>
+          </div>
+
+          <!-- Honeypot field (hidden from real users) -->
+          <div class="hp-field" aria-hidden="true">
+            <label for="contact-website">Website</label>
+            <input
+              id="contact-website"
+              type="text"
+              name="website"
+              [(ngModel)]="website"
+              tabindex="-1"
+              autocomplete="off" />
+          </div>
+
+          <div class="form-footer">
+            <div class="spam-note">
+              <ion-icon name="shield-checkmark-outline"></ion-icon>
+              <span>Rate-limited to protect against spam</span>
+            </div>
+            <button
+              type="button"
+              class="primary-btn submit-btn"
+              [disabled]="submitting() || cooldownSeconds() > 0"
+              (click)="submit()">
+              @if (submitting()) {
+              <ion-spinner name="crescent"></ion-spinner>
+              <span>Sending...</span>
+              } @else if (cooldownSeconds() > 0) {
+              <ion-icon name="time-outline"></ion-icon>
+              <span>Wait {{ cooldownSeconds() }}s</span>
+              } @else {
+              <ion-icon name="send-outline"></ion-icon>
+              <span>Send Message</span>
+              }
+            </button>
+          </div>
+          }
+        </div>
+
+        <!-- Right: Helpful Support Guidance -->
+        <aside class="support-aside">
+          <div class="aside-card">
+            <div class="aside-title">
+              <ion-icon name="flash-outline"></ion-icon>
+              <h3>Helpful Tips</h3>
+            </div>
+            <ul class="tips-list">
+              <li>
+                <strong>Reporting a bug?</strong> Mention which page you were on and what steps led up to the error.
+              </li>
+              <li>
+                <strong>Account trouble?</strong> Include the email address registered to your LiftTrove account.
+              </li>
+              <li>
+                <strong>Abusive content?</strong> You can also use the <strong>Report</strong> button directly on any public program or athlete profile for instant moderation review.
+              </li>
+            </ul>
+          </div>
+
+          <div class="aside-card">
+            <div class="aside-title">
+              <ion-icon name="compass-outline"></ion-icon>
+              <h3>Quick Links</h3>
+            </div>
+            <div class="quick-links">
+              @if (isSignedIn) {
+              <a routerLink="/tabs/profile" class="quick-link-item">
+                <ion-icon name="person-outline"></ion-icon>
+                <span>Manage Profile &amp; Account</span>
+                <ion-icon name="chevron-forward-outline" class="arrow"></ion-icon>
+              </a>
+              } @else {
+              <a routerLink="/auth/forgot-password" class="quick-link-item">
+                <ion-icon name="key-outline"></ion-icon>
+                <span>Reset Forgotten Password</span>
+                <ion-icon name="chevron-forward-outline" class="arrow"></ion-icon>
+              </a>
+              }
+              <a routerLink="/pricing" class="quick-link-item">
+                <ion-icon name="sparkles-outline"></ion-icon>
+                <span>LiftTrove Pro &amp; AI Sparks FAQ</span>
+                <ion-icon name="chevron-forward-outline" class="arrow"></ion-icon>
+              </a>
+              <a routerLink="/tabs/discovery" class="quick-link-item">
+                <ion-icon name="barbell-outline"></ion-icon>
+                <span>Browse Community Programs</span>
+                <ion-icon name="chevron-forward-outline" class="arrow"></ion-icon>
+              </a>
+            </div>
+          </div>
+        </aside>
+      </section>
+    </div>
+
+    <app-footer></app-footer>
+  </div>
+</ion-content>

@@ -1,12 +1,22 @@
 import { Injectable, signal, computed, effect, untracked } from '@angular/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
+import { LocalNotifications } from '@capacitor/local-notifications';
 import { DbExercise, DbDayWithExercises, DbWorkoutProgram } from '../models/database.types';
 import { AuthService } from './auth.service';
 import type { ActiveWorkoutSet, ActiveWorkoutExercise, ActiveWorkoutSummary } from '../models/interfaces';
 export type { ActiveWorkoutSet, ActiveWorkoutExercise, ActiveWorkoutSummary } from '../models/interfaces';
 
+interface KeepAwakePlugin {
+  keepAwake(): Promise<void>;
+  allowSleep(): Promise<void>;
+}
+
+const KeepAwake = registerPlugin<KeepAwakePlugin>('KeepAwake');
 
 const STORAGE_KEY_PREFIX = 'lifttrove_active_workout_session_';
+const REST_NOTIFICATION_ID = 4201;
+const REST_CHANNEL_ID = 'lifttrove_rest_timer';
 
 @Injectable({
   providedIn: 'root',
@@ -35,6 +45,7 @@ export class WorkoutSessionService {
   private restIntervalId: any = null;
   private restCompleteTimeoutId: any = null;
   private restEndTimeMs = 0;
+  private restChannelCreated = false;
   private lastRestCountdownBeepSecond: number | null = null;
   private activeSessionUserId: string | null = null;
   private audioCtx?: AudioContext;
@@ -134,6 +145,25 @@ export class WorkoutSessionService {
         }
       });
     });
+    effect(() => {
+      const active = this.isActive();
+      untracked(() => void this.syncScreenKeepAwake(active));
+    });
+  }
+
+  private async syncScreenKeepAwake(active: boolean): Promise<void> {
+    if (!Capacitor.isNativePlatform()) {
+      return;
+    }
+    try {
+      if (active) {
+        await KeepAwake.keepAwake();
+      } else {
+        await KeepAwake.allowSleep();
+      }
+    } catch {
+      // Ignore if native bridge is unavailable
+    }
   }
 
   private getStorageKey(): string {
@@ -341,6 +371,7 @@ export class WorkoutSessionService {
     this.restTimerTotal.set(duration);
     this.restTimerSeconds.set(duration);
     this.isRestTimerRunning.set(true);
+    void this.scheduleRestNotification(this.restEndTimeMs);
 
     this.restIntervalId = setInterval(() => {
       const remaining = Math.max(0, Math.ceil((this.restEndTimeMs - Date.now()) / 1000));
@@ -376,6 +407,7 @@ export class WorkoutSessionService {
       this.restEndTimeMs = Date.now() + updated * 1000;
       this.restTimerSeconds.set(updated);
       this.lastRestCountdownBeepSecond = null;
+      void this.scheduleRestNotification(this.restEndTimeMs);
     } else {
       this.startRestTimer(updated);
     }
@@ -506,6 +538,66 @@ export class WorkoutSessionService {
       clearTimeout(this.restCompleteTimeoutId);
       this.restCompleteTimeoutId = null;
     }
+    void this.cancelRestNotification();
+  }
+
+  private async ensureRestNotificationChannel(): Promise<boolean> {
+    if (!Capacitor.isNativePlatform()) return false;
+    try {
+      let perm = await LocalNotifications.checkPermissions();
+      if (perm.display === 'prompt' || perm.display === 'prompt-with-rationale') {
+        perm = await LocalNotifications.requestPermissions();
+      }
+      if (perm.display !== 'granted') return false;
+
+      if (!this.restChannelCreated && Capacitor.getPlatform() === 'android') {
+        await LocalNotifications.createChannel({
+          id: REST_CHANNEL_ID,
+          name: 'Rest Timer Alerts',
+          description: 'Notifies you when your workout rest timer reaches zero in the background.',
+          importance: 4,
+          visibility: 1,
+          vibration: true,
+        }).catch(() => {});
+        this.restChannelCreated = true;
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private async scheduleRestNotification(endTimeMs: number): Promise<void> {
+    if (!Capacitor.isNativePlatform() || this.isMuted()) return;
+    if (endTimeMs <= Date.now() + 1000) return;
+
+    const granted = await this.ensureRestNotificationChannel();
+    if (!granted) return;
+
+    try {
+      await LocalNotifications.cancel({ notifications: [{ id: REST_NOTIFICATION_ID }] }).catch(() => {});
+      await LocalNotifications.schedule({
+        notifications: [
+          {
+            id: REST_NOTIFICATION_ID,
+            title: 'Rest Complete — Back to Work!',
+            body: `${this.dayName() || 'Workout'}: your rest timer is up.`,
+            channelId: REST_CHANNEL_ID,
+            schedule: {
+              at: new Date(endTimeMs),
+              allowWhileIdle: true,
+            },
+          },
+        ],
+      });
+    } catch {}
+  }
+
+  private async cancelRestNotification(): Promise<void> {
+    if (!Capacitor.isNativePlatform()) return;
+    try {
+      await LocalNotifications.cancel({ notifications: [{ id: REST_NOTIFICATION_ID }] });
+    } catch {}
   }
 
   private clearTimers(): void {

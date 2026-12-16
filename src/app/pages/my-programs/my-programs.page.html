@@ -25,6 +25,29 @@
               <span>Saved Programs</span>
             </button>
           </div>
+          @if (activeTab() === 'created') {
+          <div class="library-quota-bar">
+            <div class="library-archive-tabs">
+              <button type="button" class="dur-chip" [class.active]="archiveFilter() === 'active'"
+                (click)="setArchiveFilter('active')">
+                Active ({{ activeCreatedCount() }})
+              </button>
+              <button type="button" class="dur-chip" [class.active]="archiveFilter() === 'archived'"
+                (click)="setArchiveFilter('archived')">
+                <ion-icon name="archive-outline"></ion-icon>
+                Archived ({{ archivedCreatedCount() }})
+              </button>
+            </div>
+            @if (!aiService.isProMember()) {
+            <div class="slot-quota-pill" [class.at-limit]="activeCreatedCount() >= FREE_PROGRAM_LIMIT">
+              <span>{{ activeCreatedCount() }} / {{ FREE_PROGRAM_LIMIT }} Free Slots</span>
+              @if (activeCreatedCount() >= FREE_PROGRAM_LIMIT) {
+              <a routerLink="/pricing" class="slot-upgrade-link">Unlock Unlimited</a>
+              }
+            </div>
+            }
+          </div>
+          }
           @let counts = activeTabDurationCounts();
           @if (counts.all > 0) {
           <div class="duration-filter-bar">
@@ -48,13 +71,17 @@
         @if (activeTab() === 'created') {
         @if (filteredCreatedPrograms().length === 0) {
         <div class="empty-state">
-          <ion-icon name="document-text-outline" size="large" color="medium"></ion-icon>
-          <h3>{{ createdPrograms().length === 0 ? 'No programs yet' : 'No matching programs' }}</h3>
-          <p>{{ createdPrograms().length === 0 ? 'Create your first workout program using the builder.' : 'Try switching the duration filter above.' }}</p>
-          @if (createdPrograms().length === 0) {
+          <ion-icon [name]="archiveFilter() === 'archived' ? 'archive-outline' : 'document-text-outline'" size="large" color="medium"></ion-icon>
+          <h3>{{ archiveFilter() === 'archived' ? 'No archived programs' : (createdPrograms().length === 0 ? 'No programs yet' : 'No matching programs') }}</h3>
+          <p>{{ archiveFilter() === 'archived' ? 'Archive an active program whenever you want to free up a slot while preserving it.' : (createdPrograms().length === 0 ? 'Create your first workout program using the builder.' : 'Try switching filters above.') }}</p>
+          @if (archiveFilter() === 'active' && activeCreatedCount() === 0) {
           <ion-button fill="solid" color="tertiary" (click)="goToBuilder()" class="mt-2">
             <ion-icon name="add-outline" slot="start"></ion-icon>
             Create Program
+          </ion-button>
+          } @else if (archiveFilter() === 'archived') {
+          <ion-button fill="outline" color="tertiary" (click)="setArchiveFilter('active')" class="mt-2">
+            View Active Programs
           </ion-button>
           } @else {
           <ion-button fill="outline" color="tertiary" (click)="setDurationFilter('all')" class="mt-2">
@@ -69,7 +96,7 @@
             <ion-col class="programs-col">
               <app-program-card [program]="program" [isOwner]="true" (open)="openProgram($event)"
                 (delete)="deleteProgram($event)" (togglePublic)="togglePublic($event)"
-                (duplicate)="duplicateProgram($event)"></app-program-card>
+                (toggleArchive)="toggleArchive($event)" (duplicate)="duplicateProgram($event)"></app-program-card>
             </ion-col>
             }
           </ion-row>

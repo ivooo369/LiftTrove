@@ -8,7 +8,7 @@ import { CommonModule } from '@angular/common';
 export const PREVIEW_ALL_PLAYERS_PRO = false;
 
 export function isProMember(tier?: string | null): boolean {
-  return PREVIEW_ALL_PLAYERS_PRO || tier === 'pro';
+  return PREVIEW_ALL_PLAYERS_PRO || tier === 'pro' || tier === 'lifetime';
 }
 
 @Component({

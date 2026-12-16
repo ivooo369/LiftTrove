@@ -135,6 +135,45 @@ ion-content.pricing-content {
   }
 }
 
+.tier-manage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+}
+
+.manage-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.42rem 0.9rem;
+  border-radius: 9999px;
+  border: 1px solid rgba(229, 177, 58, 0.45);
+  background: rgba(229, 177, 58, 0.14);
+  color: #ffd56b;
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.18s ease;
+
+  &:hover:not(:disabled) {
+    background: rgba(229, 177, 58, 0.24);
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+}
+
+.store-managed-note {
+  font-size: 0.78rem;
+  color: rgba(240, 240, 245, 0.65);
+}
+
 /* ========================================================
    3 SUBSCRIPTION CARDS GRID (EQUAL VISUAL WEIGHT)
    ======================================================== */
@@ -323,7 +362,7 @@ ion-content.pricing-content {
     color: #e5b13a;
   }
 
-  &:hover {
+  &:hover:not(:disabled) {
     background: linear-gradient(135deg, #e5b13a 0%, #f59e0b 100%);
     color: #1e1e2e;
     border-color: #e5b13a;
@@ -333,6 +372,15 @@ ion-content.pricing-content {
       color: #1e1e2e;
       transform: translateX(3px);
     }
+  }
+
+  &:disabled {
+    opacity: 0.52;
+    background: rgba(255, 255, 255, 0.04);
+    border-color: rgba(255, 255, 255, 0.1);
+    color: rgba(240, 240, 245, 0.55);
+    cursor: not-allowed;
+    box-shadow: none;
   }
 }
 

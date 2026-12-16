@@ -3,6 +3,10 @@
   height: 100%;
   animation: fadeUp 0.5s ease both;
   animation-delay: calc(var(--card-index, 0) * 45ms);
+
+  @media (hover: none) and (pointer: coarse) {
+    animation: none;
+  }
 }
 
 .exercise-card {
@@ -19,7 +23,7 @@
     0 0.375rem 1.125rem rgba(0, 0, 0, 0.45),
     0 0 0.875rem rgba(229, 177, 58, 0.12);
   transition:
-    transform 0.22s ease,
+    transform 0.16s ease,
     box-shadow 0.22s ease,
     border-color 0.22s ease;
 
@@ -34,15 +38,24 @@
   border-bottom-right-radius: 0;
 }
 
-.exercise-card:hover {
-  transform: translateY(-0.25rem);
-  border-color: var(--ion-color-tertiary);
-  box-shadow:
-    0 1rem 2.25rem rgba(0, 0, 0, 0.55),
-    0 0 1.75rem rgba(229, 177, 58, 0.35);
+@media (hover: hover) and (pointer: fine) {
+  .exercise-card:hover {
+    transform: translateY(-0.25rem);
+    border-color: var(--ion-color-tertiary);
+    box-shadow:
+      0 1rem 2.25rem rgba(0, 0, 0, 0.55),
+      0 0 1.75rem rgba(229, 177, 58, 0.35);
 
-  .frame {
-    transform: scale(1.05);
+    .frame {
+      transform: scale(1.05);
+    }
+  }
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .exercise-card:active {
+    transform: scale(0.985);
+    border-color: var(--ion-color-tertiary);
   }
 }
 
@@ -111,13 +124,14 @@
   position: absolute;
   top: 0.5rem;
   left: 0.5rem;
-  z-index: 2;
+  z-index: 5;
   font-size: 0.625rem;
   font-weight: 700;
   text-transform: uppercase;
   padding: 0.1875rem 0.625rem;
   border-radius: 62.375rem;
-  background: rgba(0, 0, 0, 0.6);
+  background: #12131c;
+  border: 1px solid rgba(255, 255, 255, 0.14);
   color: #fff;
 }
 
@@ -137,7 +151,7 @@
   position: absolute;
   top: 0.5rem;
   right: 0.5rem;
-  z-index: 2;
+  z-index: 5;
   display: flex;
   align-items: center;
   gap: 0.3125rem;
@@ -148,10 +162,9 @@
   font-weight: 700;
   padding: 0.1875rem 0.4375rem;
   border-radius: 62.375rem;
-  background: rgba(18, 19, 28, 0.85);
+  background: #12131c;
   border: 1px solid rgba(229, 177, 58, 0.45);
   color: #e5b13a;
-  backdrop-filter: blur(4px);
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
@@ -167,10 +180,9 @@
   font-weight: 700;
   padding: 0.1875rem 0.4375rem;
   border-radius: 62.375rem;
-  background: rgba(18, 19, 28, 0.85);
+  background: #12131c;
   border: 1px solid rgba(249, 115, 22, 0.5);
   color: #f97316;
-  backdrop-filter: blur(4px);
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;

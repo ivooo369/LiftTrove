@@ -87,14 +87,16 @@ interface BoundScrollHost {
         transform: translateY(0) scale(1);
       }
 
-      &:hover {
-        background: linear-gradient(135deg, #e5b13a 0%, #c9972a 100%);
-        border-color: #e5b13a;
-        color: #12121c;
-        transform: translateY(-3px) scale(1.04);
-        box-shadow:
-          0 12px 28px rgba(0, 0, 0, 0.65),
-          0 0 18px rgba(229, 177, 58, 0.42);
+      @media (hover: hover) and (pointer: fine) {
+        &:hover {
+          background: linear-gradient(135deg, #e5b13a 0%, #c9972a 100%);
+          border-color: #e5b13a;
+          color: #12121c;
+          transform: translateY(-3px) scale(1.04);
+          box-shadow:
+            0 12px 28px rgba(0, 0, 0, 0.65),
+            0 0 18px rgba(229, 177, 58, 0.42);
+        }
       }
 
       &:active {
@@ -171,6 +173,9 @@ export class ScrollToTopComponent implements OnInit, OnDestroy {
   }
 
   async scrollToTop(): Promise<void> {
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
     const promises: Promise<unknown>[] = [];
 
     for (const bound of this.boundHosts.values()) {
@@ -281,17 +286,6 @@ export class ScrollToTopComponent implements OnInit, OnDestroy {
       const navRect = mobileNav.getBoundingClientRect();
       if (navRect.top < window.innerHeight) {
         offset = Math.max(offset, Math.round(window.innerHeight - navRect.top + 12));
-      }
-    }
-
-    const footers = Array.from(document.querySelectorAll('app-footer')) as HTMLElement[];
-
-    for (const footer of footers) {
-      if (!this.isElementVisible(footer) || footer.closest('ion-modal')) continue;
-      const rect = footer.getBoundingClientRect();
-      if (rect.top < window.innerHeight) {
-        const visibleHeight = Math.max(0, window.innerHeight - rect.top);
-        offset = Math.max(offset, Math.round(visibleHeight + 12));
       }
     }
 

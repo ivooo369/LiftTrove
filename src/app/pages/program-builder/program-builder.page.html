@@ -86,6 +86,9 @@
                           } @else if (generating) {
                           <ion-spinner name="crescent" class="ai-btn-spinner"></ion-spinner>
                           <span>Generating...</span>
+                          } @else if (!aiService.isProMember() && aiService.creditsRemaining() <= 0 && aiService.canWatchRewardedAd()) {
+                          <ion-icon name="play-circle-outline"></ion-icon>
+                          <span>{{ aiService.adCooldownSecondsLeft() > 0 ? ('Watch Ad (' + aiService.adCooldownSecondsLeft() + 's)') : 'Watch Ad (+1 Spark) & Build' }}</span>
                           } @else {
                           <ion-icon name="sparkles-sharp"></ion-icon>
                           <span>Generate with AI</span>
@@ -1035,12 +1038,18 @@
                     (click)="currentStep === 3 ? generateProgram() : goToStep(3)"
                     [class.generating]="generating && currentStep === 3">
                     @if (!(generating && currentStep === 3)) {
-                    <ion-icon name="sparkles" slot="start"></ion-icon>
+                    <ion-icon [name]="(currentStep === 3 && !aiService.isProMember() && aiService.creditsRemaining() <= 0 && aiService.canWatchRewardedAd()) ? 'play-circle-outline' : 'sparkles'" slot="start"></ion-icon>
                     }
                     @if (generating && currentStep === 3) {
                     <ion-spinner name="crescent" slot="start"></ion-spinner>
                     }
-                    <span class="btn-text">{{ currentStep === 3 ? 'Generate Program' : 'Review & Generate' }}</span>
+                    <span class="btn-text">{{
+                      currentStep === 3
+                        ? (!aiService.isProMember() && aiService.creditsRemaining() <= 0 && aiService.canWatchRewardedAd()
+                            ? (aiService.adCooldownSecondsLeft() > 0 ? 'Watch Ad (' + aiService.adCooldownSecondsLeft() + 's) & Generate' : 'Watch Ad (+1 Spark) & Generate')
+                            : 'Generate Program')
+                        : 'Review & Generate'
+                    }}</span>
                     <span class="generating-text">Generating...</span>
                   </ion-button>
 

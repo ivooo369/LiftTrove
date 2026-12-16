@@ -1256,18 +1256,32 @@ serve(async (req) => {
 
       const isAuthErr = lastStatus === 401 || lastStatus === 403;
       const isEmptyExtraction = Boolean(lastSemanticError) && lastStatus === 0;
+      const responseStatus = isAuthErr ? 502 : isEmptyExtraction ? 422 : 503;
+
+      if (!isEmptyExtraction && supabaseAdmin) {
+        await Promise.resolve(
+          supabaseAdmin.rpc("record_ai_outage_alert", {
+            p_action: String(body?.action || "unknown"),
+            p_user_id: user.id,
+            p_status_code: lastStatus || responseStatus,
+            p_details: String(lastError || ""),
+            p_tried_count: triedCount,
+          })
+        ).catch((err) => console.warn("record_ai_outage_alert failed:", err));
+      }
+
       return new Response(
         JSON.stringify({
           error: isAuthErr
             ? "AI provider authentication failed. Please check GEMINI_API_KEY configuration."
             : isEmptyExtraction
               ? `${lastSemanticError}. Zero Sparks were charged.`
-              : "All AI models are temporarily busy or timed out. Zero Sparks were charged — please try again shortly.",
+              : "All AI models are temporarily busy or timed out. Zero Sparks were charged - please try again shortly.",
           details: lastError,
           triedCount,
         }),
         {
-          status: isAuthErr ? 502 : isEmptyExtraction ? 422 : 503,
+          status: responseStatus,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         }
       );

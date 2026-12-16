@@ -137,13 +137,14 @@ ion-content {
   position: absolute;
   top: 0.5rem;
   left: 0.5rem;
-  z-index: 2;
+  z-index: 5;
   font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;
   padding: 0.1875rem 0.625rem;
   border-radius: 62.375rem;
-  background: rgba(0, 0, 0, 0.6);
+  background: #12131c;
+  border: 1px solid rgba(255, 255, 255, 0.14);
   color: #fff;
 }
 

@@ -165,6 +165,9 @@
 
 .athlete-actions-row {
   margin-top: 0.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
 
 .action-profile-btn {
@@ -208,6 +211,19 @@
     &:hover {
       background: rgba(229, 177, 58, 0.15);
       border-color: #E5B13A;
+    }
+  }
+
+  &--report {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    color: rgba(255, 255, 255, 0.72);
+    padding: 0.5rem 0.9rem;
+
+    &:hover {
+      background: rgba(235, 77, 75, 0.16);
+      border-color: rgba(235, 77, 75, 0.45);
+      color: #ff7675;
     }
   }
 }
